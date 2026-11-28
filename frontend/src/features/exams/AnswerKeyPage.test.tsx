@@ -52,6 +52,7 @@ const answerKey: AnswerKey = {
   validationIssues: [],
   cancellationSuggestions: [],
   pendingCancellationSuggestionCount: 0,
+  droppedOutcomeLinkCount: 0,
 };
 
 function renderPage() {
@@ -110,5 +111,24 @@ describe('AnswerKeyPage', () => {
     expect(screen.getByText('Maksimum puan sıfırdan büyük bir sayı olmalıdır.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(updateAnswerKey).not.toHaveBeenCalled();
+  });
+
+  it('KK5_H10_DroppedOutcomeLinksWarningShown', async () => {
+    const user = userEvent.setup();
+    updateAnswerKey.mockResolvedValue({ ...answerKey, droppedOutcomeLinkCount: 2 });
+    renderPage();
+    await screen.findByText('Kitapçık B');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('2 öğrenme çıktısı eşleştirmesi kaldırıldı');
+  });
+
+  it('KK5_H10_NoWarningWhenNoLinksDropped', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Kitapçık B');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await screen.findByText('Cevap anahtarı kaydedildi.');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
