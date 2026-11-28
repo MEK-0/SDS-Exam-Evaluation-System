@@ -41,6 +41,16 @@ public sealed class GradeServiceTests
         Assert.Equal(25, bookletB.Questions.Count);
     }
 
+    [Fact]
+    public async Task KK7_H12_NoPolicyFallsBackToDefaultThresholds()
+    {
+        await using var setup = await CreateSetupAsync();
+        Assert.Empty(setup.Context.GradingPolicies);
+        var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId)).CalculateAsync(setup.ExamId, default);
+        Assert.Equal("AA", result!.Rows.Single(item => item.StudentNumber == "001").LetterGrade);
+        Assert.Equal("BA", result.Rows.Single(item => item.StudentNumber == "002").LetterGrade);
+    }
+
     private static async Task<TestSetup> CreateSetupAsync()
     {
         var connection = new SqliteConnection("DataSource=:memory:");
@@ -50,7 +60,8 @@ public sealed class GradeServiceTests
         var user = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Instructor", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
         var course = new Course { Id = Guid.NewGuid(), Code = Guid.NewGuid().ToString(), Name = "Ders", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
-        var exam = new Exam { Id = Guid.NewGuid(), CourseId = course.Id, ExamType = ExamType.Midterm, EvaluationType = EvaluationType.MultipleChoice, MatchingConfirmed = true, CreatedAt = DateTime.UtcNow };
+        var opticalTemplateVersionId = TestOpticalTemplates.AddVersion(context);
+        var exam = new Exam { Id = Guid.NewGuid(), OpticalTemplateVersionId = opticalTemplateVersionId, CourseId = course.Id, ExamType = ExamType.Midterm, EvaluationType = EvaluationType.MultipleChoice, MatchingConfirmed = true, CreatedAt = DateTime.UtcNow };
         var import = new ExamImport { Id = Guid.NewGuid(), ExamId = exam.Id, OpticalFileName = "optik.txt", ClassListFileName = "sinif.xlsx", CreatedAt = DateTime.UtcNow };
         var firstStudent = new ImportedStudent { Id = Guid.NewGuid(), ExamImportId = import.Id, StudentNumber = "001", FirstName = "Ali", LastName = "Yılmaz", SourceFileName = "sinif.xlsx", RowNumber = 2 };
         var secondStudent = new ImportedStudent { Id = Guid.NewGuid(), ExamImportId = import.Id, StudentNumber = "002", FirstName = "Ayşe", LastName = "Kaya", SourceFileName = "sinif.xlsx", RowNumber = 3 };
