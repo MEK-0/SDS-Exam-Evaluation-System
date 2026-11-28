@@ -215,7 +215,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var policy = await dbContext.GradingPolicies.SingleOrDefaultAsync(cancellationToken);
         if (policy is not null) return policy;
-        policy = new GradingPolicy { Id = Guid.NewGuid(), AaMinimum = 90, BaMinimum = 85, BbMinimum = 80, CbMinimum = 70, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, UpdatedAt = DateTime.UtcNow };
+        policy = new GradingPolicy { Id = Guid.NewGuid(), AaMinimum = 88, BaMinimum = 80, BbMinimum = 73, CbMinimum = 66, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, UpdatedAt = DateTime.UtcNow };
         dbContext.GradingPolicies.Add(policy);
         await dbContext.SaveChangesAsync(cancellationToken);
         return policy;

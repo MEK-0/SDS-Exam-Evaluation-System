@@ -36,19 +36,19 @@ public sealed class GradeLetterCalculatorTests
 
     [Theory]
     [InlineData(100, "AA")]
-    [InlineData(90, "AA")]
-    [InlineData(89, "BA")]
-    [InlineData(85, "BA")]
-    [InlineData(84, "BB")]
-    [InlineData(80, "BB")]
-    [InlineData(79, "CB")]
-    [InlineData(70, "CB")]
-    [InlineData(69, "CC")]
+    [InlineData(88, "AA")]
+    [InlineData(87, "BA")]
+    [InlineData(80, "BA")]
+    [InlineData(79, "BB")]
+    [InlineData(73, "BB")]
+    [InlineData(72, "CB")]
+    [InlineData(66, "CB")]
+    [InlineData(65, "CC")]
     [InlineData(60, "CC")]
     [InlineData(59, "DC")]
     [InlineData(50, "DC")]
     [InlineData(49, "FF")]
-    public void KK7_H12_SeedDefaultThresholds(decimal score, string expected)
+    public void KK7_H12_DefaultThresholdsMatchClassicValues(decimal score, string expected)
     {
         Assert.Equal(expected, GradeLetterCalculator.Calculate(score, GradeThresholds.SeedDefault));
     }
