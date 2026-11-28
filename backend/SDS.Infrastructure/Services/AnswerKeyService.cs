@@ -39,11 +39,11 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, ICurrentUser curren
         dbContext.ExamAnswerKeys.Add(answerKey);
         await dbContext.SaveChangesAsync(cancellationToken);
         var restoredMappings = RestoreMappings(examId, answerKey, snapshot);
-        RestoreOutcomeLinks(examId, answerKey, snapshot);
+        var droppedLinks = RestoreOutcomeLinks(examId, answerKey, snapshot);
         await SyncCancellationSuggestionsAsync(examId, answerKey, snapshot, restoredMappings, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return ToResponse(answerKey, await LoadSuggestionsAsync(examId, cancellationToken));
+        return ToResponse(answerKey, await LoadSuggestionsAsync(examId, cancellationToken), droppedLinks);
     }
 
     private async Task<KeySnapshot> TakeSnapshotAsync(Guid examId, ExamAnswerKey? existing, CancellationToken cancellationToken)
@@ -76,14 +76,20 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, ICurrentUser curren
         return restored;
     }
 
-    private void RestoreOutcomeLinks(Guid examId, ExamAnswerKey key, KeySnapshot snapshot)
+    private int RestoreOutcomeLinks(Guid examId, ExamAnswerKey key, KeySnapshot snapshot)
     {
         var questions = key.Questions.ToDictionary(item => item.CanonicalQuestionNumber);
+        var dropped = 0;
         foreach (var link in snapshot.OutcomeLinks.Distinct())
         {
-            if (!questions.TryGetValue(link.CanonicalQuestionNumber, out var question)) continue;
+            if (!questions.TryGetValue(link.CanonicalQuestionNumber, out var question))
+            {
+                dropped++;
+                continue;
+            }
             dbContext.QuestionLearningOutcomes.Add(new QuestionLearningOutcome { Id = Guid.NewGuid(), ExamId = examId, ExamQuestionId = question.Id, LearningOutcomeId = link.LearningOutcomeId });
         }
+        return dropped;
     }
 
     private async Task SyncCancellationSuggestionsAsync(Guid examId, ExamAnswerKey key, KeySnapshot snapshot, IReadOnlyCollection<BookletQuestionMapping> mappings, CancellationToken cancellationToken)
@@ -210,7 +216,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, ICurrentUser curren
 
     private static AnswerKeyResponse EmptyResponse(Guid examId) => new(Guid.Empty, examId, 100, 0, true, false, CancelledQuestionPolicy.ExcludeFromTotal, AnswerKeyStatus.Draft, DateTime.UtcNow, false, [], [], ["Cevap anahtarı henüz oluşturulmadı."], [], 0);
 
-    private static AnswerKeyResponse ToResponse(ExamAnswerKey key, IReadOnlyCollection<QuestionCancellationSuggestion> suggestions)
+    private static AnswerKeyResponse ToResponse(ExamAnswerKey key, IReadOnlyCollection<QuestionCancellationSuggestion> suggestions, int droppedOutcomeLinkCount = 0)
     {
         var bookletQuestions = key.Booklets.SelectMany(item => item.Questions).ToList();
         var questions = key.Questions.OrderBy(item => item.CanonicalQuestionNumber).Select(item =>
@@ -233,7 +239,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, ICurrentUser curren
                 question.Status,
                 question.CancellationPolicy)).ToList())).ToList();
         var suggestionResponses = suggestions.Select(item => new CancellationSuggestionResponse(item.Id, item.SourceBookletCode, item.SourceQuestionNumber, item.TargetBookletCode, item.TargetQuestionNumber, item.Policy, item.Status, item.CreatedAt, item.DecidedAt)).ToList();
-        return new AnswerKeyResponse(key.Id, key.ExamId, key.MaximumScore, key.QuestionCount, key.DynamicScoring, key.AllowMultipleAnswers, key.CancelledQuestionPolicy, key.Status, key.UpdatedAt, key.Status == AnswerKeyStatus.Validated, questions, booklets, [], suggestionResponses, suggestions.Count(item => item.Status == CancellationSuggestionStatus.Pending));
+        return new AnswerKeyResponse(key.Id, key.ExamId, key.MaximumScore, key.QuestionCount, key.DynamicScoring, key.AllowMultipleAnswers, key.CancelledQuestionPolicy, key.Status, key.UpdatedAt, key.Status == AnswerKeyStatus.Validated, questions, booklets, [], suggestionResponses, suggestions.Count(item => item.Status == CancellationSuggestionStatus.Pending), droppedOutcomeLinkCount);
     }
 
     private sealed record MappingSnapshot(string ReferenceCode, string BookletCode, int ReferenceQuestionNumber, int BookletQuestionNumber);

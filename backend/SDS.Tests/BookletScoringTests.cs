@@ -265,6 +265,21 @@ public sealed class BookletScoringTests
     }
 
     [Fact]
+    public async Task KK5_H10_ReportsDroppedOutcomeLinkCount()
+    {
+        await using var fixture = await ScoringFixture.CreateAsync();
+        await fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 4, ("A", "ABCD"), ("B", "DCBA")));
+        var outcome = await fixture.Outcomes.CreateOutcomeAsync(fixture.CourseId, new CreateLearningOutcomeRequest { Description = "Algoritma kurar" }, default);
+        await fixture.Outcomes.SaveOutcomeMappingsAsync(fixture.ExamId, new SaveLearningOutcomeMappingsRequest { Mappings = [new LearningOutcomeQuestionMapInput { LearningOutcomeId = outcome!.Id, QuestionNumbers = [1, 4] }] }, default);
+        var sameCount = await fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 4, ("A", "ABCD"), ("B", "DCBA")));
+        Assert.Equal(0, sameCount.DroppedOutcomeLinkCount);
+        var reduced = await fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 3, ("A", "ABC"), ("B", "DCB")));
+        Assert.Equal(1, reduced.DroppedOutcomeLinkCount);
+        var read = await fixture.AnswerKeys.GetAsync(fixture.ExamId, default);
+        Assert.Equal(0, read!.DroppedOutcomeLinkCount);
+    }
+
+    [Fact]
     public async Task K26_SuggestionEndpointsAndReverseMapping_UnassignedInstructorGetsNotFound()
     {
         await using var fixture = await ScoringFixture.CreateAsync();
