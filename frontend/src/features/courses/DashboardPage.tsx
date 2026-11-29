@@ -1,21 +1,33 @@
-/* Ders panosu: akademik yıl seçici, ders kartları ve yönetim rolleri için Yeni Ders Ekle. */
+/* Ders panosu: akademik yıl ve dönem seçici, bölüm/dönem etiketli ders kartları ve izinli rollere Yeni Ders Ekle. */
 import { BookOpen, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { isManagement } from '../../app/permissions';
+import { canAccessManagement, canCreateCourse } from '../../app/permissions';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { useAcademicYears, useCourses } from '../../hooks/useCourses';
+import { useOrganization } from '../../hooks/useOrganization';
 import { authStore } from '../../services/authStore';
+import type { TermSeason } from '../../types/api';
 import { NewCourseModal } from './NewCourseModal';
+
+function seasonLabel(season: TermSeason): string {
+  return season === 'Fall' ? 'Güz' : 'Bahar';
+}
 
 export function DashboardPage() {
   const courses = useCourses();
   const years = useAcademicYears();
   const [chosenYearId, setChosenYearId] = useState('');
+  const [chosenTermId, setChosenTermId] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const canManage = isManagement(authStore.getUser()?.role);
+  const user = authStore.getUser();
+  const organization = useOrganization(canAccessManagement(user));
+  const creatableDepartments = (organization.data?.faculties ?? [])
+    .flatMap(faculty => faculty.departments)
+    .filter(department => canCreateCourse(user, department));
+  const canManage = creatableDepartments.length > 0;
 
   if (courses.isLoading || years.isLoading) return <LoadingState label="Dersler yükleniyor..." />;
   if (courses.isError || years.isError) {
@@ -31,7 +43,18 @@ export function DashboardPage() {
   const yearList = years.data ?? [];
   const selectedYearId = chosenYearId || yearList.find(year => year.isActive)?.id || yearList[0]?.id || '';
   const selectedYear = yearList.find(year => year.id === selectedYearId);
-  const visibleCourses = (courses.data ?? []).filter(course => course.academicYearId === selectedYearId);
+  const yearCourses = (courses.data ?? []).filter(course => course.academicYearId === selectedYearId);
+  const termOptions = new Map<string, string>();
+  yearCourses.forEach(course => termOptions.set(course.termId, course.term));
+  (organization.data?.faculties ?? [])
+    .flatMap(faculty => faculty.academicYears)
+    .filter(year => year.id === selectedYearId)
+    .flatMap(year => year.terms)
+    .forEach(term => {
+      if (!termOptions.has(term.id)) termOptions.set(term.id, `${term.academicYear} ${seasonLabel(term.season)}`);
+    });
+  const selectedTermId = termOptions.has(chosenTermId) ? chosenTermId : '';
+  const visibleCourses = selectedTermId ? yearCourses.filter(course => course.termId === selectedTermId) : yearCourses;
 
   return (
     <div className="grid gap-6">
@@ -39,6 +62,11 @@ export function DashboardPage() {
         <label htmlFor="academic-year" className="text-sm font-semibold text-slate-600">Akademik Yıl:</label>
         <select id="academic-year" className="h-11 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3 text-sm" value={selectedYearId} onChange={event => setChosenYearId(event.target.value)}>
           {yearList.map(year => <option key={year.id} value={year.id}>{year.name}</option>)}
+        </select>
+        <label htmlFor="academic-term" className="text-sm font-semibold text-slate-600">Dönem:</label>
+        <select id="academic-term" className="h-11 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3 text-sm" value={selectedTermId} onChange={event => setChosenTermId(event.target.value)}>
+          <option value="">Tüm Dönemler</option>
+          {[...termOptions.entries()].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </div>
       {visibleCourses.length === 0 ? (
@@ -51,7 +79,10 @@ export function DashboardPage() {
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500 text-slate-900"><BookOpen size={20} /></span>
                 <span className="font-semibold text-ink">{course.code}</span>
               </div>
-              <p className="mt-6 text-slate-600">{course.name}</p>
+              <div className="mt-6">
+                <p className="text-slate-600">{course.name}</p>
+                <p className="mt-1 text-xs text-slate-400">{course.department} · {course.term}</p>
+              </div>
             </Link>
           ))}
         </div>
@@ -59,7 +90,7 @@ export function DashboardPage() {
       {canManage && (
         <>
           <Button className="fixed bottom-6 right-6 min-h-14 rounded-full px-6 shadow-lg" onClick={() => setModalOpen(true)}><Plus size={18} /> Yeni Ders Ekle</Button>
-          <NewCourseModal open={modalOpen} academicYearId={selectedYearId} academicYearName={selectedYear?.name ?? ''} onClose={() => setModalOpen(false)} />
+          <NewCourseModal open={modalOpen} academicYearId={selectedYearId} academicYearName={selectedYear?.name ?? ''} departments={creatableDepartments} onClose={() => setModalOpen(false)} />
         </>
       )}
     </div>

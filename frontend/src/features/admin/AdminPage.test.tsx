@@ -5,7 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as adminApi from '../../services/adminApi';
+import { authStore } from '../../services/authStore';
+import * as organizationApi from '../../services/organizationApi';
 import * as templateApi from '../../services/opticalTemplateApi';
+import { dean, head } from '../../test/authUsers';
 import { AdminPage } from './AdminPage';
 
 vi.mock('../../services/adminApi', () => ({
@@ -15,6 +18,18 @@ vi.mock('../../services/adminApi', () => ({
   getManagedUsers: vi.fn(),
   getGradingPolicy: vi.fn(),
   updateGradingPolicy: vi.fn(),
+}));
+vi.mock('../../services/organizationApi', () => ({
+  getOrganization: vi.fn(),
+  createAcademicYear: vi.fn(),
+  createTerm: vi.fn(),
+  changeTermStatus: vi.fn(),
+  createDepartment: vi.fn(),
+  renameDepartment: vi.fn(),
+  assignDepartmentHead: vi.fn(),
+  removeDepartmentHead: vi.fn(),
+  grantDean: vi.fn(),
+  revokeDean: vi.fn(),
 }));
 vi.mock('../../services/opticalTemplateApi', () => ({ getOpticalTemplates: vi.fn() }));
 
@@ -31,17 +46,19 @@ function renderPage(path = '/yonetim') {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  authStore.setSession('token', dean());
+  vi.mocked(organizationApi.getOrganization).mockResolvedValue({ faculties: [] });
   vi.mocked(adminApi.getResetRequests).mockResolvedValue([]);
   vi.mocked(adminApi.getManagedUsers).mockResolvedValue([]);
   vi.mocked(templateApi.getOpticalTemplates).mockResolvedValue([]);
 });
 
 describe('AdminPage', () => {
-  it('K19_ManagementSeesFourTabsInOrder', async () => {
+  it('K19_ManagementSeesFiveTabsInOrder', async () => {
     renderPage();
     const list = screen.getByRole('tablist', { name: 'Yönetim sekmeleri' });
     const labels = Array.from(list.querySelectorAll('[role="tab"]')).map(tab => tab.textContent);
-    expect(labels).toEqual(['Şifre Sıfırlama', 'Kullanıcı İşlemleri', 'Notlandırma Yönetmeliği', 'Optik Form Ayarları']);
+    expect(labels).toEqual(['Şifre Sıfırlama', 'Kullanıcı İşlemleri', 'Notlandırma Yönetmeliği', 'Optik Form Ayarları', 'Bölümler ve Dönemler']);
     expect(await screen.findByText('Bu filtrede talep bulunamadı.')).toBeInTheDocument();
   });
 
@@ -59,5 +76,37 @@ describe('AdminPage', () => {
     expect(screen.getByRole('tab', { name: 'Onaylananlar' })).toHaveAttribute('aria-selected', 'true');
     expect(vi.mocked(adminApi.getResetRequests)).toHaveBeenLastCalledWith('Approved');
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('K19_AdminTabsAreRoleScoped', async () => {
+    authStore.setSession('token', head());
+    renderPage();
+    const list = screen.getByRole('tablist', { name: 'Yönetim sekmeleri' });
+    const labels = Array.from(list.querySelectorAll('[role="tab"]')).map(tab => tab.textContent);
+    expect(labels).toEqual(['Şifre Sıfırlama', 'Kullanıcı İşlemleri']);
+    expect(await screen.findByText('Bu filtrede talep bulunamadı.')).toBeInTheDocument();
+  });
+
+  it('K19_UnauthorizedTabRedirectsToAllowedTab', async () => {
+    authStore.setSession('token', head());
+    renderPage('/yonetim?sekme=optik');
+    expect(await screen.findByRole('tab', { name: 'Şifre Sıfırlama' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'Optik Form Ayarları' })).not.toBeInTheDocument();
+  });
+
+  it('K19_DeanSeesDepartmentsAndTermsTab', async () => {
+    renderPage('/yonetim?sekme=bolum');
+    expect(await screen.findByText('Fakülte bulunamadı')).toBeInTheDocument();
+  });
+
+  it('K19_LastDeanRevokeShowsBackendMessage', async () => {
+    const user = userEvent.setup();
+    vi.mocked(organizationApi.getOrganization).mockResolvedValue({
+      faculties: [{ id: 'f1', name: 'Teknoloji Fakültesi', deans: [{ userId: 'u1', displayName: 'Tek Dekan' }], departments: [], academicYears: [] }],
+    });
+    vi.mocked(organizationApi.revokeDean).mockRejectedValue(new Error('Fakültenin son Dekanlığı kaldırılamaz.'));
+    renderPage('/yonetim?sekme=bolum');
+    await user.click(await screen.findByRole('button', { name: 'Dekanlığı Al' }));
+    expect(await screen.findByText('Fakültenin son Dekanlığı kaldırılamaz.')).toBeInTheDocument();
   });
 });

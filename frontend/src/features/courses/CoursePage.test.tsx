@@ -8,7 +8,7 @@ import * as examApi from '../../services/examApi';
 import type { Course, Exam } from '../../types/api';
 import { CoursePage } from './CoursePage';
 
-vi.mock('../../services/courseApi', () => ({ getCourse: vi.fn() }));
+vi.mock('../../services/courseApi', () => ({ getCourse: vi.fn(), getCourseStaff: vi.fn(), addAssistant: vi.fn(), removeAssistant: vi.fn() }));
 vi.mock('../../services/examApi', () => ({ getExams: vi.fn(), createExam: vi.fn() }));
 
 const getCourse = vi.mocked(courseApi.getCourse);
@@ -24,6 +24,11 @@ function course(termEvaluationAvailable: boolean): Course {
     instructorCount: 1,
     examCount: 2,
     termEvaluationAvailable,
+    departmentId: 'd1',
+    department: 'Bilgisayar Mühendisliği',
+    termId: 't1',
+    term: '2025-2026 Güz',
+    termSeason: 'Fall',
   };
 }
 
@@ -58,6 +63,7 @@ function renderPage() {
 describe('CoursePage term evaluation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(courseApi.getCourseStaff).mockResolvedValue([]);
     getExams.mockResolvedValue([exam('e1', 'Midterm', 'Completed'), exam('e2', 'Final', 'Draft')]);
   });
 
