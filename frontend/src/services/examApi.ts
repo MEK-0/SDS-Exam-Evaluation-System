@@ -1,6 +1,6 @@
 /* Sınav taslağı API çağrılarını sunar. */
 import { apiClient } from './apiClient';
-import type { ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse } from '../types/api';
+import type { CancellationSuggestionsResponse, ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse } from '../types/api';
 
 export async function getExams(courseId: string): Promise<Exam[]> { const response = await apiClient.get<ApiResponse<Exam[]>>(`/courses/${courseId}/exams`); return response.data.data ?? []; }
 export async function createExam(courseId: string, input: { examType: ExamType; evaluationType: EvaluationType }): Promise<Exam> { const response = await apiClient.post<ApiResponse<Exam>>(`/courses/${courseId}/exams`, input); if (!response.data.data) throw new Error(response.data.message ?? 'Sınav oluşturulamadı.'); return response.data.data; }
@@ -60,5 +60,17 @@ export async function acceptAbsentSuggestions(examId: string): Promise<MatchingR
 export async function applyReverseBookletMapping(examId: string, bookletCode: string): Promise<LearningOutcomePage> {
   const response = await apiClient.post<ApiResponse<LearningOutcomePage>>(`/exams/${examId}/question-mappings/reverse`, { bookletCode });
   if (!response.data.data) throw new Error(response.data.message ?? 'Ters sıra eşleştirmesi uygulanamadı.');
+  return response.data.data;
+}
+
+export async function getCancellationSuggestions(examId: string): Promise<CancellationSuggestionsResponse> {
+  const response = await apiClient.get<ApiResponse<CancellationSuggestionsResponse>>(`/exams/${examId}/cancellation-suggestions`);
+  if (!response.data.data) throw new Error(response.data.message ?? 'İptal önerileri alınamadı.');
+  return response.data.data;
+}
+
+export async function decideCancellationSuggestion(examId: string, suggestionId: string, decision: 'approve' | 'reject'): Promise<CancellationSuggestionsResponse> {
+  const response = await apiClient.put<ApiResponse<CancellationSuggestionsResponse>>(`/exams/${examId}/cancellation-suggestions/${suggestionId}/${decision}`);
+  if (!response.data.data) throw new Error(response.data.message ?? 'İptal önerisi kaydedilemedi.');
   return response.data.data;
 }
