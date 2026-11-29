@@ -58,7 +58,8 @@ public sealed class Phase2ServiceTests
         await using var context = CreateContext();
         var year = AddYear(context);
         var instructor = AddUser(context, "instructor", "Instructor123!", UserRole.Instructor);
-        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var (department, term) = TestInstitution.Add(context, year);
+        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         context.Courses.Add(course);
         await context.SaveChangesAsync();
         var service = new CourseService(context, new TestCurrentUser(instructor.Id, UserRole.Instructor));
@@ -71,7 +72,8 @@ public sealed class Phase2ServiceTests
     {
         await using var context = CreateContext();
         var year = AddYear(context);
-        context.Courses.Add(new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        var (department, term) = TestInstitution.Add(context, year);
+        context.Courses.Add(new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
         var service = new CourseService(context, new TestCurrentUser(Guid.NewGuid(), UserRole.Admin));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateCourseAsync(new CreateCourseRequest { Code = "bm201", Name = "Yeni Ders", AcademicYearId = year.Id }, default));
@@ -83,7 +85,8 @@ public sealed class Phase2ServiceTests
         await using var context = CreateContext();
         var year = AddYear(context);
         var instructor = AddUser(context, "instructor", "Instructor123!", UserRole.Instructor);
-        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var (department, term) = TestInstitution.Add(context, year);
+        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         context.Courses.Add(course);
         context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = instructor.Id });
         await context.SaveChangesAsync();

@@ -8,6 +8,10 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<AcademicYear> AcademicYears => Set<AcademicYear>();
+    public DbSet<Faculty> Faculties => Set<Faculty>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<Term> Terms => Set<Term>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseInstructor> CourseInstructors => Set<CourseInstructor>();
     public DbSet<Exam> Exams => Set<Exam>();
@@ -54,6 +58,37 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasIndex(item => item.Name).IsUnique();
             entity.Property(item => item.Name).HasMaxLength(32).IsRequired();
         });
+        modelBuilder.Entity<Faculty>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => item.Name).IsUnique();
+            entity.Property(item => item.Name).HasMaxLength(160).IsRequired();
+        });
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.FacultyId, item.Name }).IsUnique();
+            entity.Property(item => item.Name).HasMaxLength(160).IsRequired();
+            entity.HasOne(item => item.Faculty).WithMany(item => item.Departments).HasForeignKey(item => item.FacultyId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<Term>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.AcademicYearId, item.Season }).IsUnique();
+            entity.Property(item => item.Season).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.HasOne(item => item.AcademicYear).WithMany(item => item.Terms).HasForeignKey(item => item.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<AuditEntry>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.TargetType, item.TargetId });
+            entity.HasIndex(item => item.CreatedAt);
+            entity.Property(item => item.Action).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.TargetType).HasMaxLength(64).IsRequired();
+            entity.Property(item => item.Reason).HasMaxLength(1000);
+            entity.HasOne(item => item.ActorUser).WithMany().HasForeignKey(item => item.ActorUserId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<Course>(entity =>
         {
             entity.HasKey(item => item.Id);
@@ -61,6 +96,10 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.Code).HasMaxLength(32).IsRequired();
             entity.Property(item => item.Name).HasMaxLength(160).IsRequired();
             entity.HasOne(item => item.AcademicYear).WithMany(item => item.Courses).HasForeignKey(item => item.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.Department).WithMany(item => item.Courses).HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.Term).WithMany(item => item.Courses).HasForeignKey(item => item.TermId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(item => item.DepartmentId);
+            entity.HasIndex(item => item.TermId);
         });
         modelBuilder.Entity<CourseInstructor>(entity =>
         {

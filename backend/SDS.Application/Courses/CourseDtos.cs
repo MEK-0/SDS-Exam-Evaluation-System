@@ -1,5 +1,6 @@
 // Ders ve akademik yıl istek/yanıt modellerini tanımlar.
 using System.ComponentModel.DataAnnotations;
+using SDS.Domain.Entities;
 
 namespace SDS.Application.Courses;
 
@@ -18,5 +19,5 @@ public class CreateCourseRequest
 }
 
 public sealed class UpdateCourseRequest : CreateCourseRequest;
-public sealed record CourseResponse(Guid Id, string Code, string Name, Guid AcademicYearId, string AcademicYear, int InstructorCount, int ExamCount, bool TermEvaluationAvailable);
+public sealed record CourseResponse(Guid Id, string Code, string Name, Guid AcademicYearId, string AcademicYear, int InstructorCount, int ExamCount, bool TermEvaluationAvailable, Guid DepartmentId, string Department, Guid TermId, string Term, TermSeason TermSeason);
 public sealed record AssignInstructorRequest(Guid UserId);

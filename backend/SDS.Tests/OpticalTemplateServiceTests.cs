@@ -521,7 +521,8 @@ public sealed class OpticalTemplateServiceTests
         var instructor = new User { Id = Guid.NewGuid(), Username = "ogretmen-" + Guid.NewGuid(), DisplayName = "Öğretim Elemanı", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
         var outsider = new User { Id = Guid.NewGuid(), Username = "dis-" + Guid.NewGuid(), DisplayName = "Atanmamış", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
-        var course = new Course { Id = Guid.NewGuid(), Code = "OPT" + Guid.NewGuid().ToString("N")[..6], Name = "Ders", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var (department, term) = TestInstitution.Add(context, year);
+        var course = new Course { Id = Guid.NewGuid(), Code = "OPT" + Guid.NewGuid().ToString("N")[..6], Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         context.AddRange(admin, instructor, outsider, year, course);
         context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = instructor.Id });
         await context.SaveChangesAsync();

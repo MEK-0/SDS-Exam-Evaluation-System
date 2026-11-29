@@ -44,6 +44,52 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("AcademicYears");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.AuditEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NewValue")
+                        .HasColumnType("text");
+
+                    b.Property<string>("OldValue")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("TargetType", "TargetId");
+
+                    b.ToTable("AuditEntries");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.BookletQuestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -148,15 +194,25 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)");
 
+                    b.Property<Guid>("TermId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("TermId");
 
                     b.HasIndex("AcademicYearId", "Code")
                         .IsUnique();
@@ -177,6 +233,28 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("CourseInstructors");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.Department", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FacultyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FacultyId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Departments");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.Exam", b =>
@@ -419,6 +497,25 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ExamResults");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.Faculty", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Faculties");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.GradeAdjustment", b =>
@@ -1017,6 +1114,33 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("StudentMatchAudits");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.Term", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AcademicYearId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Season")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademicYearId", "Season")
+                        .IsUnique();
+
+                    b.ToTable("Terms");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1077,6 +1201,16 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.AuditEntry", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.User", "ActorUser")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ActorUser");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.BookletQuestion", b =>
                 {
                     b.HasOne("SDS.Domain.Entities.ExamBooklet", "ExamBooklet")
@@ -1131,7 +1265,23 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SDS.Domain.Entities.Department", "Department")
+                        .WithMany("Courses")
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.Term", "Term")
+                        .WithMany("Courses")
+                        .HasForeignKey("TermId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("AcademicYear");
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Term");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.CourseInstructor", b =>
@@ -1151,6 +1301,17 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.Department", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Faculty", "Faculty")
+                        .WithMany("Departments")
+                        .HasForeignKey("FacultyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Faculty");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.Exam", b =>
@@ -1443,9 +1604,22 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.Term", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.AcademicYear", "AcademicYear")
+                        .WithMany("Terms")
+                        .HasForeignKey("AcademicYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AcademicYear");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.AcademicYear", b =>
                 {
                     b.Navigation("Courses");
+
+                    b.Navigation("Terms");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.Course", b =>
@@ -1453,6 +1627,11 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("Exams");
 
                     b.Navigation("Instructors");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.Department", b =>
+                {
+                    b.Navigation("Courses");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.Exam", b =>
@@ -1503,6 +1682,11 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("Adjustments");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.Faculty", b =>
+                {
+                    b.Navigation("Departments");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.LearningOutcome", b =>
                 {
                     b.Navigation("QuestionLinks");
@@ -1516,6 +1700,11 @@ namespace SDS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("SDS.Domain.Entities.StudentMatch", b =>
                 {
                     b.Navigation("Audits");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.Term", b =>
+                {
+                    b.Navigation("Courses");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.User", b =>
