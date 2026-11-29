@@ -8,5 +8,9 @@ public interface ICourseService
     Task<CourseResponse?> GetCourseAsync(Guid courseId, CancellationToken cancellationToken);
     Task<CourseResponse> CreateCourseAsync(CreateCourseRequest request, CancellationToken cancellationToken);
     Task<CourseResponse?> UpdateCourseAsync(Guid courseId, UpdateCourseRequest request, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<CourseStaffResponse>?> GetStaffAsync(Guid courseId, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<AssistantCandidateResponse>?> SearchAssistantCandidatesAsync(Guid courseId, string? search, CancellationToken cancellationToken);
+    Task<bool> AddAssistantAsync(Guid courseId, AddAssistantRequest request, CancellationToken cancellationToken);
+    Task<bool> RemoveAssistantAsync(Guid courseId, Guid userId, CancellationToken cancellationToken);
     Task<bool> AssignInstructorAsync(Guid courseId, AssignInstructorRequest request, CancellationToken cancellationToken);
 }

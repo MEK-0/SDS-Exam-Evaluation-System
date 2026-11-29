@@ -12,7 +12,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         catch (Exception exception)
         {
             logger.LogError(exception, "İstek işlenirken hata oluştu.");
-            context.Response.StatusCode = exception switch { KeyNotFoundException => StatusCodes.Status404NotFound, InvalidOperationException => StatusCodes.Status409Conflict, ArgumentException => StatusCodes.Status400BadRequest, _ => StatusCodes.Status500InternalServerError };
+            context.Response.StatusCode = exception switch { UnauthorizedAccessException => StatusCodes.Status403Forbidden, KeyNotFoundException => StatusCodes.Status404NotFound, InvalidOperationException => StatusCodes.Status409Conflict, ArgumentException => StatusCodes.Status400BadRequest, _ => StatusCodes.Status500InternalServerError };
             context.Response.ContentType = "application/json";
             var message = context.Response.StatusCode == StatusCodes.Status500InternalServerError ? "Beklenmeyen bir sunucu hatası oluştu." : exception.Message;
             await context.Response.WriteAsync(JsonSerializer.Serialize(ApiResponse<object>.Fail(message)));

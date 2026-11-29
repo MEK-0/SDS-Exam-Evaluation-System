@@ -11,6 +11,7 @@ public sealed class CreateManagedUserRequest
     [Required, EmailAddress, MaxLength(160)] public string Username { get; set; } = string.Empty;
     [MaxLength(32)] public string? PersonnelNumber { get; set; }
     [Required] public UserRole Role { get; set; }
+    public Guid? DepartmentId { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -21,6 +22,7 @@ public sealed class UpdateManagedUserRequest
     [Required, EmailAddress, MaxLength(160)] public string Username { get; set; } = string.Empty;
     [MaxLength(32)] public string? PersonnelNumber { get; set; }
     [Required] public UserRole Role { get; set; }
+    public Guid? DepartmentId { get; set; }
     public bool IsActive { get; set; }
 }
 
@@ -52,7 +54,7 @@ public sealed class UpdateOpticalSystemSettingsRequest
     [Required, MaxLength(64)] public string EncodingName { get; set; } = "utf-8";
 }
 
-public sealed record ManagedUserResponse(Guid Id, string Username, string DisplayName, string? PersonnelNumber, string Role, bool IsActive, bool MustChangePassword);
+public sealed record ManagedUserResponse(Guid Id, string Username, string DisplayName, string? PersonnelNumber, string Role, bool IsActive, bool MustChangePassword, Guid? DepartmentId = null);
 public sealed record ManagedCourseResponse(Guid Id, string Code, string Name, bool IsAssigned);
 public sealed record CreateManagedUserResponse(ManagedUserResponse User, string TemporaryPassword);
 public sealed record PasswordResetRequestResponse(Guid Id, Guid UserId, string DisplayName, string Username, string Status, DateTime RequestedAt, DateTime? ProcessedAt);

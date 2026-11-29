@@ -9,11 +9,11 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser currentUser, IGradeService gradeService) : IOpenEndedService
+public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IGradeService gradeService) : IOpenEndedService
 {
     public async Task<OpenEndedSettingsResponse?> GetSettingsAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, false, cancellationToken);
         if (exam is null) return null;
         EnsureOpenEnded(exam);
         var key = await dbContext.ExamAnswerKeys.AsNoTracking().SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
@@ -22,7 +22,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
 
     public async Task<OpenEndedSettingsResponse?> SaveSettingsAsync(Guid examId, SaveOpenEndedSettingsRequest request, CancellationToken cancellationToken)
     {
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         EnsureOpenEnded(exam);
         if (request.QuestionCount <= 0 || request.MaximumScore <= 0) throw new ArgumentException("Soru sayısı ve maksimum puan pozitif olmalıdır.");
@@ -41,7 +41,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
 
     public async Task<GradesResponse?> SaveGradeAsync(Guid examId, Guid studentId, OpenEndedGradeRequest request, CancellationToken cancellationToken)
     {
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         EnsureOpenEnded(exam);
         var key = await dbContext.ExamAnswerKeys.AsNoTracking().SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken) ?? throw new InvalidOperationException("Önce açık uçlu sınav ayarlarını kaydedin.");
@@ -61,7 +61,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
 
     public async Task<OpenEndedGradeImportResponse?> ImportGradesAsync(Guid examId, Stream content, string fileName, CancellationToken cancellationToken)
     {
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         EnsureOpenEnded(exam);
         var key = await dbContext.ExamAnswerKeys.AsNoTracking().SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken) ?? throw new InvalidOperationException("Önce açık uçlu sınav ayarlarını kaydedin.");
@@ -94,12 +94,14 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
         return grades is null ? null : new OpenEndedGradeImportResponse(grades, validRows.Count, issues);
     }
 
-    private async Task<Exam?> GetAccessibleExamAsync(Guid examId, CancellationToken cancellationToken)
+    private async Task<Exam?> GetAccessibleExamAsync(Guid examId, bool edit, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null) return null;
-        var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == exam.CourseId && item.UserId == user.Id.Value, cancellationToken) ? exam : null;
+        var allowed = edit
+            ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
+            : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
+        return allowed ? exam : null;
     }
 
     private static void EnsureOpenEnded(Exam exam)

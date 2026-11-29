@@ -8,7 +8,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser currentUser) : IOpticalTemplateService
+public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy) : IOpticalTemplateService
 {
     public async Task<IReadOnlyCollection<OpticalTemplateResponse>> GetAllAsync(CancellationToken cancellationToken)
     {
@@ -23,7 +23,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<OpticalTemplateResponse> CreateAsync(SaveOpticalTemplateRequest request, CancellationToken cancellationToken)
     {
-        var actorId = EnsureAdministrator();
+        var actorId = await EnsureDeanAsync(cancellationToken);
         ValidateRequest(request);
         var name = request.Name.Trim();
         if (await dbContext.OpticalTemplates.AnyAsync(item => item.Name == name, cancellationToken))
@@ -51,7 +51,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<OpticalTemplateResponse?> UpdateAsync(Guid templateId, SaveOpticalTemplateRequest request, CancellationToken cancellationToken)
     {
-        var actorId = EnsureAdministrator();
+        var actorId = await EnsureDeanAsync(cancellationToken);
         ValidateRequest(request);
         var template = await dbContext.OpticalTemplates.Include(item => item.Versions).SingleOrDefaultAsync(item => item.Id == templateId, cancellationToken);
         if (template is null) return null;
@@ -75,7 +75,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<OpticalTemplateResponse?> SetDefaultAsync(Guid templateId, CancellationToken cancellationToken)
     {
-        EnsureAdministrator();
+        await EnsureDeanAsync(cancellationToken);
         var template = await dbContext.OpticalTemplates.Include(item => item.Versions).SingleOrDefaultAsync(item => item.Id == templateId, cancellationToken);
         if (template is null) return null;
         if (template.IsDefault) return ToResponse(template);
@@ -90,7 +90,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
     public async Task<ExamResponse?> BindToExamAsync(Guid examId, Guid templateId, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
-        if (exam is null || !await CanAccessCourseAsync(exam.CourseId, cancellationToken)) return null;
+        if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) return null;
         if (exam.Status == ExamStatus.Completed) throw new InvalidOperationException("Tamamlanmış sınavın optik şablonu değiştirilemez.");
         var hasStoredOpticalData = await dbContext.ExamImports
             .AnyAsync(item => item.ExamId == examId && (item.OpticalFileName != string.Empty || item.OpticalExamRecords.Any()), cancellationToken);
@@ -118,17 +118,11 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    private Guid EnsureAdministrator()
+    private async Task<Guid> EnsureDeanAsync(CancellationToken cancellationToken)
     {
-        var user = currentUser.Get();
-        if (!user.IsAdministrator || !user.Id.HasValue) throw new UnauthorizedAccessException("Bu işlem için yönetici yetkisi gerekir.");
-        return user.Id.Value;
-    }
-
-    private async Task<bool> CanAccessCourseAsync(Guid courseId, CancellationToken cancellationToken)
-    {
-        var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
+        var userId = currentUser.Get().Id;
+        if (!userId.HasValue || !await accessPolicy.HasDeanScopeAsync(cancellationToken)) throw new UnauthorizedAccessException("Bu işlem için Dekanlık yetkisi gerekir.");
+        return userId.Value;
     }
 
     private static OpticalTemplateVersion CreateVersion(Guid templateId, int versionNo, SaveOpticalTemplateRequest request, Guid actorId)

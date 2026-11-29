@@ -42,11 +42,11 @@ internal sealed class ScoringFixture : IAsyncDisposable
     public Guid OutsiderId { get; }
     public ICurrentUser Instructor => new FixtureUser(UserId, UserRole.Instructor);
     public ICurrentUser Outsider => new FixtureUser(OutsiderId, UserRole.Instructor);
-    public GradeService Grades => new(Context, Instructor);
-    public AnswerKeyService AnswerKeys => new(Context, Instructor);
-    public LearningOutcomeService Outcomes => new(Context, Instructor);
-    public AnalysisService Analysis => new(Context, Instructor);
-    public CancellationSuggestionService Suggestions => new(Context, Instructor, Grades);
+    public GradeService Grades => new(Context, Instructor, new AccessPolicy(Context, Instructor));
+    public AnswerKeyService AnswerKeys => new(Context, new AccessPolicy(Context, Instructor));
+    public LearningOutcomeService Outcomes => new(Context, new AccessPolicy(Context, Instructor));
+    public AnalysisService Analysis => new(Context, new AccessPolicy(Context, Instructor));
+    public CancellationSuggestionService Suggestions => new(Context, Instructor, new AccessPolicy(Context, Instructor), Grades);
 
     public static async Task<ScoringFixture> CreateAsync()
     {
@@ -54,15 +54,16 @@ internal sealed class ScoringFixture : IAsyncDisposable
         await connection.OpenAsync();
         var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
-        var user = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Eğitmen", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
-        var outsider = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Atanmamış", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+        var user = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Eğitmen", CreatedAt = DateTime.UtcNow };
+        var outsider = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Atanmamış", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
-        var course = new Course { Id = Guid.NewGuid(), Code = Guid.NewGuid().ToString(), Name = "Ders", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var (department, term) = TestInstitution.Add(context, year);
+        var course = new Course { Id = Guid.NewGuid(), Code = Guid.NewGuid().ToString(), Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         var templateVersionId = TestOpticalTemplates.AddVersion(context);
         var exam = new Exam { Id = Guid.NewGuid(), OpticalTemplateVersionId = templateVersionId, CourseId = course.Id, ExamType = ExamType.Midterm, EvaluationType = EvaluationType.MultipleChoice, MatchingConfirmed = true, CreatedAt = DateTime.UtcNow };
         var import = new ExamImport { Id = Guid.NewGuid(), ExamId = exam.Id, OpticalFileName = "optik.txt", ClassListFileName = "sinif.xlsx", CreatedAt = DateTime.UtcNow };
         context.AddRange(user, outsider, year, course, exam, import);
-        context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = user.Id });
+        context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
         return new ScoringFixture(connection, context, exam.Id, course.Id, user.Id, outsider.Id, import.Id);
     }

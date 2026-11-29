@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using SDS.Application.Auth;
+using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
 
@@ -21,11 +22,13 @@ public sealed class AuthService(SdsDbContext dbContext, IConfiguration configura
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Username == request.Username.Trim(), cancellationToken);
         if (user is null || !user.IsActive || passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed) return null;
         var expiresAt = DateTime.UtcNow.AddMinutes(GetExpirationMinutes());
-        var claims = new[] { new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new Claim(ClaimTypes.Name, user.Username), new Claim(ClaimTypes.Role, user.Role.ToString()) };
+        var roles = await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken);
+        var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new(ClaimTypes.Name, user.Username) };
+        claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(GetRequiredSetting("Jwt:Key")));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(GetRequiredSetting("Jwt:Issuer"), GetRequiredSetting("Jwt:Audience"), claims, expires: expiresAt, signingCredentials: credentials);
-        return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token), expiresAt, user.MustChangePassword, ToResponse(user));
+        return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token), expiresAt, user.MustChangePassword, await ToResponseAsync(user, roles, cancellationToken));
     }
 
     public async Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken)
@@ -41,10 +44,17 @@ public sealed class AuthService(SdsDbContext dbContext, IConfiguration configura
     public async Task<UserResponse?> GetCurrentUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == userId, cancellationToken);
-        return user is null ? null : ToResponse(user);
+        if (user is null) return null;
+        return await ToResponseAsync(user, await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken), cancellationToken);
     }
 
     private string GetRequiredSetting(string key) => configuration[key] ?? throw new InvalidOperationException($"{key} yapılandırması bulunamadı.");
     private int GetExpirationMinutes() => int.TryParse(configuration["Jwt:ExpirationMinutes"], out var value) ? value : 30;
-    private static UserResponse ToResponse(User user) => new(user.Id, user.Username, user.DisplayName, user.Role.ToString(), user.MustChangePassword);
+    private async Task<UserResponse> ToResponseAsync(User user, IReadOnlyList<string> roles, CancellationToken cancellationToken)
+    {
+        var assignments = await dbContext.RoleAssignments.AsNoTracking().Where(item => item.UserId == user.Id).ToListAsync(cancellationToken);
+        var departments = assignments.Where(item => item.Role == ManagementRole.DepartmentHead && item.DepartmentId.HasValue).Select(item => item.DepartmentId!.Value).Distinct().ToList();
+        var faculties = assignments.Where(item => item.Role == ManagementRole.Dean && item.FacultyId.HasValue).Select(item => item.FacultyId!.Value).Distinct().ToList();
+        return new UserResponse(user.Id, user.Username, user.DisplayName, RoleNames.DeriveLegacyRole(roles), user.MustChangePassword, roles, user.DepartmentId, departments, faculties);
+    }
 }

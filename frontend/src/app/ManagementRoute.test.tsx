@@ -4,10 +4,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { authStore } from '../services/authStore';
 import { ManagementRoute } from './ManagementRoute';
-import { isManagement, roleBadge } from './permissions';
+import { dean, head, instructor, makeUser } from '../test/authUsers';
+import type { AuthUser } from '../types/api';
+import { canAccessManagement, roleBadge } from './permissions';
 
-function signIn(role: string) {
-  authStore.setSession('token', { id: 'u1', username: 'u@selcuk.edu.tr', displayName: 'Test Kullanıcı', role, mustChangePassword: false });
+function signIn(user: AuthUser) {
+  authStore.setSession('token', user);
 }
 
 function renderAt(path: string) {
@@ -26,14 +28,14 @@ afterEach(() => authStore.clear());
 
 describe('permissions', () => {
   it('K19_UnauthorizedUserRedirectedFromManagementPanel', () => {
-    signIn('Instructor');
+    signIn(instructor());
     renderAt('/yonetim');
     expect(screen.getByText('Ders Panosu Sayfası')).toBeInTheDocument();
     expect(screen.queryByText('Yönetim İçeriği')).not.toBeInTheDocument();
   });
 
   it('K19_ManagementRoleSeesManagementPanel', () => {
-    signIn('AdminInstructor');
+    signIn(dean({ roles: ['Dean', 'Instructor'] }));
     renderAt('/yonetim');
     expect(screen.getByText('Yönetim İçeriği')).toBeInTheDocument();
   });
@@ -44,12 +46,14 @@ describe('permissions', () => {
   });
 
   it('R_FOTO_11_RoleBadgeTexts', () => {
-    expect(roleBadge('Admin')).toBe('Admin');
-    expect(roleBadge('AdminInstructor')).toBe('Admin + Öğretim Üyesi');
-    expect(roleBadge('Instructor')).toBe('Öğretim Üyesi');
-    expect(isManagement('Admin')).toBe(true);
-    expect(isManagement('AdminInstructor')).toBe(true);
-    expect(isManagement('Instructor')).toBe(false);
-    expect(isManagement(undefined)).toBe(false);
+    expect(roleBadge(dean())).toBe('Dekanlık');
+    expect(roleBadge(dean({ roles: ['Dean', 'Instructor'] }))).toBe('Dekanlık + Öğretim Elemanı');
+    expect(roleBadge(instructor())).toBe('Öğretim Elemanı');
+    expect(roleBadge(head())).toBe('Bölüm Başkanı');
+    expect(roleBadge(makeUser())).toBe('Rolsüz');
+    expect(canAccessManagement(dean())).toBe(true);
+    expect(canAccessManagement(head())).toBe(true);
+    expect(canAccessManagement(instructor())).toBe(false);
+    expect(canAccessManagement(undefined)).toBe(false);
   });
 });

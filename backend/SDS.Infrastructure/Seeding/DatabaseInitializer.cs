@@ -10,5 +10,6 @@ public sealed class DatabaseInitializer(SdsDbContext dbContext, OpticalTemplateS
     {
         await dbContext.Database.MigrateAsync(cancellationToken);
         await opticalTemplateSeeder.SeedAsync(cancellationToken);
+        await InstitutionDefaults.EnsureDefaultDepartmentAsync(dbContext, cancellationToken);
     }
 }

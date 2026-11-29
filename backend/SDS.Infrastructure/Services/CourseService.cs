@@ -4,27 +4,27 @@ using SDS.Application.Courses;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
+using SDS.Infrastructure.Seeding;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUser) : ICourseService
+public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : ICourseService
 {
     public async Task<IReadOnlyCollection<AcademicYearResponse>> GetAcademicYearsAsync(CancellationToken cancellationToken) => await dbContext.AcademicYears.AsNoTracking().OrderByDescending(item => item.Name).Select(item => new AcademicYearResponse(item.Id, item.Name, item.IsActive)).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyCollection<CourseResponse>> GetCoursesAsync(CancellationToken cancellationToken)
     {
-        var user = currentUser.Get();
-        var query = dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Instructors).Include(item => item.Exams).AsQueryable();
-        if (!user.IsAdministrator && user.Id.HasValue) query = query.Where(item => item.Instructors.Any(instructor => instructor.UserId == user.Id.Value));
+        var readableCourseIds = await accessPolicy.GetReadableCourseIdsAsync(cancellationToken) ?? [];
+        var query = dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).Where(item => readableCourseIds.Contains(item.Id));
         var courses = await query.OrderBy(item => item.Code).ToListAsync(cancellationToken);
         return courses.Select(InfrastructureServiceSupport.ToResponse).ToList();
     }
 
     public async Task<CourseResponse?> GetCourseAsync(Guid courseId, CancellationToken cancellationToken)
     {
-        var user = currentUser.Get();
-        var course = await dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Instructors).Include(item => item.Exams).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
-        if (course is null || (!user.IsAdministrator && !course.Instructors.Any(item => item.UserId == user.Id))) return null;
+        if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        var course = await dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
+        if (course is null) return null;
         return InfrastructureServiceSupport.ToResponse(course);
     }
 
@@ -33,31 +33,104 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         var normalizedCode = request.Code.Trim().ToUpperInvariant();
         if (!await dbContext.AcademicYears.AnyAsync(item => item.Id == request.AcademicYearId, cancellationToken)) throw new ArgumentException("Akademik yıl bulunamadı.");
         if (await dbContext.Courses.AnyAsync(item => item.AcademicYearId == request.AcademicYearId && item.Code == normalizedCode, cancellationToken)) throw new InvalidOperationException("Bu akademik yılda aynı ders kodu zaten kullanılıyor.");
-        var course = new Course { Id = Guid.NewGuid(), Code = normalizedCode, Name = request.Name.Trim(), AcademicYearId = request.AcademicYearId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var department = request.DepartmentId.HasValue
+            ? await dbContext.Departments.SingleOrDefaultAsync(item => item.Id == request.DepartmentId.Value, cancellationToken) ?? throw new ArgumentException("Bölüm bulunamadı.")
+            : await InstitutionDefaults.EnsureDefaultDepartmentAsync(dbContext, cancellationToken);
+        if (!await accessPolicy.CanCreateCourseAsync(department.Id, cancellationToken)) throw new UnauthorizedAccessException("Bu bölümde ders oluşturma yetkiniz yok.");
+        var term = await InstitutionDefaults.EnsureFallTermAsync(dbContext, request.AcademicYearId, cancellationToken);
+        var course = new Course { Id = Guid.NewGuid(), Code = normalizedCode, Name = request.Name.Trim(), AcademicYearId = request.AcademicYearId, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         dbContext.Courses.Add(course);
         await dbContext.SaveChangesAsync(cancellationToken);
         await dbContext.Entry(course).Reference(item => item.AcademicYear).LoadAsync(cancellationToken);
+        await dbContext.Entry(course).Reference(item => item.Department).LoadAsync(cancellationToken);
+        await dbContext.Entry(course).Reference(item => item.Term).LoadAsync(cancellationToken);
         return InfrastructureServiceSupport.ToResponse(course);
     }
 
     public async Task<CourseResponse?> UpdateCourseAsync(Guid courseId, UpdateCourseRequest request, CancellationToken cancellationToken)
     {
-        var course = await dbContext.Courses.Include(item => item.AcademicYear).Include(item => item.Instructors).Include(item => item.Exams).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
-        if (course is null) return null;
+        var course = await dbContext.Courses.Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
+        if (course is null || !await accessPolicy.CanCreateCourseAsync(course.DepartmentId, cancellationToken)) return null;
         var normalizedCode = request.Code.Trim().ToUpperInvariant();
         if (await dbContext.Courses.AnyAsync(item => item.Id != courseId && item.AcademicYearId == request.AcademicYearId && item.Code == normalizedCode, cancellationToken)) throw new InvalidOperationException("Bu akademik yılda aynı ders kodu zaten kullanılıyor.");
         course.Code = normalizedCode;
         course.Name = request.Name.Trim();
-        course.AcademicYearId = request.AcademicYearId;
+        if (course.AcademicYearId != request.AcademicYearId)
+        {
+            if (!await dbContext.AcademicYears.AnyAsync(item => item.Id == request.AcademicYearId, cancellationToken)) throw new ArgumentException("Akademik yıl bulunamadı.");
+            var term = await InstitutionDefaults.EnsureFallTermAsync(dbContext, request.AcademicYearId, cancellationToken);
+            course.AcademicYearId = request.AcademicYearId;
+            course.TermId = term.Id;
+            course.AcademicYear = await dbContext.AcademicYears.SingleAsync(item => item.Id == request.AcademicYearId, cancellationToken);
+            course.Term = term;
+        }
         course.UpdatedAt = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
         return InfrastructureServiceSupport.ToResponse(course);
     }
 
+    public async Task<IReadOnlyCollection<CourseStaffResponse>?> GetStaffAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        return await dbContext.CourseStaff
+            .AsNoTracking()
+            .Where(item => item.CourseId == courseId)
+            .OrderBy(item => item.Kind)
+            .ThenBy(item => item.User.DisplayName)
+            .Select(item => new CourseStaffResponse(item.UserId, item.User.DisplayName, item.User.Username, item.Kind, item.CreatedAt))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<AssistantCandidateResponse>?> SearchAssistantCandidatesAsync(Guid courseId, string? search, CancellationToken cancellationToken)
+    {
+        if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return null;
+        var term = (search ?? string.Empty).Trim().ToLowerInvariant();
+        if (term.Length < 3) return [];
+        return await dbContext.Users
+            .AsNoTracking()
+            .Where(item => item.IsActive)
+            .Where(item => item.DisplayName.ToLower().Contains(term) || item.Username.ToLower().Contains(term))
+            .Where(item => !dbContext.CourseStaff.Any(staff => staff.CourseId == courseId && staff.UserId == item.Id))
+            .OrderBy(item => item.DisplayName)
+            .ThenBy(item => item.Username)
+            .Take(10)
+            .Select(item => new AssistantCandidateResponse(item.Id, item.DisplayName, item.Username, item.Department == null ? null : item.Department.Name))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> AddAssistantAsync(Guid courseId, AddAssistantRequest request, CancellationToken cancellationToken)
+    {
+        if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return false;
+        if (!await dbContext.Users.AnyAsync(item => item.Id == request.UserId && item.IsActive, cancellationToken)) return false;
+        if (await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == request.UserId, cancellationToken)) throw new InvalidOperationException("Bu kullanıcı zaten dersin personeli.");
+        dbContext.CourseStaff.Add(new CourseStaff { CourseId = courseId, UserId = request.UserId, Kind = CourseStaffKind.Assistant, AssignedByUserId = currentUser.Get().Id, CreatedAt = DateTime.UtcNow });
+        await auditLog.WriteAsync(AuditActions.AssistantAssigned, "Course", courseId, null, $"UserId={request.UserId}", null, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> RemoveAssistantAsync(Guid courseId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return false;
+        var row = await dbContext.CourseStaff.SingleOrDefaultAsync(item => item.CourseId == courseId && item.UserId == userId, cancellationToken);
+        if (row is null) return false;
+        if (row.Kind != CourseStaffKind.Assistant) throw new InvalidOperationException("Bu kullanıcı yardımcı değil; sorumlu öğretim elemanı bu uçtan kaldırılamaz.");
+        dbContext.CourseStaff.Remove(row);
+        await auditLog.WriteAsync(AuditActions.AssistantRemoved, "Course", courseId, $"UserId={userId}", null, null, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<bool> AssignInstructorAsync(Guid courseId, AssignInstructorRequest request, CancellationToken cancellationToken)
     {
-        if (!await dbContext.Courses.AnyAsync(item => item.Id == courseId, cancellationToken) || !await dbContext.Users.AnyAsync(item => item.Id == request.UserId && item.Role != UserRole.Admin, cancellationToken)) return false;
-        if (!await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == courseId && item.UserId == request.UserId, cancellationToken)) dbContext.CourseInstructors.Add(new CourseInstructor { CourseId = courseId, UserId = request.UserId });
+        if (!await accessPolicy.CanManageCourseResponsiblesAsync(courseId, cancellationToken)) return false;
+        if (!await dbContext.Courses.AnyAsync(item => item.Id == courseId, cancellationToken) || !await dbContext.Users.AnyAsync(item => item.Id == request.UserId, cancellationToken)) return false;
+        if (!await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == request.UserId, cancellationToken))
+        {
+            dbContext.CourseStaff.Add(new CourseStaff { CourseId = courseId, UserId = request.UserId, Kind = CourseStaffKind.Responsible, AssignedByUserId = currentUser.Get().Id, CreatedAt = DateTime.UtcNow });
+            await auditLog.WriteAsync(AuditActions.ResponsibleAssigned, "Course", courseId, null, $"UserId={request.UserId}", null, cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }

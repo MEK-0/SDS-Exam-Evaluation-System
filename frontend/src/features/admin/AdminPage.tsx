@@ -1,22 +1,39 @@
-// Yönetim Paneli: Şifre Sıfırlama, Kullanıcı İşlemleri, Notlandırma ve Optik Form sekmelerini yatay sekmelerle sunar.
+// Yönetim Paneli: rol kapsamlı sekmeleri (Şifre, Kullanıcı, Notlandırma, Optik Form, Bölümler ve Dönemler) yatay sekmelerle sunar.
+import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { canManageFaculty } from '../../app/permissions';
 import { Tabs } from '../../components/ui/Tabs';
+import { authStore } from '../../services/authStore';
 import { ResetPanel } from './AdminResetPanel';
 import { UsersPanel } from './AdminUsersPanel';
+import { DepartmentsPanel } from './DepartmentsPanel';
 import { GradingPanel } from './GradingPanel';
 import { OpticalFormPanel } from './OpticalFormPanel';
 
-const PANEL_TABS = [
-  { value: 'sifre', label: 'Şifre Sıfırlama' },
-  { value: 'kullanici', label: 'Kullanıcı İşlemleri' },
-  { value: 'notlandirma', label: 'Notlandırma Yönetmeliği' },
-  { value: 'optik', label: 'Optik Form Ayarları' },
+interface PanelTab {
+  value: string;
+  label: string;
+  deanOnly: boolean;
+}
+
+const PANEL_TABS: PanelTab[] = [
+  { value: 'sifre', label: 'Şifre Sıfırlama', deanOnly: false },
+  { value: 'kullanici', label: 'Kullanıcı İşlemleri', deanOnly: false },
+  { value: 'notlandirma', label: 'Notlandırma Yönetmeliği', deanOnly: true },
+  { value: 'optik', label: 'Optik Form Ayarları', deanOnly: true },
+  { value: 'bolum', label: 'Bölümler ve Dönemler', deanOnly: true },
 ];
 
 export function AdminPage() {
   const [params, setParams] = useSearchParams();
+  const isDean = canManageFaculty(authStore.getUser());
+  const allowedTabs = PANEL_TABS.filter(tab => isDean || !tab.deanOnly);
   const requested = params.get('sekme');
-  const panel = PANEL_TABS.some(tab => tab.value === requested) ? (requested as string) : 'sifre';
+  const panel = allowedTabs.some(tab => tab.value === requested) ? (requested as string) : allowedTabs[0].value;
+
+  useEffect(() => {
+    if (requested !== null && requested !== panel) setParams({ sekme: panel }, { replace: true });
+  }, [requested, panel, setParams]);
 
   function changePanel(value: string) {
     setParams({ sekme: value }, { replace: true });
@@ -28,12 +45,13 @@ export function AdminPage() {
         <h1 className="text-2xl font-semibold text-ink">Yönetim Paneli</h1>
         <p className="mt-1 text-sm text-slate-500">Sistemi teknik ekibe ihtiyaç duymadan yönetin.</p>
       </div>
-      <Tabs items={PANEL_TABS} value={panel} onChange={changePanel} label="Yönetim sekmeleri" />
+      <Tabs items={allowedTabs} value={panel} onChange={changePanel} label="Yönetim sekmeleri" />
       <div>
         {panel === 'sifre' ? <ResetPanel /> : null}
         {panel === 'kullanici' ? <UsersPanel /> : null}
         {panel === 'notlandirma' ? <GradingPanel /> : null}
         {panel === 'optik' ? <OpticalFormPanel /> : null}
+        {panel === 'bolum' ? <DepartmentsPanel /> : null}
       </div>
     </div>
   );

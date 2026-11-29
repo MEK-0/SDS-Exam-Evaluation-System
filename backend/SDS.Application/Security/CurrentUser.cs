@@ -1,10 +1,22 @@
 // İstek sahibinin kimlik ve rol bilgisini uygulama katmanına taşır.
 namespace SDS.Application.Security;
 
-public sealed record CurrentUser(Guid? Id, string? Role)
+public sealed record CurrentUser(Guid? Id, string? Role, IReadOnlyCollection<string>? RoleClaims = null)
 {
     public bool IsAuthenticated => Id.HasValue;
-    public bool IsAdministrator => Role is RoleNames.Admin or RoleNames.AdminInstructor;
+    public IReadOnlyCollection<string> Roles => RoleClaims ?? FromLegacyRole(Role);
+    public bool IsDean => Roles.Contains(RoleNames.Dean);
+    public bool IsDepartmentHead => Roles.Contains(RoleNames.DepartmentHead);
+    public bool IsStaffAnywhere => Roles.Contains(RoleNames.Instructor);
+    public bool IsAdministrator => IsDean || IsDepartmentHead;
+
+    private static IReadOnlyCollection<string> FromLegacyRole(string? role) => role switch
+    {
+        RoleNames.Admin => [RoleNames.Dean],
+        RoleNames.AdminInstructor => [RoleNames.Dean, RoleNames.Instructor],
+        RoleNames.Instructor => [RoleNames.Instructor],
+        _ => []
+    };
 }
 
 public interface ICurrentUser

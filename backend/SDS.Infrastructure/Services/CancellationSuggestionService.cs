@@ -8,17 +8,17 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurrentUser currentUser, IGradeService gradeService) : ICancellationSuggestionService
+public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IGradeService gradeService) : ICancellationSuggestionService
 {
     public async Task<CancellationSuggestionsResponse?> GetAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, false, cancellationToken);
         return exam is null ? null : await BuildResponseAsync(examId, cancellationToken);
     }
 
     public async Task<CancellationSuggestionsResponse?> ApproveAsync(Guid examId, Guid suggestionId, CancellationToken cancellationToken)
     {
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         var suggestion = await LoadPendingSuggestionAsync(examId, suggestionId, cancellationToken);
         var target = await dbContext.BookletQuestions
@@ -41,7 +41,7 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
 
     public async Task<CancellationSuggestionsResponse?> RejectAsync(Guid examId, Guid suggestionId, CancellationToken cancellationToken)
     {
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         var suggestion = await LoadPendingSuggestionAsync(examId, suggestionId, cancellationToken);
         suggestion.Status = CancellationSuggestionStatus.Rejected;
@@ -70,12 +70,13 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
         return new CancellationSuggestionsResponse(responses, items.Count(item => item.Status == CancellationSuggestionStatus.Pending));
     }
 
-    private async Task<Exam?> GetAccessibleExamAsync(Guid examId, CancellationToken cancellationToken)
+    private async Task<Exam?> GetAccessibleExamAsync(Guid examId, bool edit, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null) return null;
-        var user = currentUser.Get();
-        var hasAccess = user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == exam.CourseId && item.UserId == user.Id.Value, cancellationToken);
-        return hasAccess ? exam : null;
+        var allowed = edit
+            ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
+            : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
+        return allowed ? exam : null;
     }
 }

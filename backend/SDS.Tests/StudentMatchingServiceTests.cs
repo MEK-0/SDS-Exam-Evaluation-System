@@ -114,7 +114,7 @@ public sealed class StudentMatchingServiceTests
     public async Task UnauthorizedUserCannotReadMatching()
     {
         await using var setup = await CreateSetupAsync([("001", "Ali", "Yılmaz")], []);
-        var unauthorizedService = new StudentMatchingService(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor));
+        var unauthorizedService = new StudentMatchingService(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor), new AccessPolicy(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor)));
         Assert.Null(await unauthorizedService.GetAsync(setup.ExamId, default));
     }
 
@@ -123,7 +123,7 @@ public sealed class StudentMatchingServiceTests
     {
         await using var setup = await CreateSetupAsync([("001", "Ali", "Yılmaz")], [("001", "A", true)]);
         await setup.Service.RunAsync(setup.ExamId, default);
-        var reloaded = await new StudentMatchingService(setup.Context, setup.CurrentUser).GetAsync(setup.ExamId, default);
+        var reloaded = await new StudentMatchingService(setup.Context, setup.CurrentUser, new AccessPolicy(setup.Context, setup.CurrentUser)).GetAsync(setup.ExamId, default);
         Assert.Equal(1, reloaded!.Summary.ExactMatchCount);
     }
 
@@ -170,19 +170,20 @@ public sealed class StudentMatchingServiceTests
         await connection.OpenAsync();
         var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
-        var user = new User { Id = userId ?? Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Instructor", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+        var user = new User { Id = userId ?? Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Instructor", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
-        var course = new Course { Id = Guid.NewGuid(), Code = Guid.NewGuid().ToString()[..8], Name = "Ders", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var (department, term) = TestInstitution.Add(context, year);
+        var course = new Course { Id = Guid.NewGuid(), Code = Guid.NewGuid().ToString()[..8], Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         var opticalTemplateVersionId = TestOpticalTemplates.AddVersion(context);
         var exam = new Exam { Id = Guid.NewGuid(), OpticalTemplateVersionId = opticalTemplateVersionId, CourseId = course.Id, ExamType = ExamType.Midterm, EvaluationType = EvaluationType.MultipleChoice, CreatedAt = DateTime.UtcNow };
         var import = new ExamImport { Id = Guid.NewGuid(), ExamId = exam.Id, OpticalFileName = "optik.txt", ClassListFileName = "liste.xlsx", CreatedAt = DateTime.UtcNow };
         import.ImportedStudents = students.Select((item, index) => new ImportedStudent { Id = Guid.NewGuid(), ExamImportId = import.Id, StudentNumber = item.Number, FirstName = item.FirstName, LastName = item.LastName, RowNumber = index + 2 }).ToList();
         import.OpticalExamRecords = opticalRecords.Select((item, index) => new OpticalExamRecord { Id = Guid.NewGuid(), ExamImportId = import.Id, LineNumber = index + 1, StudentNumber = item.Number, BookletType = item.Booklet, Answers = "ABCD", IsValid = item.IsValid }).ToList();
         context.AddRange(user, year, course, exam, import);
-        context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = user.Id });
+        context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
         var currentUser = new TestCurrentUser(userId ?? user.Id, UserRole.Instructor);
-        return new TestSetup(context, connection, exam.Id, new StudentMatchingService(context, currentUser), currentUser);
+        return new TestSetup(context, connection, exam.Id, new StudentMatchingService(context, currentUser, new AccessPolicy(context, currentUser)), currentUser);
     }
 
     private sealed record TestSetup(SdsDbContext Context, SqliteConnection Connection, Guid ExamId, StudentMatchingService Service, TestCurrentUser CurrentUser) : IAsyncDisposable

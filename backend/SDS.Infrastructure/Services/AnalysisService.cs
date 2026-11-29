@@ -8,7 +8,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AnalysisService(SdsDbContext dbContext, ICurrentUser currentUser) : IAnalysisService
+public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy accessPolicy) : IAnalysisService
 {
     public async Task<AnalysisResponse?> GetAsync(Guid examId, Guid? studentId, CancellationToken cancellationToken)
     {
@@ -49,7 +49,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, ICurrentUser current
     private async Task<AnalysisData?> LoadAsync(Guid examId, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.AsNoTracking().Include(item => item.Course).SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
-        if (exam is null || !await HasAccessAsync(exam.CourseId, cancellationToken)) return null;
+        if (exam is null || !await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken)) return null;
         if (exam.Status != ExamStatus.Completed) throw new InvalidOperationException("Sınav tamamlanmadan analiz raporu görüntülenemez.");
         var answerKey = await dbContext.ExamAnswerKeys.AsNoTracking().Include(item => item.Questions).Include(item => item.Booklets).ThenInclude(item => item.Questions).ThenInclude(item => item.ExamQuestion).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var imports = await dbContext.ExamImports.AsNoTracking().Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
@@ -59,12 +59,6 @@ public sealed class AnalysisService(SdsDbContext dbContext, ICurrentUser current
         var mappings = await dbContext.BookletQuestionMappings.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         if (answerKey is null || imports is null) throw new InvalidOperationException("Sınav analiz verileri henüz tamamlanmamış.");
         return new AnalysisData(exam, answerKey, imports.ImportedStudents.ToList(), imports.OpticalExamRecords.Where(item => item.IsValid && !item.IsAnswerKey).ToList(), matches, results, outcomes, mappings.ToLookup(item => item.BookletId));
-    }
-
-    private async Task<bool> HasAccessAsync(Guid courseId, CancellationToken cancellationToken)
-    {
-        var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
     }
 
     private static AnalysisResponse Build(AnalysisData data, Guid? selectedStudentId)

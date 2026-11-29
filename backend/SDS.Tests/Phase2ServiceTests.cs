@@ -58,10 +58,11 @@ public sealed class Phase2ServiceTests
         await using var context = CreateContext();
         var year = AddYear(context);
         var instructor = AddUser(context, "instructor", "Instructor123!", UserRole.Instructor);
-        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var (department, term) = TestInstitution.Add(context, year);
+        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         context.Courses.Add(course);
         await context.SaveChangesAsync();
-        var service = new CourseService(context, new TestCurrentUser(instructor.Id, UserRole.Instructor));
+        var service = new CourseService(context, new TestCurrentUser(instructor.Id, UserRole.Instructor), new AccessPolicy(context, new TestCurrentUser(instructor.Id, UserRole.Instructor)), new AuditLog(context, new TestCurrentUser(instructor.Id, UserRole.Instructor)));
         var result = await service.GetCourseAsync(course.Id, default);
         Assert.Null(result);
     }
@@ -71,9 +72,11 @@ public sealed class Phase2ServiceTests
     {
         await using var context = CreateContext();
         var year = AddYear(context);
-        context.Courses.Add(new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        var (department, term) = TestInstitution.Add(context, year);
+        context.Courses.Add(new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
-        var service = new CourseService(context, new TestCurrentUser(Guid.NewGuid(), UserRole.Admin));
+        var admin = new TestCurrentUser(Guid.NewGuid(), UserRole.Admin);
+        var service = new CourseService(context, admin, new AccessPolicy(context, admin), new AuditLog(context, admin));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateCourseAsync(new CreateCourseRequest { Code = "bm201", Name = "Yeni Ders", AcademicYearId = year.Id }, default));
     }
 
@@ -83,17 +86,18 @@ public sealed class Phase2ServiceTests
         await using var context = CreateContext();
         var year = AddYear(context);
         var instructor = AddUser(context, "instructor", "Instructor123!", UserRole.Instructor);
-        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var (department, term) = TestInstitution.Add(context, year);
+        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         context.Courses.Add(course);
-        context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = instructor.Id });
+        context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = instructor.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
-        var service = new ExamService(context, new TestCurrentUser(instructor.Id, UserRole.Instructor));
+        var service = new ExamService(context, new AccessPolicy(context, new TestCurrentUser(instructor.Id, UserRole.Instructor)));
         await Assert.ThrowsAsync<ArgumentException>(() => service.CreateExamAsync(course.Id, new CreateExamRequest { ExamType = (ExamType)99, EvaluationType = EvaluationType.MultipleChoice }, default));
     }
 
     private static SdsDbContext CreateContext() => new(new DbContextOptionsBuilder<SdsDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private static AcademicYear AddYear(SdsDbContext context) { var year = new AcademicYear { Id = Guid.NewGuid(), Name = "2026-2027", IsActive = true }; context.AcademicYears.Add(year); context.SaveChanges(); return year; }
-    private static User AddUser(SdsDbContext context, string username, string password, UserRole role) { var user = new User { Id = Guid.NewGuid(), Username = username, DisplayName = username, Role = role, CreatedAt = DateTime.UtcNow }; user.PasswordHash = new PasswordHasher<User>().HashPassword(user, password); context.Users.Add(user); context.SaveChanges(); return user; }
+    private static User AddUser(SdsDbContext context, string username, string password, UserRole role) { var user = new User { Id = Guid.NewGuid(), Username = username, DisplayName = username, CreatedAt = DateTime.UtcNow }; user.PasswordHash = new PasswordHasher<User>().HashPassword(user, password); context.Users.Add(user); context.SaveChanges(); return user; }
     private static IConfiguration CreateConfiguration() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Jwt:Key"] = "local-development-key-with-more-than-32-chars", ["Jwt:Issuer"] = "SDS.Api", ["Jwt:Audience"] = "SDS.Frontend", ["Jwt:ExpirationMinutes"] = "30" }).Build();
 
     private sealed class TestCurrentUser(Guid id, UserRole role) : ICurrentUser

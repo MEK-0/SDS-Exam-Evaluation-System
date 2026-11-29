@@ -7,17 +7,17 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class LearningOutcomeService(SdsDbContext dbContext, ICurrentUser currentUser) : ILearningOutcomeService
+public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy accessPolicy) : ILearningOutcomeService
 {
     public async Task<IReadOnlyCollection<LearningOutcomeResponse>?> GetCourseOutcomesAsync(Guid courseId, CancellationToken cancellationToken)
     {
-        if (!await CanAccessCourseAsync(courseId, cancellationToken)) return null;
+        if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
         return await dbContext.LearningOutcomes.AsNoTracking().Where(item => item.CourseId == courseId).OrderBy(item => item.DisplayOrder).ThenBy(item => item.CreatedAt).Select(item => new LearningOutcomeResponse(item.Id, item.CourseId, item.Description, item.DisplayOrder, item.UpdatedAt)).ToListAsync(cancellationToken);
     }
 
     public async Task<LearningOutcomeResponse?> CreateOutcomeAsync(Guid courseId, CreateLearningOutcomeRequest request, CancellationToken cancellationToken)
     {
-        if (!await CanAccessCourseAsync(courseId, cancellationToken)) return null;
+        if (!await accessPolicy.CanEditCourseAsync(courseId, cancellationToken)) return null;
         var description = request.Description.Trim();
         if (description.Length == 0) throw new ArgumentException("Öğrenme çıktısı açıklaması boş bırakılamaz.");
         if (await dbContext.LearningOutcomes.AnyAsync(item => item.CourseId == courseId && item.Description == description, cancellationToken)) throw new InvalidOperationException("Bu öğrenme çıktısı aynı ders için zaten kayıtlı.");
@@ -30,13 +30,13 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<LearningOutcomePageResponse?> GetExamPageAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var exam = await LoadExamAsync(examId, cancellationToken);
+        var exam = await LoadExamAsync(examId, false, cancellationToken);
         return exam is null ? null : await BuildPageAsync(exam, cancellationToken);
     }
 
     public async Task<LearningOutcomePageResponse?> SaveBookletMappingsAsync(Guid examId, SaveBookletQuestionMappingsRequest request, CancellationToken cancellationToken)
     {
-        var exam = await LoadExamAsync(examId, cancellationToken);
+        var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         ValidateBookletMappings(exam, request);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -50,7 +50,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<LearningOutcomePageResponse?> ApplyReverseMappingAsync(Guid examId, ReverseBookletMappingRequest request, CancellationToken cancellationToken)
     {
-        var exam = await LoadExamAsync(examId, cancellationToken);
+        var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         if (exam.EvaluationType != EvaluationType.MultipleChoice || exam.AnswerKey is null) throw new InvalidOperationException("Kitapçık eşleştirmesi için çoktan seçmeli sınavın cevap anahtarı hazırlanmalıdır.");
         var referenceCode = GetReferenceBookletCode(exam.AnswerKey);
@@ -71,7 +71,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<LearningOutcomePageResponse?> SaveOutcomeMappingsAsync(Guid examId, SaveLearningOutcomeMappingsRequest request, CancellationToken cancellationToken)
     {
-        var exam = await LoadExamAsync(examId, cancellationToken);
+        var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         await ValidateOutcomeMappingsAsync(exam, request, cancellationToken);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -85,7 +85,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<LearningOutcomePageResponse?> CompleteExamAsync(Guid examId, CompleteExamRequest request, CancellationToken cancellationToken)
     {
-        var exam = await LoadExamAsync(examId, cancellationToken);
+        var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         if (exam.Status == ExamStatus.Completed) return await BuildPageAsync(exam, cancellationToken);
         await EnsureNoPendingCancellationSuggestionsAsync(examId, cancellationToken);
@@ -108,10 +108,14 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, ICurrentUser 
         return await BuildPageAsync(exam, cancellationToken);
     }
 
-    private async Task<Exam?> LoadExamAsync(Guid examId, CancellationToken cancellationToken)
+    private async Task<Exam?> LoadExamAsync(Guid examId, bool edit, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.Include(item => item.Course).Include(item => item.AnswerKey!).ThenInclude(item => item.Booklets).ThenInclude(item => item.Questions).ThenInclude(item => item.ExamQuestion).Include(item => item.AnswerKey!).ThenInclude(item => item.Questions).SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
-        return exam is null || !await CanAccessCourseAsync(exam.CourseId, cancellationToken) ? null : exam;
+        if (exam is null) return null;
+        var allowed = edit
+            ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
+            : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
+        return allowed ? exam : null;
     }
 
     private async Task<LearningOutcomePageResponse> BuildPageAsync(Exam exam, CancellationToken cancellationToken)
@@ -176,11 +180,5 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, ICurrentUser 
         if (exam.AnswerKey is null || exam.AnswerKey.Status != AnswerKeyStatus.Validated) throw new InvalidOperationException("Sınavı tamamlamak için cevap anahtarını doğrulamalısınız.");
         if (!exam.MatchingConfirmed) throw new InvalidOperationException("Sınavı tamamlamak için veri eşleştirmesini onaylamalısınız.");
         if (!await dbContext.ExamResults.AnyAsync(item => item.ExamId == exam.Id, cancellationToken)) throw new InvalidOperationException("Sınavı tamamlamak için not hesaplamasını tamamlamalısınız.");
-    }
-
-    private async Task<bool> CanAccessCourseAsync(Guid courseId, CancellationToken cancellationToken)
-    {
-        var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
     }
 }

@@ -8,74 +8,132 @@ using SDS.Application.OpticalTemplates;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
+using SDS.Infrastructure.Seeding;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUser) : IAdminService
+public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : IAdminService
 {
     private readonly PasswordHasher<User> passwordHasher = new();
 
     public async Task<IReadOnlyCollection<ManagedUserResponse>> GetUsersAsync(string? search, CancellationToken cancellationToken)
     {
         await EnsureAdministratorAsync(cancellationToken);
-        var query = dbContext.Users.AsNoTracking().AsQueryable();
+        var manageableIds = (await accessPolicy.GetManageableUserIdsAsync(cancellationToken)).ToList();
+        var query = dbContext.Users.AsNoTracking().Where(item => manageableIds.Contains(item.Id));
         if (!string.IsNullOrWhiteSpace(search))
         {
             var value = search.Trim().ToLower();
             query = query.Where(item => item.Username.ToLower().Contains(value) || item.DisplayName.ToLower().Contains(value) || (item.PersonnelNumber != null && item.PersonnelNumber.ToLower().Contains(value)));
         }
-        return await query.OrderBy(item => item.DisplayName).Select(ToUserResponseExpression()).ToListAsync(cancellationToken);
+        var rows = await query
+            .OrderBy(item => item.DisplayName)
+            .Select(item => new
+            {
+                item.Id,
+                item.Username,
+                item.DisplayName,
+                item.PersonnelNumber,
+                item.IsActive,
+                item.MustChangePassword,
+                item.DepartmentId,
+                IsDean = item.RoleAssignments.Any(assignment => assignment.Role == ManagementRole.Dean),
+                IsDepartmentHead = item.RoleAssignments.Any(assignment => assignment.Role == ManagementRole.DepartmentHead),
+                IsStaff = item.CourseStaffAssignments.Any()
+            })
+            .ToListAsync(cancellationToken);
+        return rows
+            .Select(row => new ManagedUserResponse(row.Id, row.Username, row.DisplayName, row.PersonnelNumber, RoleNames.DeriveLegacyRole(RoleResolver.Build(row.IsDean, row.IsDepartmentHead, row.IsStaff)), row.IsActive, row.MustChangePassword, row.DepartmentId))
+            .ToList();
     }
 
     public async Task<CreateManagedUserResponse> CreateUserAsync(CreateManagedUserRequest request, CancellationToken cancellationToken)
     {
         await EnsureAdministratorAsync(cancellationToken);
+        var grantsDean = request.Role != UserRole.Instructor;
+        var department = request.DepartmentId.HasValue
+            ? await dbContext.Departments.SingleOrDefaultAsync(item => item.Id == request.DepartmentId.Value, cancellationToken) ?? throw new ArgumentException("Bölüm bulunamadı.")
+            : await InstitutionDefaults.EnsureDefaultDepartmentAsync(dbContext, cancellationToken);
+        Guid? userDepartmentId = grantsDean && !request.DepartmentId.HasValue ? null : department.Id;
+        if (grantsDean && !await accessPolicy.CanManageFacultyAsync(department.FacultyId, cancellationToken)) throw new UnauthorizedAccessException("Dekanlık yetkisi yalnızca Dekanlık tarafından verilebilir.");
+        if (userDepartmentId.HasValue && !await accessPolicy.CanAddUserToDepartmentAsync(userDepartmentId.Value, cancellationToken)) throw new UnauthorizedAccessException("Bu bölümde kullanıcı oluşturma yetkiniz yok.");
         var username = request.Username.Trim().ToLowerInvariant();
         if (await dbContext.Users.AnyAsync(item => item.Username == username, cancellationToken)) throw new InvalidOperationException("Bu e-posta zaten kayıtlı.");
         if (!string.IsNullOrWhiteSpace(request.PersonnelNumber) && await dbContext.Users.AnyAsync(item => item.PersonnelNumber == request.PersonnelNumber.Trim(), cancellationToken)) throw new InvalidOperationException("Bu personel numarası zaten kayıtlı.");
-        var user = new User { Id = Guid.NewGuid(), Username = username, FirstName = request.FirstName.Trim(), LastName = request.LastName.Trim(), DisplayName = $"{request.FirstName.Trim()} {request.LastName.Trim()}", PersonnelNumber = string.IsNullOrWhiteSpace(request.PersonnelNumber) ? null : request.PersonnelNumber.Trim(), Role = request.Role, IsActive = request.IsActive, MustChangePassword = true, CreatedAt = DateTime.UtcNow };
+        var user = new User { Id = Guid.NewGuid(), Username = username, FirstName = request.FirstName.Trim(), LastName = request.LastName.Trim(), DisplayName = $"{request.FirstName.Trim()} {request.LastName.Trim()}", PersonnelNumber = string.IsNullOrWhiteSpace(request.PersonnelNumber) ? null : request.PersonnelNumber.Trim(), IsActive = request.IsActive, MustChangePassword = true, DepartmentId = userDepartmentId, CreatedAt = DateTime.UtcNow };
         var temporaryPassword = CreateTemporaryPassword();
         user.PasswordHash = passwordHasher.HashPassword(user, temporaryPassword);
         dbContext.Users.Add(user);
+        if (grantsDean)
+        {
+            dbContext.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.Dean, FacultyId = department.FacultyId });
+            await auditLog.WriteAsync(AuditActions.DeanGranted, "Faculty", department.FacultyId, null, $"UserId={user.Id}", null, cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
-        return new CreateManagedUserResponse(ToUserResponse(user), temporaryPassword);
+        return new CreateManagedUserResponse(ToUserResponse(user, RoleNames.DeriveLegacyRole(RoleResolver.Build(grantsDean, false, false))), temporaryPassword);
     }
 
     public async Task<ManagedUserResponse?> UpdateUserAsync(Guid userId, UpdateManagedUserRequest request, CancellationToken cancellationToken)
     {
         var actor = await EnsureAdministratorAsync(cancellationToken);
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == userId, cancellationToken);
-        if (user is null) return null;
+        if (user is null || !await accessPolicy.CanManageUserAsync(userId, cancellationToken)) return null;
         var username = request.Username.Trim().ToLowerInvariant();
         if (await dbContext.Users.AnyAsync(item => item.Id != userId && item.Username == username, cancellationToken)) throw new InvalidOperationException("Bu e-posta zaten kayıtlı.");
-        if (user.Id == actor.Id && (!request.IsActive || request.Role is not UserRole.Admin and not UserRole.AdminInstructor)) throw new InvalidOperationException("Kendi yönetici yetkinizi veya hesabınızı pasifleştiremezsiniz.");
-        if (user.Role is UserRole.Admin or UserRole.AdminInstructor && (!request.IsActive || request.Role is not UserRole.Admin and not UserRole.AdminInstructor) && await dbContext.Users.CountAsync(item => item.IsActive && (item.Role == UserRole.Admin || item.Role == UserRole.AdminInstructor), cancellationToken) <= 1) throw new InvalidOperationException("Son aktif sistem yöneticisinin yetkisi kaldırılamaz.");
+        var currentAssignments = await dbContext.RoleAssignments.Where(item => item.UserId == userId).ToListAsync(cancellationToken);
+        var isManagement = currentAssignments.Count > 0;
+        var requestedManagement = request.Role is UserRole.Admin or UserRole.AdminInstructor;
+        var defaultFaculty = await InstitutionDefaults.EnsureDefaultFacultyAsync(dbContext, cancellationToken);
+        if (requestedManagement != isManagement && !await accessPolicy.CanManageFacultyAsync(defaultFaculty.Id, cancellationToken)) throw new UnauthorizedAccessException("Yönetim rollerini yalnızca Dekanlık değiştirebilir.");
+        if (request.DepartmentId.HasValue && request.DepartmentId != user.DepartmentId && !await accessPolicy.CanAddUserToDepartmentAsync(request.DepartmentId.Value, cancellationToken)) throw new UnauthorizedAccessException("Kullanıcıyı bu bölüme taşıma yetkiniz yok.");
+        if (user.Id == actor.Id && (!request.IsActive || !requestedManagement)) throw new InvalidOperationException("Kendi yönetici yetkinizi veya hesabınızı pasifleştiremezsiniz.");
+        if (isManagement && (!request.IsActive || !requestedManagement) && await dbContext.Users.CountAsync(item => item.IsActive && item.RoleAssignments.Any(), cancellationToken) <= 1) throw new InvalidOperationException("Son aktif sistem yöneticisinin yetkisi kaldırılamaz.");
         if (!string.IsNullOrWhiteSpace(request.PersonnelNumber) && await dbContext.Users.AnyAsync(item => item.Id != userId && item.PersonnelNumber == request.PersonnelNumber.Trim(), cancellationToken)) throw new InvalidOperationException("Bu personel numarası zaten kayıtlı.");
         user.FirstName = request.FirstName.Trim();
         user.LastName = request.LastName.Trim();
         user.Username = username;
         user.DisplayName = $"{user.FirstName} {user.LastName}";
         user.PersonnelNumber = string.IsNullOrWhiteSpace(request.PersonnelNumber) ? null : request.PersonnelNumber.Trim();
-        user.Role = request.Role;
         user.IsActive = request.IsActive;
+        if (request.DepartmentId.HasValue) user.DepartmentId = request.DepartmentId;
+        if (!requestedManagement)
+        {
+            foreach (var assignment in currentAssignments) await WriteRoleRevokedAuditAsync(assignment, cancellationToken);
+            dbContext.RoleAssignments.RemoveRange(currentAssignments);
+        }
+
+        if (requestedManagement && !isManagement)
+        {
+            dbContext.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.Dean, FacultyId = defaultFaculty.Id });
+            await auditLog.WriteAsync(AuditActions.DeanGranted, "Faculty", defaultFaculty.Id, null, $"UserId={user.Id}", null, cancellationToken);
+        }
         await dbContext.SaveChangesAsync(cancellationToken);
-        return ToUserResponse(user);
+        var roles = await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken);
+        return ToUserResponse(user, RoleNames.DeriveLegacyRole(roles));
     }
 
     public async Task<IReadOnlyCollection<ManagedCourseResponse>> GetUserCoursesAsync(Guid userId, CancellationToken cancellationToken)
     {
         await EnsureAdministratorAsync(cancellationToken);
         if (!await dbContext.Users.AnyAsync(item => item.Id == userId, cancellationToken)) throw new ArgumentException("Kullanıcı bulunamadı.");
-        return await dbContext.Courses.AsNoTracking().OrderBy(item => item.Code).Select(item => new ManagedCourseResponse(item.Id, item.Code, item.Name, item.Instructors.Any(instructor => instructor.UserId == userId))).ToListAsync(cancellationToken);
+        var readableCourseIds = await accessPolicy.GetReadableCourseIdsAsync(cancellationToken) ?? [];
+        return await dbContext.Courses.AsNoTracking().Where(item => readableCourseIds.Contains(item.Id)).OrderBy(item => item.Code).Select(item => new ManagedCourseResponse(item.Id, item.Code, item.Name, item.Staff.Any(instructor => instructor.UserId == userId))).ToListAsync(cancellationToken);
     }
 
     public async Task<bool> AssignCourseAsync(Guid userId, Guid courseId, CancellationToken cancellationToken)
     {
         await EnsureAdministratorAsync(cancellationToken);
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == userId, cancellationToken);
-        if (user is null || user.Role == UserRole.Admin) return false;
+        if (user is null) return false;
         if (!await dbContext.Courses.AnyAsync(item => item.Id == courseId, cancellationToken)) return false;
-        if (!await dbContext.CourseInstructors.AnyAsync(item => item.UserId == userId && item.CourseId == courseId, cancellationToken)) dbContext.CourseInstructors.Add(new CourseInstructor { UserId = userId, CourseId = courseId });
+        if (!await accessPolicy.CanManageCourseResponsiblesAsync(courseId, cancellationToken)) return false;
+        if (!await dbContext.CourseStaff.AnyAsync(item => item.UserId == userId && item.CourseId == courseId, cancellationToken))
+        {
+            dbContext.CourseStaff.Add(new CourseStaff { UserId = userId, CourseId = courseId, Kind = CourseStaffKind.Responsible, AssignedByUserId = currentUser.Get().Id, CreatedAt = DateTime.UtcNow });
+            await auditLog.WriteAsync(AuditActions.ResponsibleAssigned, "Course", courseId, null, $"UserId={userId}", null, cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -83,9 +141,12 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     public async Task<bool> RemoveCourseAsync(Guid userId, Guid courseId, CancellationToken cancellationToken)
     {
         await EnsureAdministratorAsync(cancellationToken);
-        var assignment = await dbContext.CourseInstructors.SingleOrDefaultAsync(item => item.UserId == userId && item.CourseId == courseId, cancellationToken);
+        if (!await accessPolicy.CanManageCourseResponsiblesAsync(courseId, cancellationToken)) return false;
+        var assignment = await dbContext.CourseStaff.SingleOrDefaultAsync(item => item.UserId == userId && item.CourseId == courseId, cancellationToken);
         if (assignment is null) return false;
-        dbContext.CourseInstructors.Remove(assignment);
+        dbContext.CourseStaff.Remove(assignment);
+        var removedAction = assignment.Kind == CourseStaffKind.Assistant ? AuditActions.AssistantRemoved : AuditActions.ResponsibleRemoved;
+        await auditLog.WriteAsync(removedAction, "Course", courseId, $"UserId={userId}", null, null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -93,7 +154,8 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     public async Task<IReadOnlyCollection<PasswordResetRequestResponse>> GetPasswordResetRequestsAsync(string? status, CancellationToken cancellationToken)
     {
         await EnsureAdministratorAsync(cancellationToken);
-        var query = dbContext.PasswordResetRequests.AsNoTracking().Include(item => item.User).AsQueryable();
+        var manageableIds = (await accessPolicy.GetManageableUserIdsAsync(cancellationToken)).ToList();
+        var query = dbContext.PasswordResetRequests.AsNoTracking().Include(item => item.User).Where(item => manageableIds.Contains(item.UserId));
         if (Enum.TryParse<PasswordResetRequestStatus>(status, true, out var parsed)) query = query.Where(item => item.Status == parsed);
         return await query.OrderByDescending(item => item.RequestedAt).Select(item => new PasswordResetRequestResponse(item.Id, item.UserId, item.User.DisplayName, item.User.Username, item.Status.ToString(), item.RequestedAt, item.ProcessedAt)).ToListAsync(cancellationToken);
     }
@@ -102,6 +164,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var actor = await EnsureAdministratorAsync(cancellationToken);
         var request = await dbContext.PasswordResetRequests.Include(item => item.User).SingleOrDefaultAsync(item => item.Id == requestId, cancellationToken) ?? throw new ArgumentException("Şifre sıfırlama talebi bulunamadı.");
+        if (!await accessPolicy.CanManageUserAsync(request.UserId, cancellationToken)) throw new UnauthorizedAccessException("Bu kullanıcının şifre sıfırlama talebini işleme yetkiniz yok.");
         if (request.Status != PasswordResetRequestStatus.Pending) throw new InvalidOperationException("Bu talep daha önce sonuçlandırılmış.");
         var temporaryPassword = CreateTemporaryPassword();
         request.User.PasswordHash = passwordHasher.HashPassword(request.User, temporaryPassword);
@@ -118,6 +181,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         var actor = await EnsureAdministratorAsync(cancellationToken);
         var request = await dbContext.PasswordResetRequests.Include(item => item.User).SingleOrDefaultAsync(item => item.Id == requestId, cancellationToken);
         if (request is null) return null;
+        if (!await accessPolicy.CanManageUserAsync(request.UserId, cancellationToken)) throw new UnauthorizedAccessException("Bu kullanıcının şifre sıfırlama talebini işleme yetkiniz yok.");
         if (request.Status != PasswordResetRequestStatus.Pending) throw new InvalidOperationException("Bu talep daha önce sonuçlandırılmış.");
         request.Status = PasswordResetRequestStatus.Rejected;
         request.ProcessedAt = DateTime.UtcNow;
@@ -128,14 +192,14 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
 
     public async Task<GradingPolicyResponse> GetGradingPolicyAsync(CancellationToken cancellationToken)
     {
-        await EnsureAdministratorAsync(cancellationToken);
+        await EnsureDeanAsync(cancellationToken);
         var policy = await GetOrCreatePolicyAsync(cancellationToken);
         return ToPolicyResponse(policy);
     }
 
     public async Task<GradingPolicyResponse> UpdateGradingPolicyAsync(UpdateGradingPolicyRequest request, CancellationToken cancellationToken)
     {
-        var actor = await EnsureAdministratorAsync(cancellationToken);
+        var actor = await EnsureDeanAsync(cancellationToken);
         ValidatePolicy(request);
         var policy = await GetOrCreatePolicyAsync(cancellationToken);
         policy.AaMinimum = request.AaMinimum; policy.BaMinimum = request.BaMinimum; policy.BbMinimum = request.BbMinimum; policy.CbMinimum = request.CbMinimum; policy.CcMinimum = request.CcMinimum; policy.DcMinimum = request.DcMinimum; policy.MidtermWeight = request.MidtermWeight; policy.FinalWeight = request.FinalWeight; policy.MakeUpWeight = request.MakeUpWeight; policy.UpdatedAt = DateTime.UtcNow; policy.UpdatedByUserId = actor.Id;
@@ -145,14 +209,14 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
 
     public async Task<OpticalSystemSettingsResponse> GetOpticalSettingsAsync(CancellationToken cancellationToken)
     {
-        await EnsureAdministratorAsync(cancellationToken);
+        await EnsureDeanAsync(cancellationToken);
         var template = await GetDefaultOpticalTemplateAsync(cancellationToken);
         return ToOpticalResponse(template.Id, template.Versions.OrderByDescending(item => item.VersionNo).First());
     }
 
     public async Task<OpticalSystemSettingsResponse> UpdateOpticalSettingsAsync(UpdateOpticalSystemSettingsRequest request, CancellationToken cancellationToken)
     {
-        await EnsureAdministratorAsync(cancellationToken);
+        await EnsureDeanAsync(cancellationToken);
         var encodingMode = OpticalEncodingNames.Parse(request.EncodingName);
         var template = await GetDefaultOpticalTemplateAsync(cancellationToken);
         var current = template.Versions.OrderByDescending(item => item.VersionNo).First();
@@ -173,7 +237,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
             DoubleMarkChar = current.DoubleMarkChar,
             EncodingMode = encodingMode
         };
-        var templateService = new OpticalTemplateService(dbContext, currentUser);
+        var templateService = new OpticalTemplateService(dbContext, currentUser, accessPolicy);
         var updated = await templateService.UpdateAsync(template.Id, saveRequest, cancellationToken)
             ?? throw new InvalidOperationException("Varsayılan optik şablon bulunamadı.");
         var version = updated.CurrentVersion;
@@ -207,8 +271,22 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var userId = currentUser.Get().Id ?? throw new UnauthorizedAccessException("Oturum bulunamadı.");
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == userId && item.IsActive, cancellationToken) ?? throw new UnauthorizedAccessException("Kullanıcı bulunamadı.");
-        if (user.Role is not UserRole.Admin and not UserRole.AdminInstructor) throw new UnauthorizedAccessException("Bu işlem için yönetici yetkisi gerekir.");
+        if (!await accessPolicy.HasManagementScopeAsync(cancellationToken)) throw new UnauthorizedAccessException("Bu işlem için yönetici yetkisi gerekir.");
         return user;
+    }
+
+    private async Task<User> EnsureDeanAsync(CancellationToken cancellationToken)
+    {
+        var userId = currentUser.Get().Id ?? throw new UnauthorizedAccessException("Oturum bulunamadı.");
+        var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == userId && item.IsActive, cancellationToken) ?? throw new UnauthorizedAccessException("Kullanıcı bulunamadı.");
+        if (!await accessPolicy.HasDeanScopeAsync(cancellationToken)) throw new UnauthorizedAccessException("Bu işlem için Dekanlık yetkisi gerekir.");
+        return user;
+    }
+
+    private async Task WriteRoleRevokedAuditAsync(RoleAssignment assignment, CancellationToken cancellationToken)
+    {
+        if (assignment.Role == ManagementRole.Dean) await auditLog.WriteAsync(AuditActions.DeanRevoked, "Faculty", assignment.FacultyId, $"UserId={assignment.UserId}", null, null, cancellationToken);
+        else await auditLog.WriteAsync(AuditActions.DepartmentHeadRemoved, "Department", assignment.DepartmentId, $"UserId={assignment.UserId}", null, null, cancellationToken);
     }
 
     private async Task<GradingPolicy> GetOrCreatePolicyAsync(CancellationToken cancellationToken)
@@ -237,9 +315,8 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     }
 
     private static string CreateTemporaryPassword() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(18)).Replace("+", "A").Replace("/", "b").Replace("=", "9");
-    private static ManagedUserResponse ToUserResponse(User user) => new(user.Id, user.Username, user.DisplayName, user.PersonnelNumber, user.Role.ToString(), user.IsActive, user.MustChangePassword);
+    private static ManagedUserResponse ToUserResponse(User user, string legacyRole) => new(user.Id, user.Username, user.DisplayName, user.PersonnelNumber, legacyRole, user.IsActive, user.MustChangePassword, user.DepartmentId);
     private static PasswordResetRequestResponse ToResetResponse(PasswordResetRequest item) => new(item.Id, item.UserId, item.User.DisplayName, item.User.Username, item.Status.ToString(), item.RequestedAt, item.ProcessedAt);
     private static GradingPolicyResponse ToPolicyResponse(GradingPolicy item) => new(item.Id, item.AaMinimum, item.BaMinimum, item.BbMinimum, item.CbMinimum, item.CcMinimum, item.DcMinimum, item.MidtermWeight, item.FinalWeight, item.MakeUpWeight, item.UpdatedAt);
     private static OpticalSystemSettingsResponse ToOpticalResponse(Guid templateId, OpticalTemplateVersion item) => new(templateId, item.StudentNumberStart, item.StudentNumberLength, item.StudentNameStart, item.StudentNameLength, item.BookletTypeStart, item.BookletTypeLength, item.ExamTypeStart, item.ExamTypeLength, item.AnswersStart, item.AnswersLength, OpticalEncodingNames.ToName(item.EncodingMode), item.CreatedAt);
-    private static System.Linq.Expressions.Expression<Func<User, ManagedUserResponse>> ToUserResponseExpression() => item => new ManagedUserResponse(item.Id, item.Username, item.DisplayName, item.PersonnelNumber, item.Role.ToString(), item.IsActive, item.MustChangePassword);
 }

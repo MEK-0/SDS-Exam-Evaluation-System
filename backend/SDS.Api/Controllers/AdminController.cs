@@ -48,14 +48,18 @@ public sealed class AdminController(IAdminService adminService) : ControllerBase
     }
 
     [HttpGet("grading-policy")]
+    [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<GradingPolicyResponse>>> GetGradingPolicy(CancellationToken cancellationToken) => Ok(ApiResponse<GradingPolicyResponse>.Ok(await adminService.GetGradingPolicyAsync(cancellationToken)));
 
     [HttpPut("grading-policy")]
+    [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<GradingPolicyResponse>>> UpdateGradingPolicy(UpdateGradingPolicyRequest request, CancellationToken cancellationToken) => Ok(ApiResponse<GradingPolicyResponse>.Ok(await adminService.UpdateGradingPolicyAsync(request, cancellationToken)));
 
     [HttpGet("optical-form-settings")]
+    [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<OpticalSystemSettingsResponse>>> GetOpticalSettings(CancellationToken cancellationToken) => Ok(ApiResponse<OpticalSystemSettingsResponse>.Ok(await adminService.GetOpticalSettingsAsync(cancellationToken)));
 
     [HttpPut("optical-form-settings")]
+    [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<OpticalSystemSettingsResponse>>> UpdateOpticalSettings(UpdateOpticalSystemSettingsRequest request, CancellationToken cancellationToken) => Ok(ApiResponse<OpticalSystemSettingsResponse>.Ok(await adminService.UpdateOpticalSettingsAsync(request, cancellationToken)));
 }

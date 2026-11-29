@@ -9,7 +9,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class TermAnalysisService(SdsDbContext dbContext, ICurrentUser currentUser) : ITermAnalysisService
+public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy accessPolicy) : ITermAnalysisService
 {
     public async Task<TermAnalysisResponse?> GetAsync(Guid courseId, CancellationToken cancellationToken)
     {
@@ -38,10 +38,7 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, ICurrentUser cur
 
     private async Task<TermData?> LoadAsync(Guid courseId, CancellationToken cancellationToken)
     {
-        var user = currentUser.Get();
-        var canAccess = user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors
-            .AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
-        if (!canAccess) return null;
+        if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
         var course = await dbContext.Courses.AsNoTracking().SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
         if (course is null) return null;
         var exams = await dbContext.Exams.AsNoTracking()

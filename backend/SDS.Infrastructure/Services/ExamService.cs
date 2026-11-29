@@ -7,11 +7,11 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class ExamService(SdsDbContext dbContext, ICurrentUser currentUser) : IExamService
+public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPolicy) : IExamService
 {
     public async Task<IReadOnlyCollection<ExamResponse>?> GetCourseExamsAsync(Guid courseId, CancellationToken cancellationToken)
     {
-        if (!await CanAccessCourseAsync(courseId, cancellationToken)) return null;
+        if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
         var exams = await dbContext.Exams
             .AsNoTracking()
             .Include(item => item.OpticalTemplateVersion)
@@ -29,13 +29,13 @@ public sealed class ExamService(SdsDbContext dbContext, ICurrentUser currentUser
             .Include(item => item.OpticalTemplateVersion)
             .ThenInclude(item => item.OpticalTemplate)
             .SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
-        if (exam is null || !await CanAccessCourseAsync(exam.CourseId, cancellationToken)) return null;
+        if (exam is null || !await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken)) return null;
         return InfrastructureServiceSupport.ToResponse(exam);
     }
 
     public async Task<ExamResponse?> CreateExamAsync(Guid courseId, CreateExamRequest request, CancellationToken cancellationToken)
     {
-        if (!await CanAccessCourseAsync(courseId, cancellationToken)) return null;
+        if (!await accessPolicy.CanEditCourseAsync(courseId, cancellationToken)) return null;
         if (!Enum.IsDefined(request.ExamType) || !Enum.IsDefined(request.EvaluationType)) throw new ArgumentException("Geçersiz sınav veya değerlendirme türü.");
         var version = await ResolveTemplateVersionAsync(request.OpticalTemplateId, cancellationToken);
         var exam = new Exam
@@ -73,11 +73,5 @@ public sealed class ExamService(SdsDbContext dbContext, ICurrentUser currentUser
             .OrderByDescending(item => item.VersionNo)
             .FirstAsync(cancellationToken);
         return version;
-    }
-
-    private async Task<bool> CanAccessCourseAsync(Guid courseId, CancellationToken cancellationToken)
-    {
-        var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
     }
 }

@@ -5,7 +5,7 @@ import { ChevronRight, LogOut, Menu, X } from 'lucide-react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { BreadcrumbItem } from '../../types/models';
 import { authStore } from '../../services/authStore';
-import { isManagement, roleBadge } from '../../app/permissions';
+import { canAccessManagement, roleBadge } from '../../app/permissions';
 import universityLogo from '../../assets/selcuk-university-logo.svg';
 
 export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ breadcrumbs?: BreadcrumbItem[] }>) {
@@ -13,7 +13,7 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const user = authStore.getUser();
-  const canManage = isManagement(user?.role);
+  const canManage = canAccessManagement(user);
   const items = breadcrumbs.length ? breadcrumbs : [{ label: location.pathname === '/dashboard' ? 'Ana Sayfa' : 'SDS' }];
   const resolvedItems = items;
   const navLinks = [{ to: '/dashboard', label: 'Ders Panosu' }, ...(canManage ? [{ to: '/yonetim', label: 'Yönetim Paneli' }] : [])];
@@ -44,7 +44,7 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
               <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-500 text-sm font-bold text-slate-900">{user?.displayName.slice(0, 2).toUpperCase() ?? 'SÜ'}</div>
               <div className="leading-tight">
                 <p className="text-sm font-medium text-slate-700">{user?.displayName ?? 'Kullanıcı'}</p>
-                <p className="text-xs text-slate-500" data-testid="role-badge">{roleBadge(user?.role)}</p>
+                <p className="text-xs text-slate-500" data-testid="role-badge">{roleBadge(user)}</p>
               </div>
               <button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100" onClick={logout} aria-label="Oturumu kapat"><LogOut size={16} /></button>
             </div>
@@ -64,7 +64,7 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
               <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-500 text-sm font-bold text-slate-900">{user?.displayName.slice(0, 2).toUpperCase() ?? 'SÜ'}</div>
               <div className="leading-tight">
                 <p className="text-sm font-medium text-slate-700">{user?.displayName ?? 'Kullanıcı'}</p>
-                <p className="text-xs text-slate-500">{roleBadge(user?.role)}</p>
+                <p className="text-xs text-slate-500">{roleBadge(user)}</p>
               </div>
             </div>
             <nav className="grid gap-1" aria-label="Mobil gezinme">

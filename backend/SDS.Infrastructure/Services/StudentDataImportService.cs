@@ -8,12 +8,12 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class StudentDataImportService(SdsDbContext dbContext, ICurrentUser currentUser, IOpticalFileParser opticalFileParser, IClassListParser classListParser) : IStudentDataImportService
+public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IOpticalFileParser opticalFileParser, IClassListParser classListParser) : IStudentDataImportService
 {
     public async Task<ImportPreviewResponse> ImportAsync(Guid examId, Stream opticalFile, string opticalFileName, IReadOnlyCollection<ClassListFileInput> classListFiles, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.Include(item => item.OpticalTemplateVersion).SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
-        if (exam is null || !await CanAccessCourseAsync(exam.CourseId, cancellationToken)) throw new KeyNotFoundException("Sınav bulunamadı veya erişim yetkiniz yok.");
+        if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) throw new KeyNotFoundException("Sınav bulunamadı veya erişim yetkiniz yok.");
         if (exam.EvaluationType != EvaluationType.MultipleChoice) throw new InvalidOperationException("Optik dosyası yalnızca çoktan seçmeli sınavlarda kullanılabilir.");
         var configuration = CreateConfiguration(exam.OpticalTemplateVersion);
         var opticalResult = await opticalFileParser.ParseAsync(opticalFile, configuration, cancellationToken);
@@ -70,7 +70,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, ICurrentUse
     public async Task<ImportPreviewResponse> ImportClassListAsync(Guid examId, IReadOnlyCollection<ClassListFileInput> classListFiles, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
-        if (exam is null || !await CanAccessCourseAsync(exam.CourseId, cancellationToken)) throw new KeyNotFoundException("Sınav bulunamadı veya erişim yetkiniz yok.");
+        if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) throw new KeyNotFoundException("Sınav bulunamadı veya erişim yetkiniz yok.");
         if (exam.EvaluationType != EvaluationType.OpenEnded) throw new InvalidOperationException("Bu sınıf listesi akışı yalnızca açık uçlu sınavlarda kullanılabilir.");
         if (classListFiles.Count is < 1 or > 2) throw new ArgumentException("En az bir, en fazla iki sınıf listesi yükleyebilirsiniz.");
         var parsedStudents = new List<ParsedStudent>();
@@ -103,7 +103,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, ICurrentUse
     public async Task<bool?> RemoveAsync(Guid examId, string fileType, string? fileName, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
-        if (exam is null || !await CanAccessCourseAsync(exam.CourseId, cancellationToken)) return null;
+        if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) return null;
         var import = await dbContext.ExamImports.Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         if (import is null) return true;
         if (!string.Equals(fileType, "optical", StringComparison.OrdinalIgnoreCase) && !string.Equals(fileType, "classList", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Dosya türü optical veya classList olmalıdır.");
@@ -161,14 +161,8 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, ICurrentUse
     private async Task<ExamImport?> GetAccessibleImportAsync(Guid examId, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
-        if (exam is null || !await CanAccessCourseAsync(exam.CourseId, cancellationToken)) return null;
+        if (exam is null || !await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken)) return null;
         return await dbContext.ExamImports.AsNoTracking().Include(item => item.OpticalExamRecords).Include(item => item.ImportedStudents).Include(item => item.ValidationIssues).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
-    }
-
-    private async Task<bool> CanAccessCourseAsync(Guid courseId, CancellationToken cancellationToken)
-    {
-        var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
     }
 
     private static OpticalFormConfigurationInput CreateConfiguration(OpticalTemplateVersion version)

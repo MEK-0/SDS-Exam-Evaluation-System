@@ -4,10 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { authStore } from '../../services/authStore';
+import { dean, instructor } from '../../test/authUsers';
+import type { AuthUser } from '../../types/api';
 import { AppLayout } from './AppLayout';
 
-function signIn(role: string) {
-  authStore.setSession('token', { id: 'u1', username: 'u@selcuk.edu.tr', displayName: 'Emre Toplu', role, mustChangePassword: false });
+function signIn(user: AuthUser) {
+  authStore.setSession('token', { ...user, displayName: 'Emre Toplu' });
   return render(
     <MemoryRouter>
       <AppLayout><p>İçerik</p></AppLayout>
@@ -19,26 +21,26 @@ afterEach(() => authStore.clear());
 
 describe('AppLayout', () => {
   it('R_FOTO_11_HeaderShowsRoleBadge', () => {
-    signIn('AdminInstructor');
-    expect(screen.getByTestId('role-badge')).toHaveTextContent('Admin + Öğretim Üyesi');
+    signIn(dean({ roles: ['Dean', 'Instructor'] }));
+    expect(screen.getByTestId('role-badge')).toHaveTextContent('Dekanlık + Öğretim Elemanı');
   });
 
   it('K19_ManagementUserSeesPanelLinks', () => {
-    signIn('Admin');
+    signIn(dean());
     const nav = screen.getByRole('navigation', { name: 'Ana gezinme' });
     expect(within(nav).getByRole('link', { name: 'Ders Panosu' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Yönetim Paneli' })).toHaveAttribute('href', '/yonetim');
   });
 
   it('K19_InstructorDoesNotSeeManagementLink', () => {
-    signIn('Instructor');
+    signIn(instructor());
     expect(screen.queryByRole('link', { name: 'Yönetim Paneli' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ders Panosu' })).toBeInTheDocument();
   });
 
   it('R6_5_MobileMenuOpensWithNavigationAndLogout', async () => {
     const user = userEvent.setup();
-    signIn('Admin');
+    signIn(dean());
     expect(screen.queryByTestId('mobile-menu')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Menüyü aç' }));
     const menu = screen.getByTestId('mobile-menu');

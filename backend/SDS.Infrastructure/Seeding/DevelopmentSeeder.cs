@@ -12,25 +12,50 @@ public sealed class DevelopmentSeeder(SdsDbContext dbContext, IConfiguration con
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
         await dbContext.Database.MigrateAsync(cancellationToken);
+        await SeedDataAsync(cancellationToken);
+    }
+
+    public async Task SeedDataAsync(CancellationToken cancellationToken)
+    {
         await opticalTemplateSeeder.SeedAsync(cancellationToken);
         var developmentVersionId = await GetOrCreateDevelopmentTemplateVersionAsync(cancellationToken);
         var hasher = new PasswordHasher<User>();
         var resetPasswords = bool.TryParse(configuration["Seed:ResetPasswords"], out var shouldResetPasswords) && shouldResetPasswords;
-        var admin = await GetOrCreateUserAsync(hasher, "admin@sds.local", "admin", "SDS", "Yönetici", "10000001", UserRole.Admin, GetRequiredPassword("Seed:AdminPassword"), resetPasswords, cancellationToken);
-        var adminInstructor = await GetOrCreateUserAsync(hasher, "admin.instructor@sds.local", "admin.instructor", "SDS", "Yönetici Eğitmen", "10000002", UserRole.AdminInstructor, GetRequiredPassword("Seed:AdminInstructorPassword"), resetPasswords, cancellationToken);
-        var instructor = await GetOrCreateUserAsync(hasher, "instructor@sds.local", "instructor", "Sude", "Deniz", "10000003", UserRole.Instructor, GetRequiredPassword("Seed:InstructorPassword"), resetPasswords, cancellationToken);
-        var year = await dbContext.AcademicYears.SingleOrDefaultAsync(item => item.Name == "2026-2027", cancellationToken) ?? new AcademicYear { Id = Guid.NewGuid(), Name = "2026-2027", IsActive = true };
-        var firstCourse = await GetOrCreateCourseAsync("3301258", "Ayrık Matematik", year.Id, cancellationToken);
-        var secondCourse = await GetOrCreateCourseAsync("BM201", "Veri Yapıları", year.Id, cancellationToken);
-        if (dbContext.Entry(year).State == EntityState.Detached) dbContext.AcademicYears.Add(year);
-        if (!await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == firstCourse.Id && item.UserId == instructor.Id, cancellationToken)) dbContext.CourseInstructors.Add(new CourseInstructor { CourseId = firstCourse.Id, UserId = instructor.Id });
-        if (!await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == secondCourse.Id && item.UserId == adminInstructor.Id, cancellationToken)) dbContext.CourseInstructors.Add(new CourseInstructor { CourseId = secondCourse.Id, UserId = adminInstructor.Id });
+        var department = await InstitutionDefaults.EnsureDefaultDepartmentAsync(dbContext, cancellationToken);
+        var admin = await GetOrCreateUserAsync(hasher, "admin@sds.local", "admin", "SDS", "Yönetici", "10000001", GetRequiredPassword("Seed:AdminPassword"), resetPasswords, cancellationToken);
+        var adminInstructor = await GetOrCreateUserAsync(hasher, "admin.instructor@sds.local", "admin.instructor", "SDS", "Yönetici Eğitmen", "10000002", GetRequiredPassword("Seed:AdminInstructorPassword"), resetPasswords, cancellationToken);
+        var instructor = await GetOrCreateUserAsync(hasher, "instructor@sds.local", "instructor", "Sude", "Deniz", "10000003", GetRequiredPassword("Seed:InstructorPassword"), resetPasswords, cancellationToken);
+        var departmentHead = await GetOrCreateUserAsync(hasher, "department.head@sds.local", "department.head", "SDS", "Bölüm Başkanı", "10000004", GetRequiredPassword("Seed:AdminPassword"), resetPasswords, cancellationToken);
+        var assistant = await GetOrCreateUserAsync(hasher, "assistant@sds.local", "assistant", "SDS", "Yardımcı", "10000005", GetRequiredPassword("Seed:InstructorPassword"), resetPasswords, cancellationToken);
+        admin.DepartmentId = null;
+        adminInstructor.DepartmentId = department.Id;
+        instructor.DepartmentId = department.Id;
+        departmentHead.DepartmentId = department.Id;
+        assistant.DepartmentId = department.Id;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        var year = await dbContext.AcademicYears.SingleOrDefaultAsync(item => item.Name == "2026-2027", cancellationToken);
+        if (year is null)
+        {
+            year = new AcademicYear { Id = Guid.NewGuid(), Name = "2026-2027", IsActive = true };
+            dbContext.AcademicYears.Add(year);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        var term = await InstitutionDefaults.EnsureFallTermAsync(dbContext, year.Id, cancellationToken);
+        var firstCourse = await GetOrCreateCourseAsync("3301258", "Ayrık Matematik", year.Id, department.Id, term.Id, cancellationToken);
+        var secondCourse = await GetOrCreateCourseAsync("BM201", "Veri Yapıları", year.Id, department.Id, term.Id, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await EnsureRoleAssignmentAsync(admin.Id, ManagementRole.Dean, department.FacultyId, null, cancellationToken);
+        await EnsureRoleAssignmentAsync(adminInstructor.Id, ManagementRole.Dean, department.FacultyId, null, cancellationToken);
+        await EnsureRoleAssignmentAsync(departmentHead.Id, ManagementRole.DepartmentHead, null, department.Id, cancellationToken);
+        await EnsureStaffAsync(firstCourse.Id, instructor.Id, CourseStaffKind.Responsible, admin.Id, cancellationToken);
+        await EnsureStaffAsync(secondCourse.Id, adminInstructor.Id, CourseStaffKind.Responsible, admin.Id, cancellationToken);
+        await EnsureStaffAsync(firstCourse.Id, assistant.Id, CourseStaffKind.Assistant, instructor.Id, cancellationToken);
         if (!await dbContext.Exams.AnyAsync(item => item.CourseId == firstCourse.Id && item.ExamType == ExamType.Midterm, cancellationToken)) dbContext.Exams.Add(new Exam { Id = Guid.NewGuid(), OpticalTemplateVersionId = developmentVersionId, CourseId = firstCourse.Id, ExamType = ExamType.Midterm, EvaluationType = EvaluationType.MultipleChoice, Status = ExamStatus.Draft, CreatedAt = DateTime.UtcNow });
         if (!await dbContext.GradingPolicies.AnyAsync(cancellationToken)) dbContext.GradingPolicies.Add(new GradingPolicy { Id = Guid.NewGuid(), AaMinimum = 88, BaMinimum = 80, BbMinimum = 73, CbMinimum = 66, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, UpdatedAt = DateTime.UtcNow });
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<User> GetOrCreateUserAsync(IPasswordHasher<User> hasher, string username, string legacyUsername, string firstName, string lastName, string personnelNumber, UserRole role, string password, bool resetPassword, CancellationToken cancellationToken)
+    private async Task<User> GetOrCreateUserAsync(IPasswordHasher<User> hasher, string username, string legacyUsername, string firstName, string lastName, string personnelNumber, string password, bool resetPassword, CancellationToken cancellationToken)
     {
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Username == username || item.Username == legacyUsername, cancellationToken);
         if (user is null)
@@ -45,9 +70,21 @@ public sealed class DevelopmentSeeder(SdsDbContext dbContext, IConfiguration con
         user.DisplayName = $"{firstName} {lastName}";
         user.Username = username;
         user.PersonnelNumber = personnelNumber;
-        user.Role = role;
         user.IsActive = true;
         return user;
+    }
+
+    private async Task EnsureRoleAssignmentAsync(Guid userId, ManagementRole role, Guid? facultyId, Guid? departmentId, CancellationToken cancellationToken)
+    {
+        var exists = await dbContext.RoleAssignments.AnyAsync(item => item.UserId == userId && item.Role == role && item.FacultyId == facultyId && item.DepartmentId == departmentId, cancellationToken);
+        if (exists) return;
+        dbContext.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = userId, Role = role, FacultyId = facultyId, DepartmentId = departmentId });
+    }
+
+    private async Task EnsureStaffAsync(Guid courseId, Guid userId, CourseStaffKind kind, Guid assignedByUserId, CancellationToken cancellationToken)
+    {
+        if (await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == userId, cancellationToken)) return;
+        dbContext.CourseStaff.Add(new CourseStaff { CourseId = courseId, UserId = userId, Kind = kind, AssignedByUserId = assignedByUserId, CreatedAt = DateTime.UtcNow });
     }
 
     private string GetRequiredPassword(string key) => configuration[key] ?? throw new InvalidOperationException($"{key} yapılandırması bulunamadı.");
@@ -82,13 +119,13 @@ public sealed class DevelopmentSeeder(SdsDbContext dbContext, IConfiguration con
         return version.Id;
     }
 
-    private static Course CreateCourse(string code, string name, Guid academicYearId) => new() { Id = Guid.NewGuid(), Code = code, Name = name, AcademicYearId = academicYearId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+    private static Course CreateCourse(string code, string name, Guid academicYearId, Guid departmentId, Guid termId) => new() { Id = Guid.NewGuid(), Code = code, Name = name, AcademicYearId = academicYearId, DepartmentId = departmentId, TermId = termId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
 
-    private async Task<Course> GetOrCreateCourseAsync(string code, string name, Guid academicYearId, CancellationToken cancellationToken)
+    private async Task<Course> GetOrCreateCourseAsync(string code, string name, Guid academicYearId, Guid departmentId, Guid termId, CancellationToken cancellationToken)
     {
         var course = await dbContext.Courses.SingleOrDefaultAsync(item => item.AcademicYearId == academicYearId && item.Code == code, cancellationToken);
         if (course is not null) return course;
-        course = CreateCourse(code, name, academicYearId);
+        course = CreateCourse(code, name, academicYearId, departmentId, termId);
         dbContext.Courses.Add(course);
         return course;
     }

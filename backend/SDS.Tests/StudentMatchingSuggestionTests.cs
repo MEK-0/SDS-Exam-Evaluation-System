@@ -181,7 +181,7 @@ public sealed class StudentMatchingSuggestionTests
         await setup.SeedImportAsync([("203301027", "Betül", "Çelik")], [("223301027", "BETÜL ÇELİK", true)]);
         var run = await setup.Matching.RunAsync(setup.ExamId, default);
         var suggestion = Assert.Single(run!.Suggestions);
-        var outsider = new StudentMatchingService(setup.Context, new TestUser(setup.OutsiderId));
+        var outsider = new StudentMatchingService(setup.Context, new TestUser(setup.OutsiderId), new AccessPolicy(setup.Context, new TestUser(setup.OutsiderId)));
         var request = new AcceptSuggestionRequest { ImportedStudentId = suggestion.ImportedStudentId, OpticalExamRecordId = suggestion.OpticalExamRecordId!.Value };
         Assert.Null(await outsider.AcceptSuggestionAsync(setup.ExamId, request, default));
         Assert.Null(await outsider.AcceptAbsentSuggestionsAsync(setup.ExamId, default));
@@ -194,12 +194,13 @@ public sealed class StudentMatchingSuggestionTests
         await connection.OpenAsync();
         var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
-        var instructor = new User { Id = Guid.NewGuid(), Username = "ogretmen-" + Guid.NewGuid(), DisplayName = "Öğretim Elemanı", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
-        var outsider = new User { Id = Guid.NewGuid(), Username = "dis-" + Guid.NewGuid(), DisplayName = "Atanmamış", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+        var instructor = new User { Id = Guid.NewGuid(), Username = "ogretmen-" + Guid.NewGuid(), DisplayName = "Öğretim Elemanı", CreatedAt = DateTime.UtcNow };
+        var outsider = new User { Id = Guid.NewGuid(), Username = "dis-" + Guid.NewGuid(), DisplayName = "Atanmamış", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
-        var course = new Course { Id = Guid.NewGuid(), Code = "EŞL" + Guid.NewGuid().ToString("N")[..5], Name = "Ders", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var (department, term) = TestInstitution.Add(context, year);
+        var course = new Course { Id = Guid.NewGuid(), Code = "EŞL" + Guid.NewGuid().ToString("N")[..5], Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         context.AddRange(instructor, outsider, year, course);
-        context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = instructor.Id });
+        context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = instructor.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
         await new OpticalTemplateSeeder(context).SeedAsync(default);
         var versionId = await context.OpticalTemplates.AsNoTracking().Where(item => item.Name == SampleLayoutName).SelectMany(item => item.Versions).Select(item => item.Id).SingleAsync();
@@ -214,11 +215,11 @@ public sealed class StudentMatchingSuggestionTests
         public SdsDbContext Context { get; } = context;
         public Guid OutsiderId { get; } = outsiderId;
         public Guid ExamId { get; } = examId;
-        public StudentMatchingService Matching { get; } = new(context, new TestUser(instructorId));
+        public StudentMatchingService Matching { get; } = new(context, new TestUser(instructorId), new AccessPolicy(context, new TestUser(instructorId)));
 
         public async Task ImportFixtureAsync()
         {
-            var service = new StudentDataImportService(Context, new TestUser(instructorId), new OpticalFileParser(), new ClassListParser());
+            var service = new StudentDataImportService(Context, new AccessPolicy(Context, new TestUser(instructorId)), new OpticalFileParser(), new ClassListParser());
             await using var optical = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "optik-ornek-anonim.txt"));
             await using var classList = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sinif-listesi-ornek-anonim.xlsx"));
             await service.ImportAsync(ExamId, optical, "optik-ornek-anonim.txt", [new ClassListFileInput(classList, "sinif-listesi-ornek-anonim.xlsx")], default);

@@ -21,7 +21,7 @@ public sealed class GradeServiceTests
     public async Task Calculate_UsesBookletKeyAndEqualQuestionPoints()
     {
         await using var setup = await CreateSetupAsync();
-        var service = new GradeService(setup.Context, new TestCurrentUser(setup.UserId));
+        var service = new GradeService(setup.Context, new TestCurrentUser(setup.UserId), new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId)));
         var result = await service.CalculateAsync(setup.ExamId, default);
         Assert.Equal(100m, result!.Rows.Single(item => item.StudentNumber == "001").RawScore);
         Assert.Equal(80m, result.Rows.Single(item => item.StudentNumber == "002").RawScore);
@@ -36,7 +36,7 @@ public sealed class GradeServiceTests
         record.BookletType = "B";
         record.Answers = new string('B', 25);
         await setup.Context.SaveChangesAsync();
-        var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId)).CalculateAsync(setup.ExamId, default);
+        var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId), new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId))).CalculateAsync(setup.ExamId, default);
         Assert.Equal(100m, result!.Rows.Single(item => item.StudentNumber == "002").RawScore);
         Assert.Equal(25, bookletB.Questions.Count);
     }
@@ -46,7 +46,7 @@ public sealed class GradeServiceTests
     {
         await using var setup = await CreateSetupAsync();
         Assert.Empty(setup.Context.GradingPolicies);
-        var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId)).CalculateAsync(setup.ExamId, default);
+        var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId), new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId))).CalculateAsync(setup.ExamId, default);
         Assert.Equal("AA", result!.Rows.Single(item => item.StudentNumber == "001").LetterGrade);
         Assert.Equal("BA", result.Rows.Single(item => item.StudentNumber == "002").LetterGrade);
     }
@@ -58,7 +58,7 @@ public sealed class GradeServiceTests
         var exam = setup.Context.Exams.Single(item => item.Id == setup.ExamId);
         exam.MatchingConfirmed = false;
         await setup.Context.SaveChangesAsync();
-        var service = new GradeService(setup.Context, new TestCurrentUser(setup.UserId));
+        var service = new GradeService(setup.Context, new TestCurrentUser(setup.UserId), new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId)));
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.CalculateAsync(setup.ExamId, default));
         Assert.Equal("Puanlama için öğrenci eşleştirmesi onaylanmalıdır.", error.Message);
     }
@@ -67,7 +67,7 @@ public sealed class GradeServiceTests
     public async Task R9_2_CalculateWithUnassignedInstructorReturnsNull()
     {
         await using var setup = await CreateSetupAsync();
-        var service = new GradeService(setup.Context, new TestCurrentUser(Guid.NewGuid()));
+        var service = new GradeService(setup.Context, new TestCurrentUser(Guid.NewGuid()), new AccessPolicy(setup.Context, new TestCurrentUser(Guid.NewGuid())));
         Assert.Null(await service.CalculateAsync(setup.ExamId, default));
     }
 
@@ -77,9 +77,10 @@ public sealed class GradeServiceTests
         await connection.OpenAsync();
         var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
-        var user = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Instructor", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+        var user = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Instructor", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
-        var course = new Course { Id = Guid.NewGuid(), Code = Guid.NewGuid().ToString(), Name = "Ders", AcademicYearId = year.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var (department, term) = TestInstitution.Add(context, year);
+        var course = new Course { Id = Guid.NewGuid(), Code = Guid.NewGuid().ToString(), Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         var opticalTemplateVersionId = TestOpticalTemplates.AddVersion(context);
         var exam = new Exam { Id = Guid.NewGuid(), OpticalTemplateVersionId = opticalTemplateVersionId, CourseId = course.Id, ExamType = ExamType.Midterm, EvaluationType = EvaluationType.MultipleChoice, MatchingConfirmed = true, CreatedAt = DateTime.UtcNow };
         var import = new ExamImport { Id = Guid.NewGuid(), ExamId = exam.Id, OpticalFileName = "optik.txt", ClassListFileName = "sinif.xlsx", CreatedAt = DateTime.UtcNow };
@@ -93,7 +94,7 @@ public sealed class GradeServiceTests
         key.Questions = Enumerable.Range(1, 25).Select(number => new ExamQuestion { Id = Guid.NewGuid(), ExamAnswerKeyId = key.Id, CanonicalQuestionNumber = number, Points = 4, Status = ExamQuestionStatus.Active }).ToList();
         key.Booklets = [CreateBooklet(key, "A", "A"), CreateBooklet(key, "B", "B")];
         context.AddRange(user, year, course, exam, import, key);
-        context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = user.Id });
+        context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         context.StudentMatches.AddRange(new StudentMatch { Id = Guid.NewGuid(), ExamId = exam.Id, ImportedStudentId = firstStudent.Id, OpticalExamRecordId = firstRecord.Id, MatchType = StudentMatchType.Exact, Status = StudentMatchStatus.Matched, MatchedAt = DateTime.UtcNow, MatchedByUserId = user.Id }, new StudentMatch { Id = Guid.NewGuid(), ExamId = exam.Id, ImportedStudentId = secondStudent.Id, OpticalExamRecordId = secondRecord.Id, MatchType = StudentMatchType.Exact, Status = StudentMatchStatus.Matched, MatchedAt = DateTime.UtcNow, MatchedByUserId = user.Id });
         await context.SaveChangesAsync();
         return new TestSetup(context, connection, exam.Id, user.Id);

@@ -40,4 +40,38 @@ public sealed class CoursesController(ICourseService courseService) : Controller
     [HttpPost("courses/{id:guid}/instructors")]
     [Authorize(Roles = RoleNames.Management)]
     public async Task<ActionResult<ApiResponse<object>>> AssignInstructor(Guid id, AssignInstructorRequest request, CancellationToken cancellationToken) => await courseService.AssignInstructorAsync(id, request, cancellationToken) ? Ok(ApiResponse<object>.Ok(new { }, "Eğitmen atandı.")) : NotFound(ApiResponse<object>.Fail("Ders veya eğitmen bulunamadı."));
+
+    [HttpGet("courses/{courseId:guid}/staff")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<CourseStaffResponse>>>> GetStaff(Guid courseId, CancellationToken cancellationToken)
+    {
+        var response = await courseService.GetStaffAsync(courseId, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<IReadOnlyCollection<CourseStaffResponse>>.Fail("Ders bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<IReadOnlyCollection<CourseStaffResponse>>.Ok(response));
+    }
+
+    [HttpGet("courses/{courseId:guid}/assistant-candidates")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AssistantCandidateResponse>>>> SearchAssistantCandidates(Guid courseId, [FromQuery] string? search, CancellationToken cancellationToken)
+    {
+        var response = await courseService.SearchAssistantCandidatesAsync(courseId, search, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<IReadOnlyCollection<AssistantCandidateResponse>>.Fail("Ders bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<IReadOnlyCollection<AssistantCandidateResponse>>.Ok(response));
+    }
+
+    [HttpPost("courses/{courseId:guid}/assistants")]
+    public async Task<ActionResult<ApiResponse<object>>> AddAssistant(Guid courseId, AddAssistantRequest request, CancellationToken cancellationToken)
+    {
+        return await courseService.AddAssistantAsync(courseId, request, cancellationToken)
+            ? Ok(ApiResponse<object>.Ok(new { }, "Yardımcı atandı."))
+            : NotFound(ApiResponse<object>.Fail("Ders veya kullanıcı bulunamadı veya erişim yetkiniz yok."));
+    }
+
+    [HttpDelete("courses/{courseId:guid}/assistants/{userId:guid}")]
+    public async Task<ActionResult<ApiResponse<object>>> RemoveAssistant(Guid courseId, Guid userId, CancellationToken cancellationToken)
+    {
+        return await courseService.RemoveAssistantAsync(courseId, userId, cancellationToken)
+            ? Ok(ApiResponse<object>.Ok(new { }, "Yardımcı ataması kaldırıldı."))
+            : NotFound(ApiResponse<object>.Fail("Yardımcı ataması bulunamadı veya erişim yetkiniz yok."));
+    }
 }
