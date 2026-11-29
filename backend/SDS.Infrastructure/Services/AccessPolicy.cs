@@ -68,19 +68,10 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var userId = currentUser.Get().Id;
         if (userId is null) return false;
-        var target = await dbContext.Users
-            .AsNoTracking()
-            .Where(item => item.Id == targetUserId)
-            .Select(item => new { item.DepartmentId, FacultyId = item.Department == null ? (Guid?)null : item.Department.FacultyId })
-            .SingleOrDefaultAsync(cancellationToken);
-        if (target is null) return false;
-        if (target.DepartmentId.HasValue && target.FacultyId.HasValue)
-        {
-            if (!await HasManagementOverAsync(userId.Value, target.DepartmentId.Value, target.FacultyId.Value, cancellationToken)) return false;
-            return await CanActOnDeanTargetAsync(userId.Value, targetUserId, cancellationToken);
-        }
-
-        return await SharesFacultyWithTargetAsync(userId.Value, targetUserId, cancellationToken);
+        var scope = await GetManagementScopeAsync(cancellationToken);
+        var candidates = await LoadManageCandidatesAsync(targetUserId, cancellationToken);
+        var target = candidates.SingleOrDefault();
+        return target is not null && IsManageable(target, scope.DeanFacultyIds.ToList(), scope.HeadDepartmentIds.ToList());
     }
 
     public async Task<bool> CanManageCourseResponsiblesAsync(Guid courseId, CancellationToken cancellationToken)
@@ -135,36 +126,8 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
         var scope = await GetManagementScopeAsync(cancellationToken);
         var faculties = scope.DeanFacultyIds.ToList();
         var departments = scope.HeadDepartmentIds.ToList();
-        var candidates = await dbContext.Users
-            .AsNoTracking()
-            .Select(item => new
-            {
-                item.Id,
-                item.DepartmentId,
-                DepartmentFacultyId = item.Department == null ? (Guid?)null : item.Department.FacultyId,
-                IsDean = item.RoleAssignments.Any(assignment => assignment.Role == ManagementRole.Dean),
-                AssignmentFaculties = item.RoleAssignments
-                    .Select(assignment => assignment.FacultyId ?? (assignment.Department == null ? (Guid?)null : assignment.Department.FacultyId))
-                    .ToList()
-            })
-            .ToListAsync(cancellationToken);
-        var result = new List<Guid>();
-        foreach (var candidate in candidates)
-        {
-            if (candidate.DepartmentId.HasValue && candidate.DepartmentFacultyId.HasValue)
-            {
-                var inScope = departments.Contains(candidate.DepartmentId.Value) || faculties.Contains(candidate.DepartmentFacultyId.Value);
-                if (!inScope) continue;
-                var isDeanOverTarget = faculties.Contains(candidate.DepartmentFacultyId.Value);
-                if (candidate.IsDean && !isDeanOverTarget) continue;
-                result.Add(candidate.Id);
-                continue;
-            }
-
-            if (candidate.AssignmentFaculties.Any(facultyId => facultyId.HasValue && faculties.Contains(facultyId.Value))) result.Add(candidate.Id);
-        }
-
-        return result;
+        var candidates = await LoadManageCandidatesAsync(null, cancellationToken);
+        return candidates.Where(candidate => IsManageable(candidate, faculties, departments)).Select(candidate => candidate.Id).ToList();
     }
 
     public async Task<bool> HasManagementScopeAsync(CancellationToken cancellationToken)
@@ -190,28 +153,36 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
             .ToListAsync(cancellationToken);
     }
 
-    private async Task<bool> CanActOnDeanTargetAsync(Guid userId, Guid targetUserId, CancellationToken cancellationToken)
+    private async Task<List<ManageCandidate>> LoadManageCandidatesAsync(Guid? onlyUserId, CancellationToken cancellationToken)
     {
-        var targetIsDean = await dbContext.RoleAssignments
+        return await dbContext.Users
             .AsNoTracking()
-            .AnyAsync(item => item.UserId == targetUserId && item.Role == ManagementRole.Dean, cancellationToken);
-        if (!targetIsDean) return true;
-        return await SharesFacultyWithTargetAsync(userId, targetUserId, cancellationToken);
+            .Where(item => onlyUserId == null || item.Id == onlyUserId)
+            .Select(item => new ManageCandidate(
+                item.Id,
+                item.DepartmentId,
+                item.Department == null ? (Guid?)null : item.Department.FacultyId,
+                item.RoleAssignments.Any(assignment => assignment.Role == ManagementRole.Dean),
+                item.RoleAssignments.Any(),
+                item.RoleAssignments
+                    .Select(assignment => assignment.FacultyId ?? (assignment.Department == null ? (Guid?)null : assignment.Department.FacultyId))
+                    .ToList()))
+            .ToListAsync(cancellationToken);
     }
 
-    private async Task<bool> SharesFacultyWithTargetAsync(Guid userId, Guid targetUserId, CancellationToken cancellationToken)
+    private static bool IsManageable(ManageCandidate target, List<Guid> deanFaculties, List<Guid> headDepartments)
     {
-        var targetFaculties = await dbContext.RoleAssignments
-            .AsNoTracking()
-            .Where(item => item.UserId == targetUserId)
-            .Select(item => item.FacultyId ?? (item.Department == null ? (Guid?)null : item.Department.FacultyId))
-            .ToListAsync(cancellationToken);
-        foreach (var facultyId in targetFaculties.Where(item => item.HasValue).Select(item => item!.Value).Distinct())
+        var deanOverAssignment = target.AssignmentFaculties.Any(facultyId => facultyId.HasValue && deanFaculties.Contains(facultyId.Value));
+        if (target.IsDean)
         {
-            if (await IsDeanOfAsync(userId, facultyId, cancellationToken)) return true;
+            if (!deanOverAssignment) return false;
+            if (!target.DepartmentId.HasValue || !target.DepartmentFacultyId.HasValue) return true;
+            return deanFaculties.Contains(target.DepartmentFacultyId.Value) || headDepartments.Contains(target.DepartmentId.Value);
         }
 
-        return false;
+        if (target.HasAssignment) return deanOverAssignment;
+        if (!target.DepartmentId.HasValue || !target.DepartmentFacultyId.HasValue) return false;
+        return headDepartments.Contains(target.DepartmentId.Value) || deanFaculties.Contains(target.DepartmentFacultyId.Value);
     }
 
     private async Task<CourseScope?> GetCourseScopeAsync(Guid courseId, CancellationToken cancellationToken)
@@ -259,6 +230,8 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
     {
         return await dbContext.RoleAssignments.AsNoTracking().Where(item => item.UserId == userId).ToListAsync(cancellationToken);
     }
+
+    private sealed record ManageCandidate(Guid Id, Guid? DepartmentId, Guid? DepartmentFacultyId, bool IsDean, bool HasAssignment, List<Guid?> AssignmentFaculties);
 
     private sealed record CourseScope(Guid DepartmentId, Guid FacultyId);
 }

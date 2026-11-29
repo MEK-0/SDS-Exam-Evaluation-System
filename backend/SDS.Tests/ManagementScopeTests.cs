@@ -519,6 +519,99 @@ public sealed class ManagementScopeTests
 
     private static string AuthLegacy(System.Collections.Generic.IReadOnlyCollection<string> roles) => RoleNames.DeriveLegacyRole(roles);
 
+    [Fact]
+    public async Task Y8_1_DepartmentHeadCannotManageOtherDepartmentHeadAccountEvenIfRosteredInOwnDepartment()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        var head = Admin(fixture, AccessRole.OwnDepartmentHead);
+        var requestId = AddResetRequest(fixture, fixture.HeadBId);
+        await fixture.Context.SaveChangesAsync();
+        var before = await fixture.Context.Users.AsNoTracking().SingleAsync(item => item.Id == fixture.HeadBId);
+
+        Assert.False(await fixture.Policy(AccessRole.OwnDepartmentHead).CanManageUserAsync(fixture.HeadBId, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => head.ApprovePasswordResetAsync(requestId, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => head.RejectPasswordResetAsync(requestId, default));
+        var request = new UpdateManagedUserRequest { FirstName = "Ele", LastName = "Geçir", Username = "ele@sds.local", Role = UserRole.Admin, IsActive = false };
+        Assert.Null(await head.UpdateUserAsync(fixture.HeadBId, request, default));
+
+        var after = await fixture.Context.Users.AsNoTracking().SingleAsync(item => item.Id == fixture.HeadBId);
+        Assert.Equal(before.PasswordHash, after.PasswordHash);
+        Assert.Equal(before.Username, after.Username);
+        Assert.True(after.IsActive);
+        Assert.Equal(PasswordResetRequestStatus.Pending, (await fixture.Context.PasswordResetRequests.SingleAsync(item => item.Id == requestId)).Status);
+    }
+
+    [Fact]
+    public async Task Y8_1_DepartmentHeadCannotManageHeadOfSameDepartment()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        var head = Admin(fixture, AccessRole.OwnDepartmentHead);
+        var requestId = AddResetRequest(fixture, fixture.SecondOwnHeadId);
+        await fixture.Context.SaveChangesAsync();
+
+        Assert.False(await fixture.Policy(AccessRole.OwnDepartmentHead).CanManageUserAsync(fixture.SecondOwnHeadId, default));
+        Assert.False(await fixture.Policy(AccessRole.OwnDepartmentHead).CanManageUserAsync(fixture.UserId(AccessRole.OwnDepartmentHead), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => head.ApprovePasswordResetAsync(requestId, default));
+        Assert.Null(await head.UpdateUserAsync(fixture.SecondOwnHeadId, UpdateRequest("x", UserRole.Admin), default));
+    }
+
+    [Fact]
+    public async Task K35_DeanCanManageDepartmentHeadAccount()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        var dean = Admin(fixture, AccessRole.DeanWithoutStaff);
+        var requestId = AddResetRequest(fixture, fixture.HeadBId);
+        await fixture.Context.SaveChangesAsync();
+
+        Assert.True(await fixture.Policy(AccessRole.DeanWithoutStaff).CanManageUserAsync(fixture.HeadBId, default));
+        Assert.False(await fixture.Policy(AccessRole.ForeignDean).CanManageUserAsync(fixture.HeadBId, default));
+        var approval = await dean.ApprovePasswordResetAsync(requestId, default);
+        Assert.NotEmpty(approval.TemporaryPassword);
+        Assert.NotNull(await dean.UpdateUserAsync(fixture.SecondOwnHeadId, UpdateRequest("basikinci", UserRole.Admin), default));
+    }
+
+    [Fact]
+    public async Task K35_DepartmentHeadStillManagesPlainUsersOfOwnDepartment()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        var requestId = AddResetRequest(fixture, fixture.NewcomerId);
+        await fixture.Context.SaveChangesAsync();
+        var head = Admin(fixture, AccessRole.OwnDepartmentHead);
+
+        Assert.True(await fixture.Policy(AccessRole.OwnDepartmentHead).CanManageUserAsync(fixture.NewcomerId, default));
+        Assert.NotEmpty((await head.ApprovePasswordResetAsync(requestId, default)).TemporaryPassword);
+        Assert.NotNull(await head.UpdateUserAsync(fixture.SecondNewcomerId, UpdateRequest("yeni2", UserRole.Instructor), default));
+    }
+
+    [Fact]
+    public async Task K35_ManageableUserListExcludesManagementTargetsForDepartmentHead()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        var policy = fixture.Policy(AccessRole.OwnDepartmentHead);
+
+        var ids = (await policy.GetManageableUserIdsAsync(default)).ToHashSet();
+
+        Assert.DoesNotContain(fixture.HeadBId, ids);
+        Assert.DoesNotContain(fixture.SecondOwnHeadId, ids);
+        Assert.DoesNotContain(fixture.UserId(AccessRole.OwnDepartmentHead), ids);
+        Assert.Contains(fixture.NewcomerId, ids);
+        foreach (var id in fixture.Context.Users.Select(item => item.Id).ToList()) Assert.Equal(ids.Contains(id), await policy.CanManageUserAsync(id, default));
+        var deanIds = (await fixture.Policy(AccessRole.DeanWithoutStaff).GetManageableUserIdsAsync(default)).ToHashSet();
+        Assert.Contains(fixture.HeadBId, deanIds);
+        Assert.Contains(fixture.SecondOwnHeadId, deanIds);
+    }
+
+    [Fact]
+    public async Task Y8_1_DepartmentHeadCannotGrantRoles()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        var head = Admin(fixture, AccessRole.OwnDepartmentHead);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => head.CreateUserAsync(NewUserRequest(UserRole.Admin, fixture.OwnDepartmentId), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => head.UpdateUserAsync(fixture.NewcomerId, UpdateRequest("yeni1", UserRole.Admin), default));
+        Assert.False(await fixture.Context.RoleAssignments.AnyAsync(item => item.UserId == fixture.NewcomerId));
+    }
+
     private static CreateManagedUserRequest NewUserRequest(UserRole role, Guid? departmentId)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];

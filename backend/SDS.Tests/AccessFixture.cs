@@ -56,6 +56,9 @@ internal sealed class AccessFixture : IAsyncDisposable
     public Guid TermId { get; private set; }
     public Guid NewcomerId { get; private set; }
     public Guid SecondNewcomerId { get; private set; }
+    public Guid HeadBDepartmentId { get; private set; }
+    public Guid HeadBId { get; private set; }
+    public Guid SecondOwnHeadId { get; private set; }
 
     public Guid UserId(AccessRole role) => users[role].Get().Id!.Value;
 
@@ -144,6 +147,15 @@ internal sealed class AccessFixture : IAsyncDisposable
         NewcomerId = (await AddUserAsync("yeni1", own.Id)).Id;
         SecondNewcomerId = (await AddUserAsync("yeni2", own.Id)).Id;
         Context.CourseStaff.Add(new CourseStaff { CourseId = CourseId, UserId = NewcomerId, Kind = CourseStaffKind.Assistant, CreatedAt = DateTime.UtcNow });
+        var departmentB = new Department { Id = Guid.NewGuid(), FacultyId = own.FacultyId, Name = "B Bölümü" };
+        Context.Departments.Add(departmentB);
+        await Context.SaveChangesAsync();
+        HeadBDepartmentId = departmentB.Id;
+        HeadBId = (await AddUserAsync("basb", own.Id)).Id;
+        SecondOwnHeadId = (await AddUserAsync("basikinci", own.Id)).Id;
+        Context.RoleAssignments.AddRange(
+            new RoleAssignment { Id = Guid.NewGuid(), UserId = HeadBId, Role = ManagementRole.DepartmentHead, DepartmentId = departmentB.Id },
+            new RoleAssignment { Id = Guid.NewGuid(), UserId = SecondOwnHeadId, Role = ManagementRole.DepartmentHead, DepartmentId = own.Id });
         await Context.SaveChangesAsync();
     }
 
