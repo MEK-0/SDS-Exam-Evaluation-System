@@ -15,7 +15,7 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
   const user = authStore.getUser();
   const canManage = isManagement(user?.role);
   const items = breadcrumbs.length ? breadcrumbs : [{ label: location.pathname === '/dashboard' ? 'Ana Sayfa' : 'SDS' }];
-  const resolvedItems = items.map(item => item.label === 'Vize' ? { ...item, label: examTypeLabel(location.pathname) } : item);
+  const resolvedItems = items;
   const navLinks = [{ to: '/dashboard', label: 'Ders Panosu' }, ...(canManage ? [{ to: '/yonetim', label: 'Yönetim Paneli' }] : [])];
 
   function logout() {
@@ -100,10 +100,4 @@ function HeaderLink({ to, label, onNavigate, block = false }: { to: string; labe
       {label}
     </NavLink>
   );
-}
-
-function examTypeLabel(pathname: string) {
-  const value = pathname.split('/exam/')[1]?.split('/')[0];
-  if (value === 'Final') return 'Final';
-  return value === 'MakeUp' ? 'Bütünleme' : 'Vize';
 }

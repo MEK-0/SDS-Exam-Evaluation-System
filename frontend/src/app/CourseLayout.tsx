@@ -1,0 +1,23 @@
+/* Ders rotaları için ders adı, sınav türü ve adım içeren dinamik breadcrumb ile AppLayout sarmalar. */
+import type { PropsWithChildren } from 'react';
+import { useParams } from 'react-router-dom';
+import { AppLayout } from '../components/layout/AppLayout';
+import { useCourse } from '../hooks/useCourses';
+import type { BreadcrumbItem } from '../types/models';
+
+const examTypeLabels: Record<string, string> = { Midterm: 'Vize', Final: 'Final', MakeUp: 'Bütünleme' };
+
+export function buildCourseBreadcrumbs(courseId: string, courseName: string, examType: string | undefined, step: string | undefined): BreadcrumbItem[] {
+  const items: BreadcrumbItem[] = [{ label: courseName, href: step || examType ? `/course/${courseId}` : undefined }];
+  const examLabel = examType ? examTypeLabels[examType] : undefined;
+  if (examLabel) items.push({ label: examLabel });
+  if (step) items.push({ label: step });
+  return items;
+}
+
+export function CourseLayout({ step, children }: PropsWithChildren<{ step?: string }>) {
+  const { courseId = '', examType } = useParams();
+  const { data: course } = useCourse(courseId);
+  const courseName = course?.name ?? 'Ders';
+  return <AppLayout breadcrumbs={buildCourseBreadcrumbs(courseId, courseName, examType, step)}>{children}</AppLayout>;
+}
