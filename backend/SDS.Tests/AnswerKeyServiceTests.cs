@@ -125,6 +125,43 @@ public sealed class AnswerKeyServiceTests
         Assert.Null(await service.GetAsync(setup.ExamId, default));
     }
 
+    [Fact]
+    public async Task R12_3_ManualPointsMustSumToMax()
+    {
+        await using var setup = await CreateContextAsync(UserRole.Instructor);
+        var service = new AnswerKeyService(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor));
+        var request = CreateRequest(2, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 3 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2, Points = 4 }], [CreateBooklet("A", (1, 1, "A"), (2, 2, "B"))]);
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateAsync(setup.ExamId, request, default));
+        Assert.Contains("maksimum puana", error.Message);
+        request.Questions[1].Points = 7;
+        var result = await service.UpdateAsync(setup.ExamId, request, default);
+        Assert.Equal(new[] { 3m, 7m }, result!.Questions.Select(item => item.Points).ToArray());
+    }
+
+    [Fact]
+    public async Task R12_3_DynamicDistributionSumsToMax()
+    {
+        await using var setup = await CreateContextAsync(UserRole.Instructor);
+        var service = new AnswerKeyService(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor));
+        var request = CreateRequest(3, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 3 }], [CreateBooklet("A", (1, 1, "A"), (2, 2, "B"), (3, 3, "C"))]);
+        request.DynamicScoring = true;
+        var result = await service.UpdateAsync(setup.ExamId, request, default);
+        Assert.Equal(10m, result!.Questions.Sum(item => item.Points));
+    }
+
+    [Fact]
+    public async Task R12_6_MultipleAcceptedAnswersOnCancelledQuestion()
+    {
+        await using var setup = await CreateContextAsync(UserRole.Instructor);
+        var service = new AnswerKeyService(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor));
+        var request = CreateRequest(2, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 5, Status = ExamQuestionStatus.Cancelled }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2, Points = 5 }], [CreateBooklet("A", (1, 1, "A", "B"), (2, 2, "C", ""))]);
+        request.AllowMultipleAnswers = true;
+        var result = await service.UpdateAsync(setup.ExamId, request, default);
+        var cancelled = result!.Booklets.Single().Questions.Single(item => item.DisplayQuestionNumber == 1);
+        Assert.Equal(ExamQuestionStatus.Cancelled, cancelled.Status);
+        Assert.Equal(new[] { "A", "B" }, cancelled.AcceptedAnswers);
+    }
+
     private static UpdateAnswerKeyRequest CreateRequest(int questionCount, List<AnswerKeyQuestionRequest> questions, List<AnswerKeyBookletRequest> booklets) => new() { MaximumScore = 10, QuestionCount = questionCount, DynamicScoring = false, AllowMultipleAnswers = false, Questions = questions, Booklets = booklets };
     private static AnswerKeyBookletRequest CreateBooklet(string code, params (int Logical, int Display)[] values) => new() { BookletCode = code, Questions = values.Select(item => CreateQuestion(item.Logical, item.Display)).ToList() };
     private static AnswerKeyBookletRequest CreateBooklet(string code, params (int Logical, int Display, string Answer)[] values) => new() { BookletCode = code, Questions = values.Select(item => CreateQuestion(item.Logical, item.Display, item.Answer)).ToList() };

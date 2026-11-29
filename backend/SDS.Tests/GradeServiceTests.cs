@@ -51,6 +51,26 @@ public sealed class GradeServiceTests
         Assert.Equal("BA", result.Rows.Single(item => item.StudentNumber == "002").LetterGrade);
     }
 
+    [Fact]
+    public async Task R9_2_CannotCalculateGradesBeforeMatchingConfirmed()
+    {
+        await using var setup = await CreateSetupAsync();
+        var exam = setup.Context.Exams.Single(item => item.Id == setup.ExamId);
+        exam.MatchingConfirmed = false;
+        await setup.Context.SaveChangesAsync();
+        var service = new GradeService(setup.Context, new TestCurrentUser(setup.UserId));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.CalculateAsync(setup.ExamId, default));
+        Assert.Equal("Puanlama için öğrenci eşleştirmesi onaylanmalıdır.", error.Message);
+    }
+
+    [Fact]
+    public async Task R9_2_CalculateWithUnassignedInstructorReturnsNull()
+    {
+        await using var setup = await CreateSetupAsync();
+        var service = new GradeService(setup.Context, new TestCurrentUser(Guid.NewGuid()));
+        Assert.Null(await service.CalculateAsync(setup.ExamId, default));
+    }
+
     private static async Task<TestSetup> CreateSetupAsync()
     {
         var connection = new SqliteConnection("DataSource=:memory:");
