@@ -9,6 +9,7 @@ import { StepIndicator } from '../../components/ui/StepIndicator';
 import { useAcceptAbsentSuggestions, useAcceptSuggestion, useConfirmMatching, useCreateManualMatch, useIgnoreOpticalRecord, useImportPreview, useMatching, useMarkStudentAbsent, useRemoveManualMatch, useRunMatching } from '../../hooks/useExams';
 import type { MatchingRecord } from '../../types/api';
 import { MatchingExtras } from './MatchingSuggestionsPanel';
+import { ColorLegend, MatchingSuccess } from './MatchingSuccess';
 import { wizardSteps } from './wizardSteps';
 
 export function StudentMatchingPage() {
@@ -28,6 +29,7 @@ export function StudentMatchingPage() {
   const acceptAbsentMutation = useAcceptAbsentSuggestions(examId);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [selectedOpticalIds, setSelectedOpticalIds] = useState<string[]>([]);
+  const [legendOpen, setLegendOpen] = useState(false);
   const matchingStartedRef = useRef(false);
   const matching = matchingQuery.data;
   const importPreview = importQuery.data;
@@ -45,6 +47,8 @@ export function StudentMatchingPage() {
   const mutationError = [manualMutation, absentMutation, ignoreOpticalMutation, removeMutation, confirmMutation, acceptMutation, acceptAbsentMutation].find(mutation => mutation.isError)?.error;
   const errorMessage = mutationError instanceof Error ? mutationError.message : runMatchingMutation.error instanceof Error ? runMatchingMutation.error.message : null;
   const hasUnresolved = Boolean(matching && (matching.summary.conflictCount > 0 || matching.summary.unmatchedStudentCount > 0 || matching.summary.unmatchedOpticalRecordCount > 0));
+  const hasAbsentRecords = Boolean(matching?.records.some(record => record.status === 'Absent'));
+  const allResolved = Boolean(matching && matching.summary.isCalculated && !hasUnresolved && matching.records.length > 0);
   const canCreateManualMatch = selectedStudentIds.length === 1 && selectedOpticalIds.length === 1;
 
   if (matchingQuery.isLoading || importQuery.isLoading || runMatchingMutation.isPending) return <LoadingState label={runMatchingMutation.isPending ? 'Öğrenci eşleştirmesi başlatılıyor...' : 'Eşleştirme verileri yükleniyor...'} />;
@@ -73,7 +77,8 @@ export function StudentMatchingPage() {
   return <div className="grid gap-7">
     <StepIndicator steps={wizardSteps} currentStep={3} />
     <Card className="p-5 sm:p-8">
-      <div className="flex items-center justify-between gap-4"><h1 className="text-xl font-semibold text-ink">Veri Eşleştirme</h1><button type="button" className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-ink"><Info size={16} /> Renk Kodları</button></div>
+      <div className="flex items-center justify-between gap-4"><h1 className="text-xl font-semibold text-ink">Veri Eşleştirme</h1><button type="button" aria-expanded={legendOpen} onClick={() => setLegendOpen(open => !open)} className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-ink"><Info size={16} /> Renk Kodları</button></div>
+      {legendOpen && <ColorLegend />}
       {!matching.summary.isCalculated && <p className="mt-4 rounded-lg border border-brand-100 bg-brand-50 p-4 text-sm text-brand-700">Otomatik eşleştirme başlatılıyor.</p>}
       {matching.summary.isCalculated && <>
         <MatchingExtras
@@ -84,11 +89,12 @@ export function StudentMatchingPage() {
           onAccept={(importedStudentId, opticalExamRecordId) => acceptMutation.mutate({ importedStudentId, opticalExamRecordId })}
           onAcceptAbsent={() => acceptAbsentMutation.mutate()}
         />
-        <div className="mt-6 grid gap-5 lg:grid-cols-2">
+        {allResolved && <MatchingSuccess everyoneAttended={!hasAbsentRecords} />}
+        {!allResolved && <div className="mt-6 grid gap-5 lg:grid-cols-2">
           <RecordPanel title="Optik Verisi" count={opticalRecords.filter(record => record.status !== 'Matched' && record.status !== 'Absent').length} totalCount={matching.summary.totalOpticalRecordCount} records={opticalRecords} kind="optical" selectedIds={selectedOpticalIds} onToggle={id => setSelectedOpticalIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])} onToggleAll={() => setSelectedOpticalIds(selectedOpticalIds.length === opticalRecords.filter(record => record.status !== 'Absent').length ? [] : opticalRecords.filter(record => record.status !== 'Absent').map(record => record.opticalExamRecordId).filter((id): id is string => Boolean(id)))} onIgnore={id => ignoreOpticalMutation.mutate(id)} onRestore={id => removeMutation.mutate(id)} onIgnoreSelected={() => { selectedOpticalIds.forEach(id => ignoreOpticalMutation.mutate(id)); setSelectedOpticalIds([]); }} emptyTitle="Optik Kaydı Yok" emptyText="Gösterilecek optik kaydı bulunmuyor." />
           <RecordPanel title="Sınıf Listesi" count={students.filter(record => record.status !== 'Matched' && record.status !== 'Absent').length} totalCount={matching.summary.totalClassListCount} records={students} kind="student" selectedIds={selectedStudentIds} onToggle={id => setSelectedStudentIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])} onToggleAll={() => setSelectedStudentIds(selectedStudentIds.length === students.filter(record => record.status !== 'Absent').length ? [] : students.filter(record => record.status !== 'Absent').map(record => record.importedStudentId).filter((id): id is string => Boolean(id)))} onAbsent={id => absentMutation.mutate(id)} />
-        </div>
-        <div className="mt-6 flex justify-center"><Button onClick={createManual} disabled={!canCreateManualMatch || manualMutation.isPending}>Seçili Kayıtları Eşleştir</Button></div>
+        </div>}
+        {!allResolved && <div className="mt-6 flex justify-center"><Button onClick={createManual} disabled={!canCreateManualMatch || manualMutation.isPending}>Seçili Kayıtları Eşleştir</Button></div>}
         {pendingMatches.length > 0 && <PendingMatches records={pendingMatches} onRemove={id => removeMutation.mutate(id)} />}
         {hasUnresolved && <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">Bekleyen eşleştirmeler var. İleri adımına geçmeden önce tüm kayıtları çözün veya öğrencileri sınava girmedi olarak işaretleyin.</p>}
       </>}
