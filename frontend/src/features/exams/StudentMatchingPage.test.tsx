@@ -164,4 +164,20 @@ describe('StudentMatchingPage öneriler', () => {
     await screen.findByText(/onay adımını engellemez/);
     expect(screen.getByRole('button', { name: 'İleri' })).toBeDisabled();
   });
+  it('R13_4_AllMatchedShowsSuccessState', async () => {
+    const base = response();
+    const matched: MatchingRecord = { ...invalidRecord, matchId: 'm1', importedStudentId: 's1', opticalExamRecordId: 'o1', studentNumber: '2021001', studentName: 'Ali Veli', matchType: 'Exact', status: 'Matched', isInvalidOptical: false, issue: null };
+    getMatching.mockResolvedValue({
+      ...base,
+      summary: { ...base.summary, exactMatchCount: 1, unmatchedStudentCount: 0, unmatchedOpticalRecordCount: 0, conflictCount: 0, suggestedMatchCount: 0, absentSuggestionCount: 0, invalidOpticalCount: 0 },
+      records: [matched],
+      suggestions: [],
+    });
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText('herkes katılmış')).toBeInTheDocument();
+    expect(screen.getByText('Eşleştirme adımı tamamlandı')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Renk Kodları/ }));
+    expect(screen.getByRole('list', { name: 'Renk kodları' })).toBeInTheDocument();
+  });
 });

@@ -152,6 +152,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, ICurrentUser curren
         if (request.Questions.Count > request.QuestionCount) issues.Add("Soru kayıtları tanımlanan soru sayısını aşamaz.");
         if (request.Booklets.Count == 0) issues.Add("En az bir kitapçık tanımlanmalıdır.");
         if (request.Booklets.Select(item => item.BookletCode.Trim().ToUpperInvariant()).Where(item => item.Length > 0).Distinct().Count() != request.Booklets.Count) issues.Add("Kitapçık kodları tekrar edemez ve boş olamaz.");
+        if (HasManualPoints(request) && request.MaximumScore > 0 && request.Questions.Sum(item => item.Points) != request.MaximumScore) issues.Add($"Soru puanlarının toplamı ({request.Questions.Sum(item => item.Points)}) maksimum puana ({request.MaximumScore}) eşit olmalıdır.");
         var questions = request.Questions.GroupBy(item => item.CanonicalQuestionNumber).ToList();
         if (questions.Any(item => item.Key <= 0 || item.Key > request.QuestionCount || item.Count() > 1)) issues.Add("Mantıksal soru numaraları geçersiz veya tekrarlı.");
         if (request.Questions.Any(item => item.Status == ExamQuestionStatus.Active && item.CanonicalQuestionNumber <= 0)) issues.Add("Aktif soru numarası geçersiz.");
@@ -174,11 +175,14 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, ICurrentUser curren
         return issues;
     }
 
+    private static bool HasManualPoints(UpdateAnswerKeyRequest request) => !request.DynamicScoring && request.Questions.Any(item => item.Points > 0);
+
     private static ExamAnswerKey CreateAnswerKey(Guid examId, UpdateAnswerKeyRequest request, KeySnapshot snapshot)
     {
         var points = AnswerKeyPointCalculator.Calculate(request.MaximumScore, request.QuestionCount);
+        var manualPoints = !HasManualPoints(request) ? null : request.Questions.ToDictionary(item => item.CanonicalQuestionNumber, item => item.Points);
         var key = new ExamAnswerKey { Id = Guid.NewGuid(), ExamId = examId, MaximumScore = request.MaximumScore, QuestionCount = request.QuestionCount, DynamicScoring = request.DynamicScoring, AllowMultipleAnswers = request.AllowMultipleAnswers, CancelledQuestionPolicy = request.CancelledQuestionPolicy, UpdatedAt = DateTime.UtcNow };
-        key.Questions = request.Questions.Select(item => new ExamQuestion { Id = Guid.NewGuid(), ExamAnswerKeyId = key.Id, CanonicalQuestionNumber = item.CanonicalQuestionNumber, Points = points[item.CanonicalQuestionNumber - 1], Status = item.Status, Source = item.Source }).ToList();
+        key.Questions = request.Questions.Select(item => new ExamQuestion { Id = Guid.NewGuid(), ExamAnswerKeyId = key.Id, CanonicalQuestionNumber = item.CanonicalQuestionNumber, Points = manualPoints?[item.CanonicalQuestionNumber] ?? points[item.CanonicalQuestionNumber - 1], Status = item.Status, Source = item.Source }).ToList();
         var questionMap = key.Questions.ToDictionary(item => item.CanonicalQuestionNumber);
         var canonicalRequests = request.Questions.ToDictionary(item => item.CanonicalQuestionNumber);
         var isComplete = request.Questions.Count == request.QuestionCount && request.Booklets.Count > 0;
@@ -193,7 +197,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, ICurrentUser curren
                 var policy = item.CancellationPolicy ?? (snapshot.States.ContainsKey((code, item.DisplayQuestionNumber)) ? old.Policy : QuestionCancellationPolicy.AwardFullPoints);
                 var displayIndex = Math.Clamp(item.DisplayQuestionNumber, 1, request.QuestionCount) - 1;
                 var accepted = string.Join(',', item.AcceptedAnswers.Select(answer => answer.Trim().ToUpperInvariant()).Distinct());
-                return new BookletQuestion { Id = Guid.NewGuid(), ExamBookletId = entity.Id, ExamQuestionId = questionMap[item.ExamQuestionNumber].Id, DisplayQuestionNumber = item.DisplayQuestionNumber, AcceptedAnswers = accepted, Points = points[displayIndex], Status = status, CancellationPolicy = policy };
+                return new BookletQuestion { Id = Guid.NewGuid(), ExamBookletId = entity.Id, ExamQuestionId = questionMap[item.ExamQuestionNumber].Id, DisplayQuestionNumber = item.DisplayQuestionNumber, AcceptedAnswers = accepted, Points = manualPoints?[item.ExamQuestionNumber] ?? points[displayIndex], Status = status, CancellationPolicy = policy };
             }).ToList();
             return entity;
         }).ToList();

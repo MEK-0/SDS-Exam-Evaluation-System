@@ -1,19 +1,29 @@
-/* Çoktan seçmeli sınavın cevap anahtarı ve kitapçık cevaplarını sunar. */
-import { Check, ChevronDown, CircleAlert, Save } from 'lucide-react';
+/* Çoktan seçmeli sınavın cevap anahtarı, puan dağıtımı, iptal soruları ve iptal önerilerini yönetir. */
+import { Check, CircleAlert, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { LoadingState } from '../../components/ui/State';
 import { StepIndicator } from '../../components/ui/StepIndicator';
-import { useAnswerKey, useOpticalRecords, useUpdateAnswerKey } from '../../hooks/useExams';
-import type { AnswerKey, AnswerKeyBooklet, OpticalRecord, UpdateAnswerKeyInput } from '../../types/api';
+import { useAnswerKey, useDecideCancellationSuggestion, useOpticalRecords, useUpdateAnswerKey } from '../../hooks/useExams';
+import type { AnswerKey, QuestionCancellationPolicy } from '../../types/api';
+import { AnswerKeyBookletCard } from './AnswerKeyBookletCard';
+import {
+  answerOptions,
+  bookletsFromKey,
+  buildAnswerKeyInput,
+  createBooklets,
+  evenPoints,
+  formatPoint,
+  manualPointsError,
+  maximumBookletCount,
+  pointsFromKey,
+  resizePoints,
+  type BookletState,
+} from './answerKeyState';
+import { CancellationSuggestionsPanel } from './CancellationSuggestionsPanel';
 import { wizardSteps } from './wizardSteps';
-
-type BookletQuestionState = { examQuestionNumber: number; displayQuestionNumber: number; acceptedAnswers: string[] };
-type BookletState = { bookletCode: string; questions: BookletQuestionState[] };
-const answerOptions = ['A', 'B', 'C', 'D', 'E'];
-const maximumBookletCount = 26;
 
 export function AnswerKeyPage() {
   const [searchParams] = useSearchParams();
@@ -23,40 +33,196 @@ export function AnswerKeyPage() {
   const answerKeyQuery = useAnswerKey(examId);
   const opticalRecordsQuery = useOpticalRecords(examId);
   const updateMutation = useUpdateAnswerKey(examId);
+  const decideMutation = useDecideCancellationSuggestion(examId);
   const [maximumScore, setMaximumScore] = useState('100');
   const [questionCount, setQuestionCount] = useState('25');
   const [bookletCount, setBookletCount] = useState('2');
   const [allowMultipleAnswers, setAllowMultipleAnswers] = useState(false);
+  const [dynamicScoring, setDynamicScoring] = useState(true);
+  const [manualPoints, setManualPoints] = useState<string[]>([]);
   const [booklets, setBooklets] = useState<BookletState[]>([]);
 
-  useEffect(() => { if (answerKeyQuery.data?.questionCount) hydrate(answerKeyQuery.data, setMaximumScore, setQuestionCount, setBookletCount, setAllowMultipleAnswers, setBooklets); else if (answerKeyQuery.data) setBooklets(createBooklets(25, 2, [])); }, [answerKeyQuery.data]);
-  if (answerKeyQuery.isLoading) return <LoadingState label="Cevap anahtarı yükleniyor..." />;
-  if (answerKeyQuery.isError || !answerKeyQuery.data) return <Card className="p-6"><p className="text-sm text-red-700">Cevap anahtarı yüklenemedi. Sınav bulunamadı veya erişim yetkiniz yok.</p></Card>;
+  useEffect(() => {
+    const key = answerKeyQuery.data;
+    if (!key) return;
+    if (!key.questionCount) {
+      setBooklets(createBooklets(25, 2, []));
+      return;
+    }
+    hydrate(key);
+  }, [answerKeyQuery.data]);
 
-  const createStructure = () => { const count = Number(questionCount); const numberOfBooklets = Number(bookletCount); if (!Number.isInteger(count) || count <= 0 || !Number.isInteger(numberOfBooklets) || numberOfBooklets <= 0 || numberOfBooklets > maximumBookletCount) return; setBooklets(createBooklets(count, numberOfBooklets, booklets)); };
-  const updateBookletQuestion = (bookletIndex: number, questionIndex: number, answer: string) => setBooklets(current => current.map((booklet, index) => index === bookletIndex ? { ...booklet, questions: booklet.questions.map((question, itemIndex) => itemIndex === questionIndex ? { ...question, acceptedAnswers: allowMultipleAnswers ? question.acceptedAnswers.includes(answer) ? question.acceptedAnswers.filter(item => item !== answer) : [...question.acceptedAnswers, answer] : [answer] } : question) } : booklet));
-  const selectOpticalRecord = (bookletIndex: number, recordId: string) => { const record = opticalRecordsQuery.data?.find(item => item.id === recordId); if (!record) return; setBooklets(current => current.map((booklet, index) => index === bookletIndex ? { ...booklet, questions: booklet.questions.map((question, questionIndex) => ({ ...question, acceptedAnswers: answerOptions.includes(record.answers[questionIndex]?.toUpperCase()) ? [record.answers[questionIndex].toUpperCase()] : [] })) } : booklet)); };
+  function hydrate(key: AnswerKey) {
+    setMaximumScore(String(key.maximumScore));
+    setQuestionCount(String(key.questionCount));
+    setBookletCount(String(Math.max(key.booklets.length, 1)));
+    setAllowMultipleAnswers(key.allowMultipleAnswers);
+    setDynamicScoring(key.dynamicScoring);
+    setManualPoints(pointsFromKey(key));
+    setBooklets(bookletsFromKey(key));
+  }
+
+  if (answerKeyQuery.isLoading) return <LoadingState label="Cevap anahtarı yükleniyor..." />;
+  if (answerKeyQuery.isError || !answerKeyQuery.data) {
+    return (
+      <Card className="p-6">
+        <p className="text-sm text-red-700">Cevap anahtarı yüklenemedi. Sınav bulunamadı veya erişim yetkiniz yok.</p>
+        <Button className="mt-4" onClick={() => answerKeyQuery.refetch()}>Tekrar Dene</Button>
+      </Card>
+    );
+  }
+
   const parsedMaximumScore = Number(maximumScore.replace(',', '.'));
   const maximumScoreValid = Number.isFinite(parsedMaximumScore) && parsedMaximumScore > 0;
-  const update = async () => { if (!maximumScoreValid) return; const count = Number(questionCount); const input: UpdateAnswerKeyInput = { maximumScore: parsedMaximumScore, questionCount: count, dynamicScoring: true, allowMultipleAnswers, cancelledQuestionPolicy: 'ExcludeFromTotal', questions: Array.from({ length: count }, (_, index) => ({ canonicalQuestionNumber: index + 1, points: parsedMaximumScore / count, status: 'Active' })), booklets: booklets.map(booklet => ({ bookletCode: booklet.bookletCode, questions: booklet.questions.map(question => ({ examQuestionNumber: question.examQuestionNumber, displayQuestionNumber: question.displayQuestionNumber, acceptedAnswers: question.acceptedAnswers })) })) }; await updateMutation.mutateAsync(input); };
-  const savedKey = updateMutation.data ?? answerKeyQuery.data; const droppedLinkCount = updateMutation.data?.droppedOutcomeLinkCount ?? 0;
+  const count = Number(questionCount);
+  const countValid = Number.isInteger(count) && count > 0;
+  const pointsError = !dynamicScoring && maximumScoreValid && countValid ? manualPointsError(manualPoints, parsedMaximumScore) : null;
+  const canSave = maximumScoreValid && countValid && pointsError === null && !updateMutation.isPending;
+  const savedKey = updateMutation.data ?? answerKeyQuery.data;
+  const droppedLinkCount = updateMutation.data?.droppedOutcomeLinkCount ?? 0;
   const validationMessage = updateMutation.error instanceof Error ? updateMutation.error.message : 'Cevap anahtarı kaydedilemedi.';
-  const missingAnswerCount = booklets.reduce((total, booklet) => total + booklet.questions.filter(question => question.acceptedAnswers.length === 0).length, 0);
-  const goBack = () => { if (window.confirm('Kaydedilmemiş cevap anahtarı değişiklikleri kaybolabilir. Geri dönmek istiyor musunuz?')) navigate(`/course/${courseId}/exam/${examType}/new?examId=${examId}`); };
-  return <div className="grid gap-7"><StepIndicator steps={wizardSteps} currentStep={2} /><Card className="p-5 sm:p-8"><div className="grid gap-4 border-b border-slate-200 pb-5 md:grid-cols-[1fr_1fr_1.6fr]"><NumberField label="Maksimum Puan" value={maximumScore} onChange={setMaximumScore} step="any" error={maximumScoreValid ? undefined : "Maksimum puan sıfırdan büyük bir sayı olmalıdır."} /><NumberField label="Soru Sayısı" value={questionCount} onChange={setQuestionCount} /><NumberField label={`Kitapçık Sayısı (A-${String.fromCharCode(64 + Math.min(Math.max(Number(bookletCount) || 1, 1), maximumBookletCount))})`} value={bookletCount} onChange={setBookletCount} max={String(maximumBookletCount)} /></div><div className="mt-4 flex flex-wrap items-center gap-4"><Button onClick={createStructure}>Soruları Oluştur / Güncelle</Button><label className="inline-flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={allowMultipleAnswers} onChange={event => setAllowMultipleAnswers(event.target.checked)} className="accent-brand-500" /> Birden fazla şıkkı doğru kabul et</label><span className="text-sm text-slate-500">Soru başına puan: {questionCount && Number(questionCount) > 0 ? formatPoint(parsedMaximumScore / Number(questionCount)) : '—'}</span></div>{booklets.length === 0 && <div className="mt-6 rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm text-brand-700">Soru sayısını ve kitapçık sayısını seçip soruları oluşturun.</div>}<div className="mt-6 grid gap-6 xl:grid-cols-2">{booklets.map((booklet, bookletIndex) => <BookletCard key={booklet.bookletCode} booklet={booklet} bookletIndex={bookletIndex} records={opticalRecordsQuery.data ?? []} maximumScore={maximumScoreValid ? parsedMaximumScore : 0} onRecordSelect={selectOpticalRecord} onAnswerToggle={updateBookletQuestion} />)}</div>{missingAnswerCount > 0 && <p className="mt-5 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{missingAnswerCount} soruda cevap seçilmedi. Tüm kitapçıklar için cevapları seçin veya her kitapçıkta Optikten seç kullanın.</p>}{updateMutation.isError && <p className="mt-5 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700"><CircleAlert size={16} />{validationMessage}</p>}{updateMutation.isSuccess && droppedLinkCount > 0 && <p role="alert" className="mt-5 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">Soru sayısı değiştiği için {droppedLinkCount} öğrenme çıktısı eşleştirmesi kaldırıldı. Geçerli eşleştirmeler korundu; kitapçık soru eşlemeleri sıfırlandı.</p>}{updateMutation.isSuccess && <p className="mt-5 rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700"><Check size={16} className="mr-1 inline" />Cevap anahtarı kaydedildi.</p>}<div className="mt-6 flex flex-wrap items-center justify-between gap-3"><Button variant="secondary" onClick={goBack}>Geri</Button><div className="flex items-center gap-3"><Button variant="secondary" onClick={update} disabled={updateMutation.isPending}><Save size={16} />{updateMutation.isPending ? 'Kaydediliyor...' : 'Kaydet'}</Button><span className="text-sm text-slate-500">Durum: {savedKey.status === 'Validated' ? 'Doğrulandı' : 'Taslak'}</span><Button onClick={() => navigate(`/course/${courseId}/exam/${examType}/matching?examId=${examId}`)} disabled={!savedKey.isComplete}>İleri</Button></div></div></Card></div>;
+  const missingAnswerCount = countMissingAnswers(booklets);
+  const suggestions = answerKeyQuery.data.cancellationSuggestions;
+  const decideError = decideMutation.error instanceof Error ? decideMutation.error.message : null;
+
+  const createStructure = () => {
+    const numberOfBooklets = Number(bookletCount);
+    const validBookletCount = Number.isInteger(numberOfBooklets) && numberOfBooklets > 0 && numberOfBooklets <= maximumBookletCount;
+    if (!countValid || !validBookletCount) return;
+    setBooklets(createBooklets(count, numberOfBooklets, booklets));
+    setManualPoints(resizePoints(manualPoints, count, parsedMaximumScore));
+  };
+
+  const changeDynamicScoring = (enabled: boolean) => {
+    setDynamicScoring(enabled);
+    if (!enabled && manualPoints.length !== count && countValid) setManualPoints(evenPoints(parsedMaximumScore, count).map(String));
+  };
+
+  const updateQuestion = (bookletIndex: number, questionIndex: number, patch: (question: BookletState['questions'][number]) => BookletState['questions'][number]) => {
+    setBooklets(current => current.map((booklet, index) => {
+      if (index !== bookletIndex) return booklet;
+      return { ...booklet, questions: booklet.questions.map((question, itemIndex) => (itemIndex === questionIndex ? patch(question) : question)) };
+    }));
+  };
+
+  const toggleAnswer = (bookletIndex: number, questionIndex: number, answer: string) => {
+    updateQuestion(bookletIndex, questionIndex, question => {
+      const multiple = allowMultipleAnswers || question.status === 'Cancelled';
+      if (!multiple) return { ...question, acceptedAnswers: [answer] };
+      const accepted = question.acceptedAnswers.includes(answer)
+        ? question.acceptedAnswers.filter(item => item !== answer)
+        : [...question.acceptedAnswers, answer];
+      return { ...question, acceptedAnswers: accepted };
+    });
+  };
+
+  const toggleCancel = (bookletIndex: number, questionIndex: number) => {
+    updateQuestion(bookletIndex, questionIndex, question => ({ ...question, status: question.status === 'Cancelled' ? 'Active' : 'Cancelled' }));
+  };
+
+  const changePolicy = (bookletIndex: number, questionIndex: number, policy: QuestionCancellationPolicy) => {
+    updateQuestion(bookletIndex, questionIndex, question => ({ ...question, cancellationPolicy: policy }));
+  };
+
+  const changePoint = (questionNumber: number, value: string) => {
+    setManualPoints(current => current.map((item, index) => (index === questionNumber - 1 ? value : item)));
+  };
+
+  const selectOpticalRecord = (bookletIndex: number, recordId: string) => {
+    const record = opticalRecordsQuery.data?.find(item => item.id === recordId);
+    if (!record) return;
+    setBooklets(current => current.map((booklet, index) => {
+      if (index !== bookletIndex) return booklet;
+      const questions = booklet.questions.map((question, questionIndex) => {
+        const letter = record.answers[questionIndex]?.toUpperCase();
+        return { ...question, acceptedAnswers: answerOptions.includes(letter) ? [letter] : [] };
+      });
+      return { ...booklet, questions };
+    }));
+  };
+
+  const save = async () => {
+    if (!canSave) return;
+    const input = buildAnswerKeyInput({ maximumScore: parsedMaximumScore, questionCount: count, dynamicScoring, allowMultipleAnswers, manualPoints, booklets });
+    await updateMutation.mutateAsync(input).catch(() => undefined);
+  };
+
+  const goBack = () => {
+    if (window.confirm('Kaydedilmemiş cevap anahtarı değişiklikleri kaybolabilir. Geri dönmek istiyor musunuz?')) {
+      navigate(`/course/${courseId}/exam/${examType}/new?examId=${examId}`);
+    }
+  };
+
+  return (
+    <div className="grid gap-7">
+      <StepIndicator steps={wizardSteps} currentStep={2} />
+      <Card className="p-5 sm:p-8">
+        <div className="grid gap-4 border-b border-slate-200 pb-5 md:grid-cols-[1fr_1fr_1.6fr]">
+          <NumberField label="Maksimum Puan" value={maximumScore} onChange={setMaximumScore} step="any" error={maximumScoreValid ? undefined : 'Maksimum puan sıfırdan büyük bir sayı olmalıdır.'} />
+          <NumberField label="Soru Sayısı" value={questionCount} onChange={setQuestionCount} />
+          <NumberField label={`Kitapçık Sayısı (A-${String.fromCharCode(64 + Math.min(Math.max(Number(bookletCount) || 1, 1), maximumBookletCount))})`} value={bookletCount} onChange={setBookletCount} max={String(maximumBookletCount)} />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <Button onClick={createStructure}>Soruları Oluştur / Güncelle</Button>
+          <label className="inline-flex items-center gap-2 text-sm font-medium text-ink">
+            <input type="checkbox" checked={dynamicScoring} onChange={event => changeDynamicScoring(event.target.checked)} className="accent-brand-500" />
+            Puanları Dinamik Dağıt
+          </label>
+          <label className="inline-flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={allowMultipleAnswers} onChange={event => setAllowMultipleAnswers(event.target.checked)} className="accent-brand-500" />
+            Birden fazla şıkkı doğru kabul et
+          </label>
+          {dynamicScoring && <span className="text-sm text-slate-500">Soru başına puan: {countValid && maximumScoreValid ? formatPoint(parsedMaximumScore / count) : '—'}</span>}
+        </div>
+        {pointsError && <p className="mt-4 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{pointsError}</p>}
+        {booklets.length === 0 && <div className="mt-6 rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm text-brand-700">Soru sayısını ve kitapçık sayısını seçip soruları oluşturun.</div>}
+        <div className="mt-6 grid gap-6 xl:grid-cols-2">
+          {booklets.map((booklet, bookletIndex) => (
+            <AnswerKeyBookletCard
+              key={booklet.bookletCode}
+              booklet={booklet}
+              bookletIndex={bookletIndex}
+              dynamicScoring={dynamicScoring}
+              evenPoint={maximumScoreValid && booklet.questions.length > 0 ? parsedMaximumScore / booklet.questions.length : 0}
+              manualPoints={manualPoints}
+              records={opticalRecordsQuery.data ?? []}
+              onRecordSelect={selectOpticalRecord}
+              onAnswerToggle={toggleAnswer}
+              onPointChange={changePoint}
+              onToggleCancel={toggleCancel}
+              onPolicyChange={changePolicy}
+            />
+          ))}
+        </div>
+        <CancellationSuggestionsPanel suggestions={suggestions} busy={decideMutation.isPending} onDecide={(suggestionId, decision) => decideMutation.mutate({ suggestionId, decision })} />
+        {decideError && <p className="mt-3 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700"><CircleAlert size={16} />{decideError}</p>}
+        {missingAnswerCount > 0 && <p className="mt-5 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{missingAnswerCount} soruda cevap seçilmedi. Tüm kitapçıklar için cevapları seçin veya her kitapçıkta Optikten seç kullanın.</p>}
+        {updateMutation.isError && <p className="mt-5 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700"><CircleAlert size={16} />{validationMessage}</p>}
+        {updateMutation.isSuccess && droppedLinkCount > 0 && <p role="alert" className="mt-5 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">Soru sayısı değiştiği için {droppedLinkCount} öğrenme çıktısı eşleştirmesi kaldırıldı. Geçerli eşleştirmeler korundu; kitapçık soru eşlemeleri sıfırlandı.</p>}
+        {updateMutation.isSuccess && <p className="mt-5 rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700"><Check size={16} className="mr-1 inline" />Cevap anahtarı kaydedildi.</p>}
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <Button variant="secondary" onClick={goBack}>Geri</Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" onClick={save} disabled={!canSave}><Save size={16} />{updateMutation.isPending ? 'Kaydediliyor...' : 'Kaydet'}</Button>
+            <span className="text-sm text-slate-500">Durum: {savedKey.status === 'Validated' ? 'Doğrulandı' : 'Taslak'}</span>
+            <Button onClick={() => navigate(`/course/${courseId}/exam/${examType}/matching?examId=${examId}`)} disabled={!savedKey.isComplete}>İleri</Button>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
 }
 
-function BookletCard({ booklet, bookletIndex, maximumScore, records, onRecordSelect, onAnswerToggle }: { booklet: BookletState; bookletIndex: number; maximumScore: number; records: OpticalRecord[]; onRecordSelect: (bookletIndex: number, recordId: string) => void; onAnswerToggle: (bookletIndex: number, questionIndex: number, answer: string) => void }) { const bookletRecords = records.filter(item => item.isValid && (item.isAnswerKey ? item.bookletType.toUpperCase() === booklet.bookletCode : true)); return <section className="rounded-xl border border-slate-200 p-4"><div className="flex items-center justify-between"><h2 className="font-semibold text-ink">Kitapçık {booklet.bookletCode}</h2><span className="text-sm text-slate-500">Sorular ({booklet.questions.length})</span></div><div className="mt-4 rounded-xl border-2 border-brand-200 bg-brand-50/40 p-4"><label className="grid gap-1 text-xs font-medium text-slate-600">Optikten seç<div className="relative"><select defaultValue="" onChange={event => onRecordSelect(bookletIndex, event.target.value)} className="min-h-10 w-full appearance-none rounded-lg border border-brand-200 bg-white px-3 pr-10 text-sm"><option value="">Satır seçin...</option>{bookletRecords.map(record => <option key={record.id} value={record.id}>{record.isAnswerKey ? `Cevap Anahtarı ${record.bookletType}` : `${record.studentNumber} - ${record.studentName || 'İsimsiz'} (${record.bookletType ? `${record.bookletType} kitapçığı · ` : ''}Satır ${record.lineNumber})`}</option>)}</select><ChevronDown size={16} className="pointer-events-none absolute right-3 top-3 text-slate-500" /></div></label><p className="mt-2 text-xs text-slate-500">Cevap anahtarı veya örnek öğrenci kaydı seçilebilir; kesinleştirme Kaydet ile yapılır.</p></div><div className="mt-4 grid gap-3">{booklet.questions.map((question, questionIndex) => <div key={`${booklet.bookletCode}-${questionIndex}`} className="rounded-xl border border-slate-200 p-3"><div className="flex items-center justify-between text-sm font-semibold text-ink"><span>Soru {question.displayQuestionNumber}</span><span className="text-slate-500">Puan {formatPoint(maximumScore / booklet.questions.length)}</span></div><div className="mt-3 flex flex-wrap gap-2">{answerOptions.map(answer => <button key={answer} type="button" onClick={() => onAnswerToggle(bookletIndex, questionIndex, answer)} className={`grid h-9 w-9 place-items-center rounded-lg border text-sm font-semibold ${question.acceptedAnswers.includes(answer) ? 'border-brand-500 bg-brand-500 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:border-brand-400'}`} aria-pressed={question.acceptedAnswers.includes(answer)}>{answer}</button>)}</div></div>)}</div></section>; }
+function countMissingAnswers(booklets: BookletState[]): number {
+  return booklets.reduce((total, booklet) => total + booklet.questions.filter(question => question.status === 'Active' && question.acceptedAnswers.length === 0).length, 0);
+}
 
-function NumberField({ label, value, onChange, readOnly = false, step, max, error }: { label: string; value: string; onChange?: (value: string) => void; readOnly?: boolean; step?: string; max?: string; error?: string }) {
+function NumberField({ label, value, onChange, step, max, error }: { label: string; value: string; onChange: (value: string) => void; step?: string; max?: string; error?: string }) {
   return (
     <label className="grid gap-1 text-xs font-medium text-slate-600">
       {label}
-      <input type="number" min="1" max={max} step={step} value={value} readOnly={readOnly} onChange={event => onChange?.(event.target.value)} className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm" />
+      <input type="number" min="1" max={max} step={step} value={value} onChange={event => onChange(event.target.value)} className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm" />
       {error && <span className="text-xs text-red-700">{error}</span>}
     </label>
   );
 }
-function formatPoint(value: number) { return value.toLocaleString('tr-TR', { maximumFractionDigits: 4 }); }
-function createBooklets(questionCount: number, bookletCount: number, existingBooklets: BookletState[]) { return Array.from({ length: bookletCount }, (_, index) => { const code = String.fromCharCode(65 + index); const existing = existingBooklets.find(item => item.bookletCode === code); return { bookletCode: code, questions: Array.from({ length: questionCount }, (_, questionIndex) => ({ examQuestionNumber: questionIndex + 1, displayQuestionNumber: questionIndex + 1, acceptedAnswers: existing?.questions[questionIndex]?.acceptedAnswers ?? [] })) }; }); }
-function hydrate(answerKey: AnswerKey, setMaximumScore: (value: string) => void, setQuestionCount: (value: string) => void, setBookletCount: (value: string) => void, setAllowMultipleAnswers: (value: boolean) => void, setBooklets: (value: BookletState[]) => void) { setMaximumScore(String(answerKey.maximumScore)); setQuestionCount(String(answerKey.questionCount)); setBookletCount(String(Math.max(answerKey.booklets.length, 1))); setAllowMultipleAnswers(answerKey.allowMultipleAnswers); setBooklets(answerKey.booklets.map((item: AnswerKeyBooklet) => ({ bookletCode: item.bookletCode, questions: item.questions.map(question => ({ examQuestionNumber: question.displayQuestionNumber, displayQuestionNumber: question.displayQuestionNumber, acceptedAnswers: question.acceptedAnswers })) }))); }

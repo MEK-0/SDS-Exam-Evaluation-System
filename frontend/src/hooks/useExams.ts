@@ -1,6 +1,6 @@
 /* Sınav taslaklarını TanStack Query ile sunar. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { acceptAbsentSuggestions, applyReverseBookletMapping, acceptSuggestion, addBonus, calculateGrades, completeExam, confirmMatching, createExam, createLearningOutcome, createManualMatch, downloadAnalysisExcel, downloadTermAnalysisExcel, getAnalysis, getAnswerKey, getExam, getExams, getGrades, getImportPreview, getLearningOutcomePage, getLearningOutcomes, getMatching, getOpticalRecords, getTermAnalysis, ignoreOpticalRecord, importOpenEndedGrades, importProjectGrades, markStudentAbsent, removeImportFile, removeManualMatch, runMatching, saveBookletMappings, saveOpenEndedGrade, saveOpenEndedSettings, saveOutcomeMappings, updateAnswerKey, updateGrade, uploadExamFiles, uploadOpenEndedClassList, getOpenEndedSettings } from '../services/examApi';
+import { decideCancellationSuggestion, getCancellationSuggestions, acceptAbsentSuggestions, applyReverseBookletMapping, acceptSuggestion, addBonus, calculateGrades, completeExam, confirmMatching, createExam, createLearningOutcome, createManualMatch, downloadAnalysisExcel, downloadTermAnalysisExcel, getAnalysis, getAnswerKey, getExam, getExams, getGrades, getImportPreview, getLearningOutcomePage, getLearningOutcomes, getMatching, getOpticalRecords, getTermAnalysis, ignoreOpticalRecord, importOpenEndedGrades, importProjectGrades, markStudentAbsent, removeImportFile, removeManualMatch, runMatching, saveBookletMappings, saveOpenEndedGrade, saveOpenEndedSettings, saveOutcomeMappings, updateAnswerKey, updateGrade, uploadExamFiles, uploadOpenEndedClassList, getOpenEndedSettings } from '../services/examApi';
 import type { EvaluationType, ExamType, LearningOutcomePage, UpdateAnswerKeyInput } from '../types/api';
 
 export function useExams(courseId: string) { return useQuery({ queryKey: ['courses', courseId, 'exams'], queryFn: () => getExams(courseId), enabled: Boolean(courseId), retry: false }); }
@@ -70,5 +70,20 @@ export function useApplyReverseMapping(examId: string) {
   return useMutation({
     mutationFn: (bookletCode: string) => applyReverseBookletMapping(examId, bookletCode),
     onSuccess: data => queryClient.setQueryData(['exams', examId, 'learning-outcomes'], data),
+  });
+}
+
+export function useCancellationSuggestions(examId: string) {
+  return useQuery({ queryKey: ['exams', examId, 'cancellation-suggestions'], queryFn: () => getCancellationSuggestions(examId), enabled: Boolean(examId), retry: false });
+}
+
+export function useDecideCancellationSuggestion(examId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { suggestionId: string; decision: 'approve' | 'reject' }) => decideCancellationSuggestion(examId, input.suggestionId, input.decision),
+    onSuccess: data => {
+      queryClient.setQueryData(['exams', examId, 'cancellation-suggestions'], data);
+      void queryClient.invalidateQueries({ queryKey: ['exams', examId] });
+    },
   });
 }

@@ -157,6 +157,17 @@ describe('NewExamPage optik şablon seçimi', () => {
     expect(screen.getByText("Bu sınav Sürüm 1'e bağlı; güncel sürüm 2.")).toBeInTheDocument();
   });
 
+  it('R10_4_ClassListFormatAccordionListsColumns', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await picker();
+    expect(screen.queryByText('OGRENCINO')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Sınıf Listesi Formatı Nasıl Olmalı?' }));
+    expect(screen.getByText('OGRENCINO')).toBeInTheDocument();
+    expect(screen.getByText('ADSOYAD')).toBeInTheDocument();
+    expect(screen.getByText('SINAVNOTU')).toBeInTheDocument();
+  });
+
   it('KK4_K11_FailedBindRevertsSelectionAndShowsError', async () => {
     bindExamTemplate.mockRejectedValue(new Error('Şablon bağlanamadı.'));
     const user = userEvent.setup();

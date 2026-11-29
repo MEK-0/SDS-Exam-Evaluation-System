@@ -110,3 +110,20 @@ export interface OpticalTemplateVersion {
   createdAt: string;
 }
 export interface OpticalTemplate { id: string; name: string; isDefault: boolean; versionCount: number; currentVersion: OpticalTemplateVersion; createdAt: string; }
+export interface SaveOpticalTemplateRequest {
+  name: string;
+  studentNumberStart: number;
+  studentNumberLength: number;
+  studentNameStart: number | null;
+  studentNameLength: number | null;
+  bookletTypeStart: number;
+  bookletTypeLength: number;
+  examTypeStart: number | null;
+  examTypeLength: number | null;
+  answersStart: number;
+  answersLength: number;
+  blankMarkChar: string;
+  doubleMarkChar: string;
+  encodingMode: OpticalEncodingMode;
+  isDefault: boolean;
+}

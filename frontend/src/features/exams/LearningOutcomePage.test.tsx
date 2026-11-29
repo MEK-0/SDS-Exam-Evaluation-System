@@ -15,11 +15,13 @@ vi.mock('../../services/examApi', () => ({
   saveOutcomeMappings: vi.fn(),
   completeExam: vi.fn(),
   applyReverseBookletMapping: vi.fn(),
+  getCancellationSuggestions: vi.fn(),
 }));
 
 const getPage = vi.mocked(examApi.getLearningOutcomePage);
 const reverse = vi.mocked(examApi.applyReverseBookletMapping);
 const complete = vi.mocked(examApi.completeExam);
+const getSuggestions = vi.mocked(examApi.getCancellationSuggestions);
 
 function page(items: number[]): OutcomePage {
   return {
@@ -54,6 +56,7 @@ function renderPage() {
 beforeEach(() => {
   vi.resetAllMocks();
   getPage.mockResolvedValue(page([1, 2, 3]));
+  getSuggestions.mockResolvedValue({ items: [], pendingCount: 0 });
 });
 
 describe('LearningOutcomePlaceholderPage', () => {
@@ -77,5 +80,12 @@ describe('LearningOutcomePlaceholderPage', () => {
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Kaydet ve Analizi Gör' }));
     expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+  it('K26_CompleteDisabledWhilePendingSuggestions', async () => {
+    getSuggestions.mockResolvedValue({ items: [], pendingCount: 2 });
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Kaydet ve Analizi Gör' });
+    expect(await screen.findByText(/2 bekleyen iptal önerisi var/)).toBeInTheDocument();
+    expect(button).toBeDisabled();
   });
 });
