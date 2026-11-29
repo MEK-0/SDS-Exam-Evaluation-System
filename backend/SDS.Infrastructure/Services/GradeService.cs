@@ -8,11 +8,11 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUser) : IGradeService
+public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy) : IGradeService
 {
     public async Task<GradesResponse?> GetAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var data = await LoadAsync(examId, cancellationToken);
+        var data = await LoadAsync(examId, false, cancellationToken);
         return data is null ? null : ToResponse(data);
     }
 
@@ -70,7 +70,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
     public async Task<GradesResponse?> UpdateAsync(Guid examId, Guid importedStudentId, UpdateGradeRequest request, CancellationToken cancellationToken)
     {
         ValidateScore(request.AdjustedScore);
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         var result = await dbContext.ExamResults.Include(item => item.Exam).SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == importedStudentId, cancellationToken);
         if (result is null) throw new KeyNotFoundException("Öğrenci notu bulunamadı.");
@@ -90,7 +90,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         if (request.Amount <= 0) throw new ArgumentException("Bonus puanı sıfırdan büyük olmalıdır.");
         if (request.Amount > 100) throw new ArgumentException("Bonus puanı 100 değerini aşamaz.");
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey)) throw new ArgumentException("Bonus işlemi için işlem anahtarı gereklidir.");
-        var data = await LoadAsync(examId, cancellationToken);
+        var data = await LoadAsync(examId, true, cancellationToken);
         if (data is null) return null;
         var resultIds = data.Results.Where(item => request.ImportedStudentIds.Contains(item.ImportedStudentId) && item.Status == GradeStatus.Graded).Select(item => item.Id).ToList();
         if (resultIds.Count == 0) throw new ArgumentException("Bonus uygulanabilecek notlandırılmış öğrenci bulunamadı.");
@@ -113,7 +113,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
 
     public async Task<ProjectGradeImportResponse?> ImportProjectGradesAsync(Guid examId, Stream content, string fileName, CancellationToken cancellationToken)
     {
-        var data = await LoadAsync(examId, cancellationToken);
+        var data = await LoadAsync(examId, true, cancellationToken);
         if (data is null) return null;
         var rows = ParseProjectGrades(content, fileName);
         var students = data.Students.ToDictionary(item => item.StudentNumber, StringComparer.Ordinal);
@@ -136,19 +136,19 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         }
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        var refreshed = await LoadAsync(examId, cancellationToken);
+        var refreshed = await LoadAsync(examId, false, cancellationToken);
         return refreshed is null ? null : new ProjectGradeImportResponse(ToResponse(refreshed), validRows.Count, issues);
     }
 
     public async Task<GradeSummaryResponse?> GetSummaryAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var data = await LoadAsync(examId, cancellationToken);
+        var data = await LoadAsync(examId, false, cancellationToken);
         return data is null ? null : ToResponse(data).Summary;
     }
 
-    private async Task<GradeData?> LoadAsync(Guid examId, CancellationToken cancellationToken)
+    private async Task<GradeData?> LoadAsync(Guid examId, bool edit, CancellationToken cancellationToken)
     {
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, edit, cancellationToken);
         if (exam is null) return null;
         var results = await dbContext.ExamResults.AsNoTracking().Include(item => item.Adjustments).Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         var students = await dbContext.ExamImports.Where(item => item.ExamId == examId).SelectMany(item => item.ImportedStudents).AsNoTracking().ToListAsync(cancellationToken);
@@ -162,7 +162,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
 
     private async Task<CalculationData?> LoadCalculationDataAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var exam = await GetAccessibleExamAsync(examId, cancellationToken);
+        var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         var answerKey = await dbContext.ExamAnswerKeys.AsNoTracking().Include(item => item.Booklets).ThenInclude(item => item.Questions).ThenInclude(item => item.ExamQuestion).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var import = await dbContext.ExamImports.AsNoTracking().Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
@@ -171,12 +171,14 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         return new CalculationData(exam, answerKey, import.ImportedStudents.ToList(), matches);
     }
 
-    private async Task<Exam?> GetAccessibleExamAsync(Guid examId, CancellationToken cancellationToken)
+    private async Task<Exam?> GetAccessibleExamAsync(Guid examId, bool edit, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null) return null;
-        var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseStaff.AnyAsync(item => item.CourseId == exam.CourseId && item.UserId == user.Id.Value, cancellationToken) ? exam : null;
+        var allowed = edit
+            ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
+            : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
+        return allowed ? exam : null;
     }
 
     private static void EnsureReady(Exam exam, ExamAnswerKey? answerKey)

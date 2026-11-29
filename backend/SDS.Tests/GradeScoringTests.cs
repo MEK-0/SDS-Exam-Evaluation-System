@@ -146,7 +146,7 @@ public sealed class GradeScoringTests
     public async Task Grades_ForUnassignedInstructor_ReturnsNull()
     {
         await using var fixture = await ScoringFixture.CreateAsync();
-        var service = new SDS.Infrastructure.Services.GradeService(fixture.Context, fixture.Outsider);
+        var service = new SDS.Infrastructure.Services.GradeService(fixture.Context, fixture.Outsider, new SDS.Infrastructure.Services.AccessPolicy(fixture.Context, fixture.Outsider));
         Assert.Null(await service.GetAsync(fixture.ExamId, default));
     }
 

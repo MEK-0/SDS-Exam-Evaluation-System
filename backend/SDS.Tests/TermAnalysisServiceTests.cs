@@ -58,7 +58,7 @@ public sealed class TermAnalysisServiceTests
         await using var setup = await TermSetup.CreateAsync();
         await setup.AddExamAsync(ExamType.Midterm, ExamStatus.Completed, 0, ("111111111", 40m));
         await setup.AddExamAsync(ExamType.MakeUp, ExamStatus.Completed, 1, ("111111111", 80m));
-        var course = await new CourseService(setup.Context, new TestUser(setup.InstructorId)).GetCourseAsync(setup.CourseId, default);
+        var course = await new CourseService(setup.Context, new TestUser(setup.InstructorId), new AccessPolicy(setup.Context, new TestUser(setup.InstructorId))).GetCourseAsync(setup.CourseId, default);
         Assert.True(course!.TermEvaluationAvailable);
         var report = await setup.Service(setup.InstructorId).GetAsync(setup.CourseId, default);
         var student = report!.Students.Single();
@@ -72,7 +72,7 @@ public sealed class TermAnalysisServiceTests
         await using var setup = await TermSetup.CreateAsync();
         await setup.AddExamAsync(ExamType.Midterm, ExamStatus.Completed, 0, ("111111111", 40m));
         await setup.AddExamAsync(ExamType.Final, ExamStatus.Draft, 1, ("111111111", 80m));
-        var course = await new CourseService(setup.Context, new TestUser(setup.InstructorId)).GetCourseAsync(setup.CourseId, default);
+        var course = await new CourseService(setup.Context, new TestUser(setup.InstructorId), new AccessPolicy(setup.Context, new TestUser(setup.InstructorId))).GetCourseAsync(setup.CourseId, default);
         Assert.False(course!.TermEvaluationAvailable);
         await Assert.ThrowsAsync<InvalidOperationException>(() => setup.Service(setup.InstructorId).GetAsync(setup.CourseId, default));
     }
@@ -82,7 +82,7 @@ public sealed class TermAnalysisServiceTests
     {
         await using var setup = await TermSetup.CreateAsync();
         await setup.AddExamAsync(ExamType.Final, ExamStatus.Completed, 0, ("111111111", 80m));
-        var course = await new CourseService(setup.Context, new TestUser(setup.InstructorId)).GetCourseAsync(setup.CourseId, default);
+        var course = await new CourseService(setup.Context, new TestUser(setup.InstructorId), new AccessPolicy(setup.Context, new TestUser(setup.InstructorId))).GetCourseAsync(setup.CourseId, default);
         Assert.False(course!.TermEvaluationAvailable);
     }
 
@@ -119,7 +119,7 @@ public sealed class TermAnalysisServiceTests
         await setup.AddExamAsync(ExamType.Final, ExamStatus.Completed, 1, ("111111111", 80m));
         Assert.Null(await setup.Service(setup.OutsiderId).GetAsync(setup.CourseId, default));
         Assert.Null(await setup.Service(setup.OutsiderId).ExportAsync(setup.CourseId, default));
-        Assert.Null(await new CourseService(setup.Context, new TestUser(setup.OutsiderId)).GetCourseAsync(setup.CourseId, default));
+        Assert.Null(await new CourseService(setup.Context, new TestUser(setup.OutsiderId), new AccessPolicy(setup.Context, new TestUser(setup.OutsiderId))).GetCourseAsync(setup.CourseId, default));
     }
 
     private sealed class TestUser(Guid id) : ICurrentUser
@@ -147,7 +147,7 @@ public sealed class TermAnalysisServiceTests
         public Guid InstructorId { get; }
         public Guid OutsiderId { get; }
 
-        public TermAnalysisService Service(Guid userId) => new(Context, new TestUser(userId));
+        public TermAnalysisService Service(Guid userId) => new(Context, new AccessPolicy(Context, new TestUser(userId)));
 
         public static async Task<TermSetup> CreateAsync()
         {

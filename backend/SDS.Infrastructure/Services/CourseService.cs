@@ -8,24 +8,23 @@ using SDS.Infrastructure.Seeding;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUser) : ICourseService
+public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy) : ICourseService
 {
     public async Task<IReadOnlyCollection<AcademicYearResponse>> GetAcademicYearsAsync(CancellationToken cancellationToken) => await dbContext.AcademicYears.AsNoTracking().OrderByDescending(item => item.Name).Select(item => new AcademicYearResponse(item.Id, item.Name, item.IsActive)).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyCollection<CourseResponse>> GetCoursesAsync(CancellationToken cancellationToken)
     {
-        var user = currentUser.Get();
-        var query = dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).AsQueryable();
-        if (!user.IsAdministrator && user.Id.HasValue) query = query.Where(item => item.Staff.Any(instructor => instructor.UserId == user.Id.Value));
+        var readableCourseIds = await accessPolicy.GetReadableCourseIdsAsync(cancellationToken) ?? [];
+        var query = dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).Where(item => readableCourseIds.Contains(item.Id));
         var courses = await query.OrderBy(item => item.Code).ToListAsync(cancellationToken);
         return courses.Select(InfrastructureServiceSupport.ToResponse).ToList();
     }
 
     public async Task<CourseResponse?> GetCourseAsync(Guid courseId, CancellationToken cancellationToken)
     {
-        var user = currentUser.Get();
+        if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
         var course = await dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
-        if (course is null || (!user.IsAdministrator && !course.Staff.Any(item => item.UserId == user.Id))) return null;
+        if (course is null) return null;
         return InfrastructureServiceSupport.ToResponse(course);
     }
 
@@ -35,6 +34,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         if (!await dbContext.AcademicYears.AnyAsync(item => item.Id == request.AcademicYearId, cancellationToken)) throw new ArgumentException("Akademik yıl bulunamadı.");
         if (await dbContext.Courses.AnyAsync(item => item.AcademicYearId == request.AcademicYearId && item.Code == normalizedCode, cancellationToken)) throw new InvalidOperationException("Bu akademik yılda aynı ders kodu zaten kullanılıyor.");
         var department = await InstitutionDefaults.EnsureDefaultDepartmentAsync(dbContext, cancellationToken);
+        if (!await accessPolicy.CanCreateCourseAsync(department.Id, cancellationToken)) throw new UnauthorizedAccessException("Bu bölümde ders oluşturma yetkiniz yok.");
         var term = await InstitutionDefaults.EnsureFallTermAsync(dbContext, request.AcademicYearId, cancellationToken);
         var course = new Course { Id = Guid.NewGuid(), Code = normalizedCode, Name = request.Name.Trim(), AcademicYearId = request.AcademicYearId, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         dbContext.Courses.Add(course);
@@ -48,7 +48,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
     public async Task<CourseResponse?> UpdateCourseAsync(Guid courseId, UpdateCourseRequest request, CancellationToken cancellationToken)
     {
         var course = await dbContext.Courses.Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
-        if (course is null) return null;
+        if (course is null || !await accessPolicy.CanCreateCourseAsync(course.DepartmentId, cancellationToken)) return null;
         var normalizedCode = request.Code.Trim().ToUpperInvariant();
         if (await dbContext.Courses.AnyAsync(item => item.Id != courseId && item.AcademicYearId == request.AcademicYearId && item.Code == normalizedCode, cancellationToken)) throw new InvalidOperationException("Bu akademik yılda aynı ders kodu zaten kullanılıyor.");
         course.Code = normalizedCode;
@@ -69,6 +69,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
 
     public async Task<bool> AssignInstructorAsync(Guid courseId, AssignInstructorRequest request, CancellationToken cancellationToken)
     {
+        if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return false;
         if (!await dbContext.Courses.AnyAsync(item => item.Id == courseId, cancellationToken) || !await dbContext.Users.AnyAsync(item => item.Id == request.UserId, cancellationToken)) return false;
         if (!await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == request.UserId, cancellationToken)) dbContext.CourseStaff.Add(new CourseStaff { CourseId = courseId, UserId = request.UserId, Kind = CourseStaffKind.Responsible, AssignedByUserId = currentUser.Get().Id, CreatedAt = DateTime.UtcNow });
         await dbContext.SaveChangesAsync(cancellationToken);

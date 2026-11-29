@@ -42,7 +42,8 @@ public sealed class InstitutionTests
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = "2026-2027", IsActive = true };
         setup.Context.AcademicYears.Add(year);
         await setup.Context.SaveChangesAsync();
-        var service = new CourseService(setup.Context, new FixedUser(Guid.NewGuid(), RoleNames.Admin));
+        var dean = await setup.AddDeanAsync();
+        var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean));
 
         var created = await service.CreateCourseAsync(new CreateCourseRequest { Code = "bm101", Name = "Programlama", AcademicYearId = year.Id }, default);
         var loaded = await service.GetCourseAsync(created.Id, default);
@@ -67,7 +68,8 @@ public sealed class InstitutionTests
         var second = new AcademicYear { Id = Guid.NewGuid(), Name = "2026-2027", IsActive = true };
         setup.Context.AcademicYears.AddRange(first, second);
         await setup.Context.SaveChangesAsync();
-        var service = new CourseService(setup.Context, new FixedUser(Guid.NewGuid(), RoleNames.Admin));
+        var dean = await setup.AddDeanAsync();
+        var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean));
         var created = await service.CreateCourseAsync(new CreateCourseRequest { Code = "BM102", Name = "Ders", AcademicYearId = first.Id }, default);
 
         var updated = await service.UpdateCourseAsync(created.Id, new UpdateCourseRequest { Code = "BM102", Name = "Ders", AcademicYearId = second.Id }, default);
@@ -85,6 +87,16 @@ public sealed class InstitutionTests
     private sealed class InstitutionSetup(SqliteConnection connection, SdsDbContext context) : IAsyncDisposable
     {
         public SdsDbContext Context { get; } = context;
+
+        public async Task<ICurrentUser> AddDeanAsync()
+        {
+            var department = await InstitutionDefaults.EnsureDefaultDepartmentAsync(Context, default);
+            var user = new User { Id = Guid.NewGuid(), Username = "dekan@sds.local", DisplayName = "Dekan", PasswordHash = "x", CreatedAt = DateTime.UtcNow };
+            Context.Users.Add(user);
+            TestInstitution.AddDean(Context, user, department);
+            await Context.SaveChangesAsync();
+            return new FixedUser(user.Id, RoleNames.Dean);
+        }
 
         public static async Task<InstitutionSetup> CreateAsync()
         {

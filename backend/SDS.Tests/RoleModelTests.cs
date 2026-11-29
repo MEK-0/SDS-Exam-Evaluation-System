@@ -250,7 +250,7 @@ public sealed class RoleModelTests
         public SdsDbContext Context { get; }
         public AuthService Auth { get; }
 
-        public AdminService Admin(Guid actorId) => new(Context, new FixedUser(actorId));
+        public AdminService Admin(Guid actorId) => new(Context, new FixedUser(actorId), new AccessPolicy(Context, new FixedUser(actorId)));
 
         public static async Task<RoleSetup> CreateAsync()
         {

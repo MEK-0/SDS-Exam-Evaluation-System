@@ -21,7 +21,7 @@ public sealed class GradeServiceTests
     public async Task Calculate_UsesBookletKeyAndEqualQuestionPoints()
     {
         await using var setup = await CreateSetupAsync();
-        var service = new GradeService(setup.Context, new TestCurrentUser(setup.UserId));
+        var service = new GradeService(setup.Context, new TestCurrentUser(setup.UserId), new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId)));
         var result = await service.CalculateAsync(setup.ExamId, default);
         Assert.Equal(100m, result!.Rows.Single(item => item.StudentNumber == "001").RawScore);
         Assert.Equal(80m, result.Rows.Single(item => item.StudentNumber == "002").RawScore);
@@ -36,7 +36,7 @@ public sealed class GradeServiceTests
         record.BookletType = "B";
         record.Answers = new string('B', 25);
         await setup.Context.SaveChangesAsync();
-        var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId)).CalculateAsync(setup.ExamId, default);
+        var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId), new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId))).CalculateAsync(setup.ExamId, default);
         Assert.Equal(100m, result!.Rows.Single(item => item.StudentNumber == "002").RawScore);
         Assert.Equal(25, bookletB.Questions.Count);
     }
@@ -46,7 +46,7 @@ public sealed class GradeServiceTests
     {
         await using var setup = await CreateSetupAsync();
         Assert.Empty(setup.Context.GradingPolicies);
-        var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId)).CalculateAsync(setup.ExamId, default);
+        var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId), new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId))).CalculateAsync(setup.ExamId, default);
         Assert.Equal("AA", result!.Rows.Single(item => item.StudentNumber == "001").LetterGrade);
         Assert.Equal("BA", result.Rows.Single(item => item.StudentNumber == "002").LetterGrade);
     }
@@ -58,7 +58,7 @@ public sealed class GradeServiceTests
         var exam = setup.Context.Exams.Single(item => item.Id == setup.ExamId);
         exam.MatchingConfirmed = false;
         await setup.Context.SaveChangesAsync();
-        var service = new GradeService(setup.Context, new TestCurrentUser(setup.UserId));
+        var service = new GradeService(setup.Context, new TestCurrentUser(setup.UserId), new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId)));
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.CalculateAsync(setup.ExamId, default));
         Assert.Equal("Puanlama için öğrenci eşleştirmesi onaylanmalıdır.", error.Message);
     }
@@ -67,7 +67,7 @@ public sealed class GradeServiceTests
     public async Task R9_2_CalculateWithUnassignedInstructorReturnsNull()
     {
         await using var setup = await CreateSetupAsync();
-        var service = new GradeService(setup.Context, new TestCurrentUser(Guid.NewGuid()));
+        var service = new GradeService(setup.Context, new TestCurrentUser(Guid.NewGuid()), new AccessPolicy(setup.Context, new TestCurrentUser(Guid.NewGuid())));
         Assert.Null(await service.CalculateAsync(setup.ExamId, default));
     }
 

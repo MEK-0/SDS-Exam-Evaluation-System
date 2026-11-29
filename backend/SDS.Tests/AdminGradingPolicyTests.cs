@@ -99,7 +99,7 @@ public sealed class AdminGradingPolicyTests
     {
         public AdminService Service(Guid userId, UserRole role)
         {
-            return new AdminService(Context, new TestCurrentUser(userId, role));
+            return new AdminService(Context, new TestCurrentUser(userId, role), new AccessPolicy(Context, new TestCurrentUser(userId, role)));
         }
 
         public async ValueTask DisposeAsync()

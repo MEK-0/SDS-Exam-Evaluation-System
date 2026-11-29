@@ -545,22 +545,22 @@ public sealed class OpticalTemplateServiceTests
 
         public OpticalTemplateService TemplateService(Guid userId, UserRole role)
         {
-            return new OpticalTemplateService(Context, new TestCurrentUser(userId, role));
+            return new OpticalTemplateService(Context, new TestCurrentUser(userId, role), new AccessPolicy(Context, new TestCurrentUser(userId, role)));
         }
 
         public AdminService AdminService(Guid userId, UserRole role)
         {
-            return new AdminService(Context, new TestCurrentUser(userId, role));
+            return new AdminService(Context, new TestCurrentUser(userId, role), new AccessPolicy(Context, new TestCurrentUser(userId, role)));
         }
 
         public ExamService ExamService(Guid userId)
         {
-            return new ExamService(Context, new TestCurrentUser(userId, UserRole.Instructor));
+            return new ExamService(Context, new AccessPolicy(Context, new TestCurrentUser(userId, UserRole.Instructor)));
         }
 
         public StudentDataImportService ImportService(Guid userId)
         {
-            return new StudentDataImportService(Context, new TestCurrentUser(userId, UserRole.Instructor), new OpticalFileParser(), new ClassListParser());
+            return new StudentDataImportService(Context, new AccessPolicy(Context, new TestCurrentUser(userId, UserRole.Instructor)), new OpticalFileParser(), new ClassListParser());
         }
 
         public async ValueTask DisposeAsync()

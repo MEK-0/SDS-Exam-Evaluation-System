@@ -12,7 +12,7 @@ using SDS.Infrastructure.Seeding;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUser) : IAdminService
+public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy) : IAdminService
 {
     private readonly PasswordHasher<User> passwordHasher = new();
 
@@ -96,7 +96,8 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         await EnsureAdministratorAsync(cancellationToken);
         if (!await dbContext.Users.AnyAsync(item => item.Id == userId, cancellationToken)) throw new ArgumentException("Kullanıcı bulunamadı.");
-        return await dbContext.Courses.AsNoTracking().OrderBy(item => item.Code).Select(item => new ManagedCourseResponse(item.Id, item.Code, item.Name, item.Staff.Any(instructor => instructor.UserId == userId))).ToListAsync(cancellationToken);
+        var readableCourseIds = await accessPolicy.GetReadableCourseIdsAsync(cancellationToken) ?? [];
+        return await dbContext.Courses.AsNoTracking().Where(item => readableCourseIds.Contains(item.Id)).OrderBy(item => item.Code).Select(item => new ManagedCourseResponse(item.Id, item.Code, item.Name, item.Staff.Any(instructor => instructor.UserId == userId))).ToListAsync(cancellationToken);
     }
 
     public async Task<bool> AssignCourseAsync(Guid userId, Guid courseId, CancellationToken cancellationToken)
@@ -105,6 +106,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == userId, cancellationToken);
         if (user is null) return false;
         if (!await dbContext.Courses.AnyAsync(item => item.Id == courseId, cancellationToken)) return false;
+        if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return false;
         if (!await dbContext.CourseStaff.AnyAsync(item => item.UserId == userId && item.CourseId == courseId, cancellationToken)) dbContext.CourseStaff.Add(new CourseStaff { UserId = userId, CourseId = courseId, Kind = CourseStaffKind.Responsible, AssignedByUserId = currentUser.Get().Id, CreatedAt = DateTime.UtcNow });
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
@@ -113,6 +115,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     public async Task<bool> RemoveCourseAsync(Guid userId, Guid courseId, CancellationToken cancellationToken)
     {
         await EnsureAdministratorAsync(cancellationToken);
+        if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return false;
         var assignment = await dbContext.CourseStaff.SingleOrDefaultAsync(item => item.UserId == userId && item.CourseId == courseId, cancellationToken);
         if (assignment is null) return false;
         dbContext.CourseStaff.Remove(assignment);
@@ -203,7 +206,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
             DoubleMarkChar = current.DoubleMarkChar,
             EncodingMode = encodingMode
         };
-        var templateService = new OpticalTemplateService(dbContext, currentUser);
+        var templateService = new OpticalTemplateService(dbContext, currentUser, accessPolicy);
         var updated = await templateService.UpdateAsync(template.Id, saveRequest, cancellationToken)
             ?? throw new InvalidOperationException("Varsayılan optik şablon bulunamadı.");
         var version = updated.CurrentVersion;
@@ -237,7 +240,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var userId = currentUser.Get().Id ?? throw new UnauthorizedAccessException("Oturum bulunamadı.");
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == userId && item.IsActive, cancellationToken) ?? throw new UnauthorizedAccessException("Kullanıcı bulunamadı.");
-        if (!await dbContext.RoleAssignments.AnyAsync(item => item.UserId == user.Id, cancellationToken)) throw new UnauthorizedAccessException("Bu işlem için yönetici yetkisi gerekir.");
+        if (!await accessPolicy.HasManagementScopeAsync(cancellationToken)) throw new UnauthorizedAccessException("Bu işlem için yönetici yetkisi gerekir.");
         return user;
     }
 

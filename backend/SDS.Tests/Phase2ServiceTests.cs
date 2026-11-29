@@ -62,7 +62,7 @@ public sealed class Phase2ServiceTests
         var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         context.Courses.Add(course);
         await context.SaveChangesAsync();
-        var service = new CourseService(context, new TestCurrentUser(instructor.Id, UserRole.Instructor));
+        var service = new CourseService(context, new TestCurrentUser(instructor.Id, UserRole.Instructor), new AccessPolicy(context, new TestCurrentUser(instructor.Id, UserRole.Instructor)));
         var result = await service.GetCourseAsync(course.Id, default);
         Assert.Null(result);
     }
@@ -75,7 +75,7 @@ public sealed class Phase2ServiceTests
         var (department, term) = TestInstitution.Add(context, year);
         context.Courses.Add(new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
-        var service = new CourseService(context, new TestCurrentUser(Guid.NewGuid(), UserRole.Admin));
+        var service = new CourseService(context, new TestCurrentUser(Guid.NewGuid(), UserRole.Admin), new AccessPolicy(context, new TestCurrentUser(Guid.NewGuid(), UserRole.Admin)));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateCourseAsync(new CreateCourseRequest { Code = "bm201", Name = "Yeni Ders", AcademicYearId = year.Id }, default));
     }
 
@@ -90,7 +90,7 @@ public sealed class Phase2ServiceTests
         context.Courses.Add(course);
         context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = instructor.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
-        var service = new ExamService(context, new TestCurrentUser(instructor.Id, UserRole.Instructor));
+        var service = new ExamService(context, new AccessPolicy(context, new TestCurrentUser(instructor.Id, UserRole.Instructor)));
         await Assert.ThrowsAsync<ArgumentException>(() => service.CreateExamAsync(course.Id, new CreateExamRequest { ExamType = (ExamType)99, EvaluationType = EvaluationType.MultipleChoice }, default));
     }
 

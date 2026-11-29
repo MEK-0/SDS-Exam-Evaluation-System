@@ -19,7 +19,7 @@ public sealed class LearningOutcomeServiceTests
     public async Task CreateOutcome_RejectsDuplicateDescriptionWithinCourse()
     {
         await using var setup = await CreateSetupAsync();
-        var service = new LearningOutcomeService(setup.Context, new TestCurrentUser(setup.UserId));
+        var service = new LearningOutcomeService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId)));
         await service.CreateOutcomeAsync(setup.CourseId, new CreateLearningOutcomeRequest { Description = "  Algoritmik düşünür  " }, default);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateOutcomeAsync(setup.CourseId, new CreateLearningOutcomeRequest { Description = "Algoritmik düşünür" }, default));
     }
@@ -28,7 +28,7 @@ public sealed class LearningOutcomeServiceTests
     public async Task CompleteExam_SavesOutcomeRelationsAndMarksExamCompleted()
     {
         await using var setup = await CreateSetupAsync();
-        var service = new LearningOutcomeService(setup.Context, new TestCurrentUser(setup.UserId));
+        var service = new LearningOutcomeService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId)));
         var outcome = await service.CreateOutcomeAsync(setup.CourseId, new CreateLearningOutcomeRequest { Description = "Önerme mantığını uygular" }, default);
         var response = await service.CompleteExamAsync(setup.ExamId, new CompleteExamRequest { LearningOutcomeMappings = new SaveLearningOutcomeMappingsRequest { Mappings = [new LearningOutcomeQuestionMapInput { LearningOutcomeId = outcome!.Id, QuestionNumbers = [1, 2] }] } }, default);
         Assert.True(response!.IsComplete);

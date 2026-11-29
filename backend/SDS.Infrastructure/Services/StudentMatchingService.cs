@@ -9,11 +9,11 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser currentUser) : IStudentMatchingService
+public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy) : IStudentMatchingService
 {
     public async Task<MatchingResponse?> RunAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var data = await GetDataAsync(examId, cancellationToken);
+        var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
         EnsureMultipleChoice(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
@@ -37,14 +37,14 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<MatchingResponse?> GetAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var data = await GetDataAsync(examId, cancellationToken);
+        var data = await GetDataAsync(examId, false, cancellationToken);
         if (data is null) return null;
         return BuildResponse(data.Exam, data.Import, data.Matches);
     }
 
     public async Task<MatchingResponse?> CreateManualAsync(Guid examId, ManualMatchRequest request, CancellationToken cancellationToken)
     {
-        var data = await GetDataAsync(examId, cancellationToken);
+        var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
         EnsureMultipleChoice(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
@@ -72,7 +72,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<MatchingResponse?> MarkAbsentAsync(Guid examId, MarkAbsentRequest request, CancellationToken cancellationToken)
     {
-        var data = await GetDataAsync(examId, cancellationToken);
+        var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
         var student = data.Import.ImportedStudents.SingleOrDefault(item => item.Id == request.ImportedStudentId);
@@ -103,7 +103,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<MatchingResponse?> RemoveManualAsync(Guid examId, Guid matchId, CancellationToken cancellationToken)
     {
-        var data = await GetDataAsync(examId, cancellationToken);
+        var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
         var match = data.Matches.SingleOrDefault(item => item.Id == matchId && item.MatchType == StudentMatchType.Manual);
         if (match is null) throw new KeyNotFoundException("Manuel eşleştirme bulunamadı.");
@@ -119,7 +119,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<MatchingResponse?> IgnoreOpticalAsync(Guid examId, IgnoreOpticalRequest request, CancellationToken cancellationToken)
     {
-        var data = await GetDataAsync(examId, cancellationToken);
+        var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
         EnsureMultipleChoice(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
@@ -139,7 +139,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<MatchingResponse?> AcceptSuggestionAsync(Guid examId, AcceptSuggestionRequest request, CancellationToken cancellationToken)
     {
-        var data = await GetDataAsync(examId, cancellationToken);
+        var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
         EnsureMultipleChoice(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
@@ -151,7 +151,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<MatchingResponse?> AcceptAbsentSuggestionsAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var data = await GetDataAsync(examId, cancellationToken);
+        var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
         EnsureMultipleChoice(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
@@ -174,6 +174,8 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<MatchingResponse?> ConfirmAsync(Guid examId, CancellationToken cancellationToken)
     {
+        var courseId = await dbContext.Exams.AsNoTracking().Where(item => item.Id == examId).Select(item => (Guid?)item.CourseId).SingleOrDefaultAsync(cancellationToken);
+        if (courseId is null || !await accessPolicy.CanEditCourseAsync(courseId.Value, cancellationToken)) return null;
         var response = await GetAsync(examId, cancellationToken);
         if (response is null) return null;
         if (!response.Summary.IsCalculated) throw new InvalidOperationException("Önce otomatik eşleştirme çalıştırılmalıdır.");
@@ -185,10 +187,14 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
         return await GetAsync(examId, cancellationToken);
     }
 
-    private async Task<MatchingData?> GetDataAsync(Guid examId, CancellationToken cancellationToken)
+    private async Task<MatchingData?> GetDataAsync(Guid examId, bool edit, CancellationToken cancellationToken)
     {
         var exam = await dbContext.Exams.SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
-        if (exam is null || !await CanAccessCourseAsync(exam.CourseId, cancellationToken)) return null;
+        if (exam is null) return null;
+        var allowed = edit
+            ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
+            : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
+        if (!allowed) return null;
         var import = await dbContext.ExamImports.AsSplitQuery().Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).Include(item => item.ValidationIssues).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var matches = await dbContext.StudentMatches.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         return new MatchingData(exam, import, matches);
@@ -326,12 +332,6 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
 
     private static bool IsDigitsOnly(string value) => value.Length > 0 && value.All(char.IsAsciiDigit);
     private static bool HasOnlyDigits(string value) => IsDigitsOnly(value);
-
-    private async Task<bool> CanAccessCourseAsync(Guid courseId, CancellationToken cancellationToken)
-    {
-        var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
-    }
 
     private Guid GetUserId() => currentUser.Get().Id ?? throw new InvalidOperationException("Oturum kullanıcısı bulunamadı.");
     private static void EnsureMultipleChoice(Exam exam) { if (exam.EvaluationType != EvaluationType.MultipleChoice) throw new InvalidOperationException("Öğrenci eşleştirme yalnızca çoktan seçmeli sınavlarda kullanılabilir."); }

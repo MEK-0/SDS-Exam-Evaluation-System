@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SDS.Infrastructure.Persistence;
 using SDS.Application.Auth;
+using SDS.Application.Security;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Imports;
@@ -28,6 +29,7 @@ public static class DependencyInjection
     {
         var connectionString = configuration.GetConnectionString("SdsDatabase") ?? throw new InvalidOperationException("ConnectionStrings:SdsDatabase yapılandırması bulunamadı.");
         services.AddDbContext<SdsDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddScoped<IAccessPolicy, AccessPolicy>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IExamService, ExamService>();

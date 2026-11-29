@@ -181,7 +181,7 @@ public sealed class StudentMatchingSuggestionTests
         await setup.SeedImportAsync([("203301027", "Betül", "Çelik")], [("223301027", "BETÜL ÇELİK", true)]);
         var run = await setup.Matching.RunAsync(setup.ExamId, default);
         var suggestion = Assert.Single(run!.Suggestions);
-        var outsider = new StudentMatchingService(setup.Context, new TestUser(setup.OutsiderId));
+        var outsider = new StudentMatchingService(setup.Context, new TestUser(setup.OutsiderId), new AccessPolicy(setup.Context, new TestUser(setup.OutsiderId)));
         var request = new AcceptSuggestionRequest { ImportedStudentId = suggestion.ImportedStudentId, OpticalExamRecordId = suggestion.OpticalExamRecordId!.Value };
         Assert.Null(await outsider.AcceptSuggestionAsync(setup.ExamId, request, default));
         Assert.Null(await outsider.AcceptAbsentSuggestionsAsync(setup.ExamId, default));
@@ -215,11 +215,11 @@ public sealed class StudentMatchingSuggestionTests
         public SdsDbContext Context { get; } = context;
         public Guid OutsiderId { get; } = outsiderId;
         public Guid ExamId { get; } = examId;
-        public StudentMatchingService Matching { get; } = new(context, new TestUser(instructorId));
+        public StudentMatchingService Matching { get; } = new(context, new TestUser(instructorId), new AccessPolicy(context, new TestUser(instructorId)));
 
         public async Task ImportFixtureAsync()
         {
-            var service = new StudentDataImportService(Context, new TestUser(instructorId), new OpticalFileParser(), new ClassListParser());
+            var service = new StudentDataImportService(Context, new AccessPolicy(Context, new TestUser(instructorId)), new OpticalFileParser(), new ClassListParser());
             await using var optical = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "optik-ornek-anonim.txt"));
             await using var classList = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sinif-listesi-ornek-anonim.xlsx"));
             await service.ImportAsync(ExamId, optical, "optik-ornek-anonim.txt", [new ClassListFileInput(classList, "sinif-listesi-ornek-anonim.xlsx")], default);

@@ -1,0 +1,23 @@
+// Ders, bölüm, fakülte ve kullanıcı erişim kararlarını tek noktada tanımlar.
+namespace SDS.Application.Security;
+
+public interface IAccessPolicy
+{
+    Task<bool> CanReadCourseAsync(Guid courseId, CancellationToken cancellationToken);
+
+    Task<bool> CanEditCourseAsync(Guid courseId, CancellationToken cancellationToken);
+
+    Task<bool> CanManageCourseStaffAsync(Guid courseId, CancellationToken cancellationToken);
+
+    Task<bool> CanCreateCourseAsync(Guid departmentId, CancellationToken cancellationToken);
+
+    Task<bool> CanManageDepartmentAsync(Guid departmentId, CancellationToken cancellationToken);
+
+    Task<bool> CanManageFacultyAsync(Guid facultyId, CancellationToken cancellationToken);
+
+    Task<bool> CanManageUserAsync(Guid targetUserId, CancellationToken cancellationToken);
+
+    Task<bool> HasManagementScopeAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyCollection<Guid>?> GetReadableCourseIdsAsync(CancellationToken cancellationToken);
+}
