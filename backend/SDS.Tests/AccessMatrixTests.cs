@@ -1,0 +1,167 @@
+// KK1: her erişim kontrollü servis için rol x okuma/yazma yetki matrisini açık beklenen sonuç tablosuyla doğrular.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Xunit;
+using System.Reflection;
+using SDS.Application.AnswerKeys;
+using SDS.Application.Courses;
+using SDS.Application.Exams;
+using SDS.Application.Grades;
+using SDS.Application.LearningOutcomes;
+using SDS.Application.OpenEnded;
+using SDS.Application.OpticalTemplates;
+using SDS.Application.Security;
+using SDS.Domain.Entities;
+using SDS.Infrastructure.Importing;
+using SDS.Infrastructure.Services;
+
+namespace SDS.Tests;
+
+public sealed class AccessMatrixTests
+{
+    // Sütun sırası AccessRole sırasıdır: Sorumlu, Yardımcı, Personel olmayan öğretim elemanı, Kendi bölüm başkanı,
+    // Başka bölüm başkanı, Dekanlık (personel değil), Dekanlık + personel, Başka fakülte Dekanlığı, Rolsüz.
+    // Y = yetkili (işlem kapıyı geçer), N = yetkisiz (null / 404 deseni veya UnauthorizedAccessException).
+    private const string ReadCourse = "YYNYNYYNN";
+    private const string EditCourse = "YYNNNNYNN";
+    private const string ManageStaff = "YNNYNYYNN";
+    private const string ManagementOnlyScope = "NNNYNYYNN";
+    private const string AnyManagementRole = "NNNYYYYYN";
+
+    private static readonly IReadOnlyList<Probe> Probes =
+    [
+        Probe.Of("ExamService", "Okuma", ReadCourse, (f, r) => Rig.Exams(f, r).GetCourseExamsAsync(f.CourseId, default)),
+        Probe.Of("ExamService", "Yazma", EditCourse, (f, r) => Rig.Exams(f, r).CreateExamAsync(f.CourseId, new CreateExamRequest { ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateId = f.TemplateId }, default)),
+        Probe.Of("AnswerKeyService", "Okuma", ReadCourse, (f, r) => Rig.AnswerKeys(f, r).GetAsync(f.ExamId, default)),
+        Probe.Of("AnswerKeyService", "Yazma", EditCourse, (f, r) => Rig.AnswerKeys(f, r).UpdateAsync(f.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default)),
+        Probe.Of("CancellationSuggestionService", "Okuma", ReadCourse, (f, r) => Rig.Suggestions(f, r).GetAsync(f.ExamId, default)),
+        Probe.Of("CancellationSuggestionService", "Yazma", EditCourse, (f, r) => Rig.Suggestions(f, r).RejectAsync(f.ExamId, Guid.NewGuid(), default)),
+        Probe.Of("StudentDataImportService", "Okuma", ReadCourse, (f, r) => Rig.Imports(f, r).GetPreviewAsync(f.ExamId, default)),
+        Probe.Of("StudentDataImportService", "Yazma", EditCourse, async (f, r) => await Rig.Imports(f, r).RemoveAsync(f.ExamId, "optical", null, default)),
+        Probe.Of("StudentMatchingService", "Okuma", ReadCourse, (f, r) => Rig.Matching(f, r).GetAsync(f.ExamId, default)),
+        Probe.Of("StudentMatchingService", "Yazma", EditCourse, (f, r) => Rig.Matching(f, r).ConfirmAsync(f.ExamId, default)),
+        Probe.Of("GradeService", "Okuma", ReadCourse, (f, r) => Rig.Grades(f, r).GetAsync(f.ExamId, default)),
+        Probe.Of("GradeService", "Yazma", EditCourse, (f, r) => Rig.Grades(f, r).UpdateAsync(f.ExamId, Guid.NewGuid(), new UpdateGradeRequest { AdjustedScore = 50 }, default)),
+        Probe.Of("LearningOutcomeService", "Okuma", ReadCourse, (f, r) => Rig.Outcomes(f, r).GetCourseOutcomesAsync(f.CourseId, default)),
+        Probe.Of("LearningOutcomeService", "Yazma", EditCourse, (f, r) => Rig.Outcomes(f, r).CreateOutcomeAsync(f.CourseId, new CreateLearningOutcomeRequest { Description = "Çıktı" }, default)),
+        Probe.Of("OpenEndedService", "Okuma", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetSettingsAsync(f.ExamId, default)),
+        Probe.Of("OpenEndedService", "Yazma", EditCourse, (f, r) => Rig.OpenEnded(f, r).SaveSettingsAsync(f.ExamId, new SaveOpenEndedSettingsRequest { QuestionCount = 3, MaximumScore = 100 }, default)),
+        Probe.Of("AnalysisService", "Okuma", ReadCourse, (f, r) => Rig.Analysis(f, r).GetAsync(f.ExamId, null, default)),
+        Probe.Of("TermAnalysisService", "Okuma", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).GetAsync(f.CourseId, default)),
+        Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
+        Probe.Of("OpticalTemplateService", "Yönetim", AnyManagementRole, (f, r) => Rig.Templates(f, r).SetDefaultAsync(f.TemplateId, default)),
+        Probe.Of("CourseService", "Okuma", ReadCourse, (f, r) => Rig.Courses(f, r).GetCourseAsync(f.CourseId, default)),
+        Probe.Of("CourseService", "Liste", ReadCourse, async (f, r) => (await Rig.Courses(f, r).GetCoursesAsync(default)).Any(item => item.Id == f.CourseId) ? new object() : null),
+        Probe.Of("CourseService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).UpdateCourseAsync(f.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Yeni ad", AcademicYearId = f.AcademicYearId }, default)),
+        Probe.Of("CourseService", "Oluşturma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).CreateCourseAsync(new CreateCourseRequest { Code = "YENI" + Guid.NewGuid().ToString("N")[..6], Name = "Yeni ders", AcademicYearId = f.AcademicYearId }, default)),
+        Probe.Of("CourseService", "Personel atama", ManageStaff, async (f, r) => await Rig.Courses(f, r).AssignInstructorAsync(f.CourseId, new AssignInstructorRequest(f.SecondNewcomerId), default) ? new object() : null),
+        Probe.Of("AdminService", "Okuma", ManagementOnlyScope, async (f, r) => (await Rig.Admin(f, r).GetUserCoursesAsync(f.NewcomerId, default)).Any(item => item.Id == f.CourseId) ? new object() : null),
+        Probe.Of("AdminService", "Yönetim", AnyManagementRole, (f, r) => Rig.Admin(f, r).GetUsersAsync(null, default)),
+        Probe.Of("AdminService", "Personel atama", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).AssignCourseAsync(f.SecondNewcomerId, f.CourseId, default) ? new object() : null),
+        Probe.Of("AdminService", "Personel kaldırma", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).RemoveCourseAsync(f.NewcomerId, f.CourseId, default) ? new object() : null)
+    ];
+
+    public static IEnumerable<object[]> MatrixCases()
+    {
+        for (var index = 0; index < Probes.Count; index++)
+        {
+            foreach (var role in Enum.GetValues<AccessRole>()) yield return [index, role];
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(MatrixCases))]
+    public async Task KK1_AccessMatrix_ServiceCallMatchesExpectedTable(int probeIndex, AccessRole role)
+    {
+        var probe = Probes[probeIndex];
+        await using var fixture = await AccessFixture.CreateAsync();
+        var expectedAllowed = probe.Expected[(int)role] == 'Y';
+
+        var allowed = await probe.RunAsync(fixture, role);
+
+        Assert.True(expectedAllowed == allowed, $"{probe.Service}.{probe.Kind} / {role}: beklenen {(expectedAllowed ? "yetkili" : "yetkisiz")}, gerçekleşen {(allowed ? "yetkili" : "yetkisiz")}.");
+    }
+
+    [Fact]
+    public void KK1_EveryAccessControlledServiceIsInMatrix()
+    {
+        var infrastructure = typeof(AccessPolicy).Assembly;
+        var controlled = infrastructure.GetTypes()
+            .Where(type => type.IsClass && !type.IsAbstract && type.Namespace == "SDS.Infrastructure.Services" && type != typeof(AccessPolicy))
+            .Where(type => type.GetConstructors().Any(ctor => ctor.GetParameters().Any(parameter => parameter.ParameterType == typeof(IAccessPolicy))))
+            .Select(type => type.Name)
+            .ToList();
+
+        var covered = Probes.Select(item => item.Service).ToHashSet();
+
+        Assert.Equal(13, controlled.Count);
+        Assert.Empty(controlled.Where(name => !covered.Contains(name)));
+    }
+
+    [Fact]
+    public void KK1_EveryMatrixRowDefinesAllRoles()
+    {
+        foreach (var probe in Probes) Assert.Equal(Enum.GetValues<AccessRole>().Length, probe.Expected.Length);
+        foreach (var service in Probes.GroupBy(item => item.Service)) Assert.True(service.Any(), service.Key);
+        foreach (var name in new[] { "Okuma", "Yazma" }) Assert.True(Probes.Any(item => item.Kind == name));
+    }
+
+    private sealed record Probe(string Service, string Kind, string Expected, Func<AccessFixture, AccessRole, Task<object?>> Call)
+    {
+        public static Probe Of<T>(string service, string kind, string expected, Func<AccessFixture, AccessRole, Task<T>> call)
+        {
+            return new Probe(service, kind, expected, async (fixture, role) => await call(fixture, role));
+        }
+
+        public async Task<bool> RunAsync(AccessFixture fixture, AccessRole role)
+        {
+            try
+            {
+                return await Call(fixture, role) is not null;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+            catch (KeyNotFoundException exception) when (exception.Message.Contains("erişim yetkiniz yok"))
+            {
+                return false;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or KeyNotFoundException)
+            {
+                return true;
+            }
+        }
+    }
+
+    private static class Rig
+    {
+        public static ExamService Exams(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static AnswerKeyService AnswerKeys(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static GradeService Grades(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r));
+
+        public static CancellationSuggestionService Suggestions(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r));
+
+        public static StudentDataImportService Imports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new OpticalFileParser(), new ClassListParser());
+
+        public static StudentMatchingService Matching(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r));
+
+        public static LearningOutcomeService Outcomes(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), Grades(f, r));
+
+        public static AnalysisService Analysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static TermAnalysisService TermAnalysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r));
+
+        public static CourseService Courses(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r));
+
+        public static AdminService Admin(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r));
+    }
+}
