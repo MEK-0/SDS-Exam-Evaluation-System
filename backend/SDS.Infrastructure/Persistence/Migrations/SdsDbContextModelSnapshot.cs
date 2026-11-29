@@ -220,21 +220,6 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("Courses");
                 });
 
-            modelBuilder.Entity("SDS.Domain.Entities.CourseInstructor", b =>
-                {
-                    b.Property<Guid>("CourseId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("CourseId", "UserId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("CourseInstructors");
-                });
-
             modelBuilder.Entity("SDS.Domain.Entities.CourseStaff", b =>
                 {
                     b.Property<Guid>("CourseId")
@@ -1241,11 +1226,6 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1346,25 +1326,6 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("Department");
 
                     b.Navigation("Term");
-                });
-
-            modelBuilder.Entity("SDS.Domain.Entities.CourseInstructor", b =>
-                {
-                    b.HasOne("SDS.Domain.Entities.Course", "Course")
-                        .WithMany("Instructors")
-                        .HasForeignKey("CourseId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("SDS.Domain.Entities.User", "User")
-                        .WithMany("CourseInstructors")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Course");
-
-                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.CourseStaff", b =>
@@ -1751,8 +1712,6 @@ namespace SDS.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("Exams");
 
-                    b.Navigation("Instructors");
-
                     b.Navigation("Staff");
                 });
 
@@ -1836,8 +1795,6 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("SDS.Domain.Entities.User", b =>
                 {
-                    b.Navigation("CourseInstructors");
-
                     b.Navigation("CourseStaffAssignments");
 
                     b.Navigation("RoleAssignments");

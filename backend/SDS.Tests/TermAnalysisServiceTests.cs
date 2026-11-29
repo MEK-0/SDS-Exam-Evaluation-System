@@ -155,14 +155,14 @@ public sealed class TermAnalysisServiceTests
             await connection.OpenAsync();
             var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
             await context.Database.EnsureCreatedAsync();
-            var instructor = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Eğitmen", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
-            var outsider = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Atanmamış", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+            var instructor = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Eğitmen", CreatedAt = DateTime.UtcNow };
+            var outsider = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Atanmamış", CreatedAt = DateTime.UtcNow };
             var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
             var (department, term) = TestInstitution.Add(context, year);
             var course = new Course { Id = Guid.NewGuid(), Code = "DON101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
             var versionId = TestOpticalTemplates.AddVersion(context);
             context.AddRange(instructor, outsider, year, course);
-            context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = instructor.Id });
+            context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = instructor.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
             await context.SaveChangesAsync();
             return new TermSetup(connection, context, course.Id, instructor.Id, outsider.Id, versionId);
         }

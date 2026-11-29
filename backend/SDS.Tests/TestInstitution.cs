@@ -17,4 +17,9 @@ internal static class TestInstitution
         context.Add(term);
         return (department, term);
     }
+
+    public static void AddDean(SdsDbContext context, User user, Department department)
+    {
+        context.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.Dean, FacultyId = department.FacultyId });
+    }
 }

@@ -330,7 +330,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     private async Task<bool> CanAccessCourseAsync(Guid courseId, CancellationToken cancellationToken)
     {
         var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
+        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
     }
 
     private Guid GetUserId() => currentUser.Get().Id ?? throw new InvalidOperationException("Oturum kullanıcısı bulunamadı.");

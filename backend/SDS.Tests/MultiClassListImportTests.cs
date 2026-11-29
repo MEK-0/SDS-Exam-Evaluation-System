@@ -25,14 +25,14 @@ public sealed class MultiClassListImportTests
         await connection.OpenAsync();
         await using var context = CreateContext(connection);
         await context.Database.EnsureCreatedAsync();
-        var user = new User { Id = Guid.NewGuid(), Username = "multi-import", DisplayName = "Instructor", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+        var user = new User { Id = Guid.NewGuid(), Username = "multi-import", DisplayName = "Instructor", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
         var (department, term) = TestInstitution.Add(context, year);
         var course = new Course { Id = Guid.NewGuid(), Code = "MULTI", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         var opticalTemplateVersionId = TestOpticalTemplates.AddVersion(context, studentNumberLength: 8, bookletTypeStart: 8, answersStart: 9, answersLength: 4);
         var exam = new Exam { Id = Guid.NewGuid(), OpticalTemplateVersionId = opticalTemplateVersionId, CourseId = course.Id, ExamType = ExamType.Midterm, EvaluationType = EvaluationType.MultipleChoice, CreatedAt = DateTime.UtcNow };
         context.AddRange(user, year, course, exam);
-        context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = user.Id });
+        context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
         var service = new StudentDataImportService(context, new TestCurrentUser(user.Id), new OpticalFileParser(), new ClassListParser());
         var result = await ImportAsync(service, exam.Id);

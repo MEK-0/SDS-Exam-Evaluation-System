@@ -14,7 +14,6 @@ public sealed class Course
     public AcademicYear AcademicYear { get; set; } = null!;
     public Department Department { get; set; } = null!;
     public Term Term { get; set; } = null!;
-    public ICollection<CourseInstructor> Instructors { get; set; } = new List<CourseInstructor>();
     public ICollection<CourseStaff> Staff { get; set; } = new List<CourseStaff>();
     public ICollection<Exam> Exams { get; set; } = new List<Exam>();
 }

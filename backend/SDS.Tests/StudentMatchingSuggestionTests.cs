@@ -194,13 +194,13 @@ public sealed class StudentMatchingSuggestionTests
         await connection.OpenAsync();
         var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
-        var instructor = new User { Id = Guid.NewGuid(), Username = "ogretmen-" + Guid.NewGuid(), DisplayName = "Öğretim Elemanı", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
-        var outsider = new User { Id = Guid.NewGuid(), Username = "dis-" + Guid.NewGuid(), DisplayName = "Atanmamış", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+        var instructor = new User { Id = Guid.NewGuid(), Username = "ogretmen-" + Guid.NewGuid(), DisplayName = "Öğretim Elemanı", CreatedAt = DateTime.UtcNow };
+        var outsider = new User { Id = Guid.NewGuid(), Username = "dis-" + Guid.NewGuid(), DisplayName = "Atanmamış", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
         var (department, term) = TestInstitution.Add(context, year);
         var course = new Course { Id = Guid.NewGuid(), Code = "EŞL" + Guid.NewGuid().ToString("N")[..5], Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         context.AddRange(instructor, outsider, year, course);
-        context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = instructor.Id });
+        context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = instructor.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
         await new OpticalTemplateSeeder(context).SeedAsync(default);
         var versionId = await context.OpticalTemplates.AsNoTracking().Where(item => item.Name == SampleLayoutName).SelectMany(item => item.Versions).Select(item => item.Id).SingleAsync();

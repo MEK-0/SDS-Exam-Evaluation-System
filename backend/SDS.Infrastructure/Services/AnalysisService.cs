@@ -64,7 +64,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, ICurrentUser current
     private async Task<bool> HasAccessAsync(Guid courseId, CancellationToken cancellationToken)
     {
         var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
+        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
     }
 
     private static AnalysisResponse Build(AnalysisData data, Guid? selectedStudentId)

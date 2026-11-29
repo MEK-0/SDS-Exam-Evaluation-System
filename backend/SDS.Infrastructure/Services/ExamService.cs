@@ -78,6 +78,6 @@ public sealed class ExamService(SdsDbContext dbContext, ICurrentUser currentUser
     private async Task<bool> CanAccessCourseAsync(Guid courseId, CancellationToken cancellationToken)
     {
         var user = currentUser.Get();
-        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
+        return user.IsAdministrator || user.Id.HasValue && await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
     }
 }

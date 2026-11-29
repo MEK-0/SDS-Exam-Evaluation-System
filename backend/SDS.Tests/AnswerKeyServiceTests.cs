@@ -173,7 +173,7 @@ public sealed class AnswerKeyServiceTests
         await connection.OpenAsync();
         var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
-        var user = new User { Id = Guid.NewGuid(), Username = "instructor", DisplayName = "Instructor", Role = role, CreatedAt = DateTime.UtcNow };
+        var user = new User { Id = Guid.NewGuid(), Username = "instructor", DisplayName = "Instructor", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
         var (department, term) = TestInstitution.Add(context, year);
         var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, AcademicYear = year };
@@ -182,7 +182,7 @@ public sealed class AnswerKeyServiceTests
         context.Users.Add(user);
         context.Courses.Add(course);
         context.Exams.Add(exam);
-        context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = user.Id });
+        context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
         return new TestSetup(context, connection, exam.Id, user.Id);
     }

@@ -84,9 +84,13 @@ public sealed class AdminGradingPolicyTests
         await connection.OpenAsync();
         var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
-        var admin = new User { Id = Guid.NewGuid(), Username = "admin-" + Guid.NewGuid(), DisplayName = "Yönetici", Role = UserRole.Admin, CreatedAt = DateTime.UtcNow };
-        var instructor = new User { Id = Guid.NewGuid(), Username = "ogretmen-" + Guid.NewGuid(), DisplayName = "Öğretim Elemanı", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+        var admin = new User { Id = Guid.NewGuid(), Username = "admin-" + Guid.NewGuid(), DisplayName = "Yönetici", CreatedAt = DateTime.UtcNow };
+        var instructor = new User { Id = Guid.NewGuid(), Username = "ogretmen-" + Guid.NewGuid(), DisplayName = "Öğretim Elemanı", CreatedAt = DateTime.UtcNow };
         context.AddRange(admin, instructor);
+        var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
+        context.Add(year);
+        var (department, _) = TestInstitution.Add(context, year);
+        TestInstitution.AddDean(context, admin, department);
         await context.SaveChangesAsync();
         return new TestSetup(context, connection, admin.Id, instructor.Id);
     }

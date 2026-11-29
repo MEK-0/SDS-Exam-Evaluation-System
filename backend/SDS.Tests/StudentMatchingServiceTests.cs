@@ -170,7 +170,7 @@ public sealed class StudentMatchingServiceTests
         await connection.OpenAsync();
         var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
-        var user = new User { Id = userId ?? Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Instructor", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+        var user = new User { Id = userId ?? Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Instructor", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
         var (department, term) = TestInstitution.Add(context, year);
         var course = new Course { Id = Guid.NewGuid(), Code = Guid.NewGuid().ToString()[..8], Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
@@ -180,7 +180,7 @@ public sealed class StudentMatchingServiceTests
         import.ImportedStudents = students.Select((item, index) => new ImportedStudent { Id = Guid.NewGuid(), ExamImportId = import.Id, StudentNumber = item.Number, FirstName = item.FirstName, LastName = item.LastName, RowNumber = index + 2 }).ToList();
         import.OpticalExamRecords = opticalRecords.Select((item, index) => new OpticalExamRecord { Id = Guid.NewGuid(), ExamImportId = import.Id, LineNumber = index + 1, StudentNumber = item.Number, BookletType = item.Booklet, Answers = "ABCD", IsValid = item.IsValid }).ToList();
         context.AddRange(user, year, course, exam, import);
-        context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = user.Id });
+        context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
         var currentUser = new TestCurrentUser(userId ?? user.Id, UserRole.Instructor);
         return new TestSetup(context, connection, exam.Id, new StudentMatchingService(context, currentUser), currentUser);

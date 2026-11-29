@@ -13,7 +13,6 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<Term> Terms => Set<Term>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<Course> Courses => Set<Course>();
-    public DbSet<CourseInstructor> CourseInstructors => Set<CourseInstructor>();
     public DbSet<CourseStaff> CourseStaff => Set<CourseStaff>();
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
     public DbSet<Exam> Exams => Set<Exam>();
@@ -52,7 +51,6 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.PersonnelNumber).HasMaxLength(32);
             entity.HasIndex(item => item.PersonnelNumber).IsUnique().HasFilter("\"PersonnelNumber\" IS NOT NULL");
             entity.Property(item => item.PasswordHash).IsRequired();
-            entity.Property(item => item.Role).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(item => item.DepartmentId);
         });
@@ -104,13 +102,6 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasOne(item => item.Term).WithMany(item => item.Courses).HasForeignKey(item => item.TermId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(item => item.DepartmentId);
             entity.HasIndex(item => item.TermId);
-        });
-        modelBuilder.Entity<CourseInstructor>(entity =>
-        {
-            entity.HasKey(item => new { item.CourseId, item.UserId });
-            entity.HasOne(item => item.Course).WithMany(item => item.Instructors).HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne(item => item.User).WithMany(item => item.CourseInstructors).HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasIndex(item => item.UserId);
         });
         modelBuilder.Entity<RoleAssignment>(entity =>
         {

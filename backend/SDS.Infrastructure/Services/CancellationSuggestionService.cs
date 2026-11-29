@@ -75,7 +75,7 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
         var exam = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null) return null;
         var user = currentUser.Get();
-        var hasAccess = user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors.AnyAsync(item => item.CourseId == exam.CourseId && item.UserId == user.Id.Value, cancellationToken);
+        var hasAccess = user.IsAdministrator || user.Id.HasValue && await dbContext.CourseStaff.AnyAsync(item => item.CourseId == exam.CourseId && item.UserId == user.Id.Value, cancellationToken);
         return hasAccess ? exam : null;
     }
 }

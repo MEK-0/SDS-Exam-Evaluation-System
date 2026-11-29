@@ -39,7 +39,7 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, ICurrentUser cur
     private async Task<TermData?> LoadAsync(Guid courseId, CancellationToken cancellationToken)
     {
         var user = currentUser.Get();
-        var canAccess = user.IsAdministrator || user.Id.HasValue && await dbContext.CourseInstructors
+        var canAccess = user.IsAdministrator || user.Id.HasValue && await dbContext.CourseStaff
             .AnyAsync(item => item.CourseId == courseId && item.UserId == user.Id.Value, cancellationToken);
         if (!canAccess) return null;
         var course = await dbContext.Courses.AsNoTracking().SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);

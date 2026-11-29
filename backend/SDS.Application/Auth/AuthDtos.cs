@@ -27,4 +27,4 @@ public sealed class ForgotPasswordRequest
 }
 
 public sealed record LoginResponse(string AccessToken, DateTime ExpiresAt, bool MustChangePassword, UserResponse User);
-public sealed record UserResponse(Guid Id, string Username, string DisplayName, string Role, bool MustChangePassword);
+public sealed record UserResponse(Guid Id, string Username, string DisplayName, string Role, bool MustChangePassword, IReadOnlyCollection<string> Roles);

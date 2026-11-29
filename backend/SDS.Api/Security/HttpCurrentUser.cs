@@ -10,6 +10,8 @@ public sealed class HttpCurrentUser(IHttpContextAccessor httpContextAccessor) : 
     {
         var principal = httpContextAccessor.HttpContext?.User;
         var idValue = principal?.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal?.FindFirstValue("sub");
-        return Guid.TryParse(idValue, out var id) ? new CurrentUser(id, principal?.FindFirstValue(ClaimTypes.Role)) : new CurrentUser(null, null);
+        if (!Guid.TryParse(idValue, out var id)) return new CurrentUser(null, null);
+        var roles = principal?.FindAll(ClaimTypes.Role).Select(claim => claim.Value).Distinct().ToList() ?? [];
+        return new CurrentUser(id, RoleNames.DeriveLegacyRole(roles), roles);
     }
 }

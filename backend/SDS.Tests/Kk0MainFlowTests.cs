@@ -170,13 +170,13 @@ public sealed class Kk0MainFlowTests
             await connection.OpenAsync();
             var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
             await context.Database.EnsureCreatedAsync();
-            var teacher = new User { Id = Guid.NewGuid(), Username = "ogretmen-" + Guid.NewGuid(), DisplayName = "Öğretim Elemanı", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
-            var outsider = new User { Id = Guid.NewGuid(), Username = "dis-" + Guid.NewGuid(), DisplayName = "Atanmamış", Role = UserRole.Instructor, CreatedAt = DateTime.UtcNow };
+            var teacher = new User { Id = Guid.NewGuid(), Username = "ogretmen-" + Guid.NewGuid(), DisplayName = "Öğretim Elemanı", CreatedAt = DateTime.UtcNow };
+            var outsider = new User { Id = Guid.NewGuid(), Username = "dis-" + Guid.NewGuid(), DisplayName = "Atanmamış", CreatedAt = DateTime.UtcNow };
             var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
             var (department, term) = TestInstitution.Add(context, year);
             var course = new Course { Id = Guid.NewGuid(), Code = "KK0101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
             context.AddRange(teacher, outsider, year, course);
-            context.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = teacher.Id });
+            context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = teacher.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
             context.GradingPolicies.Add(new GradingPolicy { Id = Guid.NewGuid(), AaMinimum = 90, BaMinimum = 85, BbMinimum = 80, CbMinimum = 70, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, UpdatedAt = DateTime.UtcNow });
             await context.SaveChangesAsync();
             await new OpticalTemplateSeeder(context).SeedAsync(default);
