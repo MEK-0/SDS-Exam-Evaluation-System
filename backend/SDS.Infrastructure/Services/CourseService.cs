@@ -81,6 +81,23 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyCollection<AssistantCandidateResponse>?> SearchAssistantCandidatesAsync(Guid courseId, string? search, CancellationToken cancellationToken)
+    {
+        if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return null;
+        var term = (search ?? string.Empty).Trim().ToLowerInvariant();
+        if (term.Length < 3) return [];
+        return await dbContext.Users
+            .AsNoTracking()
+            .Where(item => item.IsActive)
+            .Where(item => item.DisplayName.ToLower().Contains(term) || item.Username.ToLower().Contains(term))
+            .Where(item => !dbContext.CourseStaff.Any(staff => staff.CourseId == courseId && staff.UserId == item.Id))
+            .OrderBy(item => item.DisplayName)
+            .ThenBy(item => item.Username)
+            .Take(10)
+            .Select(item => new AssistantCandidateResponse(item.Id, item.DisplayName, item.Username, item.Department == null ? null : item.Department.Name))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<bool> AddAssistantAsync(Guid courseId, AddAssistantRequest request, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return false;

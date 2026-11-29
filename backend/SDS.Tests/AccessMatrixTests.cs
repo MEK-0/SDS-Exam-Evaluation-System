@@ -62,6 +62,7 @@ public sealed class AccessMatrixTests
         Probe.Of("CourseService", "Oluşturma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).CreateCourseAsync(new CreateCourseRequest { Code = "YENI" + Guid.NewGuid().ToString("N")[..6], Name = "Yeni ders", AcademicYearId = f.AcademicYearId }, default)),
         Probe.Of("CourseService", "Personel atama", ManagementOnlyScope, async (f, r) => await Rig.Courses(f, r).AssignInstructorAsync(f.CourseId, new AssignInstructorRequest(f.SecondNewcomerId), default) ? new object() : null),
         Probe.Of("CourseService", "Personel listesi", ReadCourse, (f, r) => Rig.Courses(f, r).GetStaffAsync(f.CourseId, default)),
+        Probe.Of("CourseService", "Aday arama", ManageStaff, (f, r) => Rig.Courses(f, r).SearchAssistantCandidatesAsync(f.CourseId, "yeni", default)),
         Probe.Of("CourseService", "Yardımcı atama", ManageStaff, async (f, r) => await Rig.Courses(f, r).AddAssistantAsync(f.CourseId, new AddAssistantRequest(f.SecondNewcomerId), default) ? new object() : null),
         Probe.Of("CourseService", "Yardımcı kaldırma", ManageStaff, async (f, r) => await Rig.Courses(f, r).RemoveAssistantAsync(f.CourseId, f.NewcomerId, default) ? new object() : null),
         Probe.Of("OrganizationService", "Yönetim", DeanOnlyOwnFaculty, (f, r) => Rig.Organization(f, r).CreateDepartmentAsync(f.OwnFacultyId, new SaveDepartmentRequest { Name = "Yeni Bölüm" }, default)),

@@ -50,6 +50,15 @@ public sealed class CoursesController(ICourseService courseService) : Controller
             : Ok(ApiResponse<IReadOnlyCollection<CourseStaffResponse>>.Ok(response));
     }
 
+    [HttpGet("courses/{courseId:guid}/assistant-candidates")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AssistantCandidateResponse>>>> SearchAssistantCandidates(Guid courseId, [FromQuery] string? search, CancellationToken cancellationToken)
+    {
+        var response = await courseService.SearchAssistantCandidatesAsync(courseId, search, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<IReadOnlyCollection<AssistantCandidateResponse>>.Fail("Ders bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<IReadOnlyCollection<AssistantCandidateResponse>>.Ok(response));
+    }
+
     [HttpPost("courses/{courseId:guid}/assistants")]
     public async Task<ActionResult<ApiResponse<object>>> AddAssistant(Guid courseId, AddAssistantRequest request, CancellationToken cancellationToken)
     {
