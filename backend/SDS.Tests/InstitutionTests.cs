@@ -43,7 +43,7 @@ public sealed class InstitutionTests
         setup.Context.AcademicYears.Add(year);
         await setup.Context.SaveChangesAsync();
         var dean = await setup.AddDeanAsync();
-        var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean));
+        var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean), new AuditLog(setup.Context, dean));
 
         var created = await service.CreateCourseAsync(new CreateCourseRequest { Code = "bm101", Name = "Programlama", AcademicYearId = year.Id }, default);
         var loaded = await service.GetCourseAsync(created.Id, default);
@@ -69,7 +69,7 @@ public sealed class InstitutionTests
         setup.Context.AcademicYears.AddRange(first, second);
         await setup.Context.SaveChangesAsync();
         var dean = await setup.AddDeanAsync();
-        var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean));
+        var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean), new AuditLog(setup.Context, dean));
         var created = await service.CreateCourseAsync(new CreateCourseRequest { Code = "BM102", Name = "Ders", AcademicYearId = first.Id }, default);
 
         var updated = await service.UpdateCourseAsync(created.Id, new UpdateCourseRequest { Code = "BM102", Name = "Ders", AcademicYearId = second.Id }, default);

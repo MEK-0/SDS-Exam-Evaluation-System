@@ -17,7 +17,19 @@ public interface IAccessPolicy
 
     Task<bool> CanManageUserAsync(Guid targetUserId, CancellationToken cancellationToken);
 
+    Task<bool> CanManageCourseResponsiblesAsync(Guid courseId, CancellationToken cancellationToken);
+
+    Task<bool> CanAddUserToDepartmentAsync(Guid departmentId, CancellationToken cancellationToken);
+
+    Task<bool> HasDeanScopeAsync(CancellationToken cancellationToken);
+
     Task<bool> HasManagementScopeAsync(CancellationToken cancellationToken);
+
+    Task<ManagementScope> GetManagementScopeAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyCollection<Guid>> GetManageableUserIdsAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyCollection<Guid>?> GetReadableCourseIdsAsync(CancellationToken cancellationToken);
 }
+
+public sealed record ManagementScope(IReadOnlyCollection<Guid> DeanFacultyIds, IReadOnlyCollection<Guid> HeadDepartmentIds);

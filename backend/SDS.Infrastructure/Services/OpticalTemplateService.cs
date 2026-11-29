@@ -23,7 +23,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<OpticalTemplateResponse> CreateAsync(SaveOpticalTemplateRequest request, CancellationToken cancellationToken)
     {
-        var actorId = await EnsureAdministratorAsync(cancellationToken);
+        var actorId = await EnsureDeanAsync(cancellationToken);
         ValidateRequest(request);
         var name = request.Name.Trim();
         if (await dbContext.OpticalTemplates.AnyAsync(item => item.Name == name, cancellationToken))
@@ -51,7 +51,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<OpticalTemplateResponse?> UpdateAsync(Guid templateId, SaveOpticalTemplateRequest request, CancellationToken cancellationToken)
     {
-        var actorId = await EnsureAdministratorAsync(cancellationToken);
+        var actorId = await EnsureDeanAsync(cancellationToken);
         ValidateRequest(request);
         var template = await dbContext.OpticalTemplates.Include(item => item.Versions).SingleOrDefaultAsync(item => item.Id == templateId, cancellationToken);
         if (template is null) return null;
@@ -75,7 +75,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<OpticalTemplateResponse?> SetDefaultAsync(Guid templateId, CancellationToken cancellationToken)
     {
-        await EnsureAdministratorAsync(cancellationToken);
+        await EnsureDeanAsync(cancellationToken);
         var template = await dbContext.OpticalTemplates.Include(item => item.Versions).SingleOrDefaultAsync(item => item.Id == templateId, cancellationToken);
         if (template is null) return null;
         if (template.IsDefault) return ToResponse(template);
@@ -118,10 +118,10 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<Guid> EnsureAdministratorAsync(CancellationToken cancellationToken)
+    private async Task<Guid> EnsureDeanAsync(CancellationToken cancellationToken)
     {
         var userId = currentUser.Get().Id;
-        if (!userId.HasValue || !await accessPolicy.HasManagementScopeAsync(cancellationToken)) throw new UnauthorizedAccessException("Bu işlem için yönetici yetkisi gerekir.");
+        if (!userId.HasValue || !await accessPolicy.HasDeanScopeAsync(cancellationToken)) throw new UnauthorizedAccessException("Bu işlem için Dekanlık yetkisi gerekir.");
         return userId.Value;
     }
 

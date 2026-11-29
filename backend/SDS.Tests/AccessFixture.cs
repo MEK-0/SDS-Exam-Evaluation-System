@@ -53,6 +53,7 @@ internal sealed class AccessFixture : IAsyncDisposable
     public Guid ExamId { get; private set; }
     public Guid TemplateId { get; private set; }
     public Guid AcademicYearId { get; private set; }
+    public Guid TermId { get; private set; }
     public Guid NewcomerId { get; private set; }
     public Guid SecondNewcomerId { get; private set; }
 
@@ -103,6 +104,7 @@ internal sealed class AccessFixture : IAsyncDisposable
         OtherDepartmentId = other.Id;
         ForeignDepartmentId = foreign.Id;
         AcademicYearId = year.Id;
+        TermId = term.Id;
         var course = NewCourse("ERS101", own.Id, year.Id, term.Id);
         var otherCourse = NewCourse("ERS201", other.Id, year.Id, term.Id);
         var versionId = TestOpticalTemplates.AddVersion(Context);

@@ -21,7 +21,7 @@ public sealed class OpticalTemplatesController(IOpticalTemplateService templateS
     }
 
     [HttpPost("optical-templates")]
-    [Authorize(Roles = RoleNames.Management)]
+    [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<OpticalTemplateResponse>>> Create(SaveOpticalTemplateRequest request, CancellationToken cancellationToken)
     {
         var response = await templateService.CreateAsync(request, cancellationToken);
@@ -29,7 +29,7 @@ public sealed class OpticalTemplatesController(IOpticalTemplateService templateS
     }
 
     [HttpPut("optical-templates/{id:guid}")]
-    [Authorize(Roles = RoleNames.Management)]
+    [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<OpticalTemplateResponse>>> Update(Guid id, SaveOpticalTemplateRequest request, CancellationToken cancellationToken)
     {
         var response = await templateService.UpdateAsync(id, request, cancellationToken);
@@ -39,7 +39,7 @@ public sealed class OpticalTemplatesController(IOpticalTemplateService templateS
     }
 
     [HttpPost("optical-templates/{id:guid}/default")]
-    [Authorize(Roles = RoleNames.Management)]
+    [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<OpticalTemplateResponse>>> SetDefault(Guid id, CancellationToken cancellationToken)
     {
         var response = await templateService.SetDefaultAsync(id, cancellationToken);

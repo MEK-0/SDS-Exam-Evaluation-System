@@ -28,7 +28,7 @@ public sealed class AuthService(SdsDbContext dbContext, IConfiguration configura
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(GetRequiredSetting("Jwt:Key")));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(GetRequiredSetting("Jwt:Issuer"), GetRequiredSetting("Jwt:Audience"), claims, expires: expiresAt, signingCredentials: credentials);
-        return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token), expiresAt, user.MustChangePassword, ToResponse(user, roles));
+        return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token), expiresAt, user.MustChangePassword, await ToResponseAsync(user, roles, cancellationToken));
     }
 
     public async Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken)
@@ -45,10 +45,16 @@ public sealed class AuthService(SdsDbContext dbContext, IConfiguration configura
     {
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == userId, cancellationToken);
         if (user is null) return null;
-        return ToResponse(user, await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken));
+        return await ToResponseAsync(user, await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken), cancellationToken);
     }
 
     private string GetRequiredSetting(string key) => configuration[key] ?? throw new InvalidOperationException($"{key} yapılandırması bulunamadı.");
     private int GetExpirationMinutes() => int.TryParse(configuration["Jwt:ExpirationMinutes"], out var value) ? value : 30;
-    private static UserResponse ToResponse(User user, IReadOnlyList<string> roles) => new(user.Id, user.Username, user.DisplayName, RoleNames.DeriveLegacyRole(roles), user.MustChangePassword, roles);
+    private async Task<UserResponse> ToResponseAsync(User user, IReadOnlyList<string> roles, CancellationToken cancellationToken)
+    {
+        var assignments = await dbContext.RoleAssignments.AsNoTracking().Where(item => item.UserId == user.Id).ToListAsync(cancellationToken);
+        var departments = assignments.Where(item => item.Role == ManagementRole.DepartmentHead && item.DepartmentId.HasValue).Select(item => item.DepartmentId!.Value).Distinct().ToList();
+        var faculties = assignments.Where(item => item.Role == ManagementRole.Dean && item.FacultyId.HasValue).Select(item => item.FacultyId!.Value).Distinct().ToList();
+        return new UserResponse(user.Id, user.Username, user.DisplayName, RoleNames.DeriveLegacyRole(roles), user.MustChangePassword, roles, user.DepartmentId, departments, faculties);
+    }
 }

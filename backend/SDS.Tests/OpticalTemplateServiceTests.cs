@@ -550,7 +550,7 @@ public sealed class OpticalTemplateServiceTests
 
         public AdminService AdminService(Guid userId, UserRole role)
         {
-            return new AdminService(Context, new TestCurrentUser(userId, role), new AccessPolicy(Context, new TestCurrentUser(userId, role)));
+            return new AdminService(Context, new TestCurrentUser(userId, role), new AccessPolicy(Context, new TestCurrentUser(userId, role)), new AuditLog(Context, new TestCurrentUser(userId, role)));
         }
 
         public ExamService ExamService(Guid userId)
