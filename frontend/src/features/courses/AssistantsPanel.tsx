@@ -1,16 +1,15 @@
 // Ders sayfasında Sorumlu ve Yardımcı listesini gösterir; yetkili kullanıcıya Yardımcı ekleme ve kaldırma sunar.
-import { useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
-import { canAccessManagement, canManageCourseStaff } from '../../app/permissions';
+import { useEffect, useState, type FormEvent } from 'react';
+import { canManageCourseStaff } from '../../app/permissions';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { EmptyState, LoadingState } from '../../components/ui/State';
-import { useAssistantActions, useCourseStaff } from '../../hooks/useCourses';
-import { getManagedUsers } from '../../services/adminApi';
+import { ASSISTANT_SEARCH_MIN_LENGTH, useAssistantActions, useAssistantCandidates, useCourseStaff } from '../../hooks/useCourses';
 import { authStore } from '../../services/authStore';
-import type { Course } from '../../types/api';
+import type { AssistantCandidate, Course } from '../../types/api';
 
+const SEARCH_DELAY_MS = 300;
 const KIND_LABELS = { Responsible: 'Sorumlu', Assistant: 'Yardımcı' } as const;
 
 function errorMessage(error: unknown): string {
@@ -21,14 +20,15 @@ export function AssistantsPanel({ course }: { course: Course }) {
   const user = authStore.getUser();
   const staff = useCourseStaff(course.id);
   const actions = useAssistantActions(course.id);
-  const [candidateId, setCandidateId] = useState('');
-  const canPickFromList = canAccessManagement(user);
-  const candidates = useQuery({
-    queryKey: ['admin-users', ''],
-    queryFn: () => getManagedUsers(''),
-    enabled: canPickFromList,
-    retry: false,
-  });
+  const [searchText, setSearchText] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [selected, setSelected] = useState<AssistantCandidate | null>(null);
+  const candidates = useAssistantCandidates(course.id, debouncedSearch);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => setDebouncedSearch(searchText.trim()), SEARCH_DELAY_MS);
+    return () => window.clearTimeout(handle);
+  }, [searchText]);
 
   if (staff.isLoading) return <LoadingState label="Ders personeli yükleniyor..." />;
   if (staff.isError) {
@@ -44,14 +44,18 @@ export function AssistantsPanel({ course }: { course: Course }) {
 
   const members = staff.data ?? [];
   const canEdit = canManageCourseStaff(user, course, members);
-  const memberIds = members.map(member => member.userId);
-  const availableUsers = (candidates.data ?? []).filter(item => item.isActive && !memberIds.includes(item.id));
+  const tooShort = searchText.trim().length < ASSISTANT_SEARCH_MIN_LENGTH;
+  const results = tooShort ? [] : candidates.data ?? [];
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const userId = candidateId.trim();
-    if (!userId) return;
-    actions.add.mutate(userId, { onSuccess: () => setCandidateId('') });
+    if (!selected) return;
+    actions.add.mutate(selected.id, {
+      onSuccess: () => {
+        setSelected(null);
+        setSearchText('');
+      },
+    });
   };
 
   return (
@@ -81,23 +85,46 @@ export function AssistantsPanel({ course }: { course: Course }) {
         </ul>
       )}
       {canEdit && (
-        <form className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={submit}>
-          {canPickFromList ? (
-            <label className="grid flex-1 gap-1.5 text-sm font-medium text-slate-700">
-              Yardımcı seç
-              <select className="h-11 rounded-md border border-slate-300 bg-white px-3" value={candidateId} onChange={event => setCandidateId(event.target.value)}>
-                <option value="">Kullanıcı seçiniz</option>
-                {availableUsers.map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}
-              </select>
-            </label>
+        <form className="mt-5 grid gap-3" onSubmit={submit}>
+          <Input
+            label="Yardımcı ara (ad, soyad veya kullanıcı adı)"
+            value={searchText}
+            onChange={event => {
+              setSearchText(event.target.value);
+              setSelected(null);
+            }}
+          />
+          {tooShort ? (
+            <p className="text-sm text-slate-500">Aramak için en az {ASSISTANT_SEARCH_MIN_LENGTH} karakter yazın.</p>
+          ) : candidates.isFetching ? (
+            <p className="text-sm text-slate-500">Aranıyor...</p>
+          ) : candidates.isError ? (
+            <p className="text-sm text-red-700" role="alert">{errorMessage(candidates.error)}</p>
+          ) : results.length === 0 ? (
+            <p className="text-sm text-slate-500">Eşleşen kullanıcı bulunamadı.</p>
           ) : (
-            <div className="flex-1">
-              <Input label="Kullanıcı kimliği" value={candidateId} onChange={event => setCandidateId(event.target.value)} />
-            </div>
+            <ul className="grid gap-2">
+              {results.map(item => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-pressed={selected?.id === item.id}
+                    className={`w-full rounded-lg border p-3 text-left text-sm ${selected?.id === item.id ? 'border-brand-500 bg-brand-50' : 'border-slate-200'}`}
+                    onClick={() => setSelected(item)}
+                  >
+                    <span className="font-semibold text-ink">{item.displayName}</span>
+                    <span className="ml-2 text-slate-500">{item.username}</span>
+                    {item.departmentName && <span className="ml-2 text-slate-400">{item.departmentName}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
-          <Button type="submit" disabled={!candidateId.trim() || actions.add.isPending}>
-            {actions.add.isPending ? 'Ekleniyor...' : 'Yardımcı Ekle'}
-          </Button>
+          <div>
+            <Button type="submit" disabled={!selected || actions.add.isPending}>
+              {actions.add.isPending ? 'Ekleniyor...' : 'Yardımcı Ekle'}
+            </Button>
+          </div>
         </form>
       )}
       {(actions.add.isError || actions.remove.isError) && (

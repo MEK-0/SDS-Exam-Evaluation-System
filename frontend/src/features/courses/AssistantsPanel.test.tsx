@@ -1,6 +1,6 @@
 /* Yardımcılar panelinde Sorumlu'nun ekleyip kaldırabildiğini, Yardımcı'nın yalnız görebildiğini doğrular. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as courseApi from '../../services/courseApi';
@@ -9,8 +9,7 @@ import { DEPARTMENT_ID, instructor } from '../../test/authUsers';
 import type { Course, CourseStaffMember } from '../../types/api';
 import { AssistantsPanel } from './AssistantsPanel';
 
-vi.mock('../../services/courseApi', () => ({ getCourseStaff: vi.fn(), addAssistant: vi.fn(), removeAssistant: vi.fn() }));
-vi.mock('../../services/adminApi', () => ({ getManagedUsers: vi.fn().mockResolvedValue([]) }));
+vi.mock('../../services/courseApi', () => ({ getCourseStaff: vi.fn(), addAssistant: vi.fn(), removeAssistant: vi.fn(), getAssistantCandidates: vi.fn() }));
 
 const course: Course = {
   id: 'c1',
@@ -44,6 +43,9 @@ describe('AssistantsPanel', () => {
     vi.mocked(courseApi.getCourseStaff).mockResolvedValue(staff);
     vi.mocked(courseApi.addAssistant).mockResolvedValue();
     vi.mocked(courseApi.removeAssistant).mockResolvedValue();
+    vi.mocked(courseApi.getAssistantCandidates).mockResolvedValue([
+      { id: 'u3', displayName: 'Aday Hoca', username: 'aday@selcuk.edu.tr', departmentName: 'Bilgisayar' },
+    ]);
   });
 
   it('Y2_25_AssistantCannotEditAssistantsPanel', async () => {
@@ -55,15 +57,34 @@ describe('AssistantsPanel', () => {
     expect(screen.queryByRole('button', { name: 'Yardımcıyı Kaldır' })).not.toBeInTheDocument();
   });
 
-  it('Y2_25_ResponsibleCanAddAndRemoveAssistant', async () => {
+  it('Y2_25_ResponsibleCanRemoveAssistant', async () => {
     const user = userEvent.setup();
     authStore.setSession('t', instructor({ id: 'u1' }));
     renderPanel();
     await user.click(await screen.findByRole('button', { name: 'Yardımcıyı Kaldır' }));
     expect(courseApi.removeAssistant).toHaveBeenCalledWith('c1', 'u2');
-    await user.type(screen.getByLabelText('Kullanıcı kimliği'), 'u3');
+  });
+
+  it('Y2_25_ResponsibleFindsCandidateByName', async () => {
+    const user = userEvent.setup();
+    authStore.setSession('t', instructor({ id: 'u1' }));
+    renderPanel();
+    await user.type(await screen.findByLabelText(/Yardımcı ara/), 'Aday');
+    await waitFor(() => expect(courseApi.getAssistantCandidates).toHaveBeenCalledWith('c1', 'Aday'));
+    await user.click(await screen.findByRole('button', { name: /Aday Hoca/ }));
     await user.click(screen.getByRole('button', { name: 'Yardımcı Ekle' }));
     expect(courseApi.addAssistant).toHaveBeenCalledWith('c1', 'u3');
+  });
+
+  it('Y2_25_SearchNeedsThreeCharacters', async () => {
+    const user = userEvent.setup();
+    authStore.setSession('t', instructor({ id: 'u1' }));
+    renderPanel();
+    await user.type(await screen.findByLabelText(/Yardımcı ara/), 'Ay');
+    expect(screen.getByText('Aramak için en az 3 karakter yazın.')).toBeInTheDocument();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    expect(courseApi.getAssistantCandidates).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Yardımcı Ekle' })).toBeDisabled();
   });
 
   it('Y2_25_StaffLoadErrorOffersRetry', async () => {

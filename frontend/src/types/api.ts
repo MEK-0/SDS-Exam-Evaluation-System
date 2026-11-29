@@ -26,6 +26,7 @@ export type TermSeason = 'Fall' | 'Spring';
 export type TermStatus = 'Open' | 'Closed' | 'Archived';
 export type CourseStaffKind = 'Responsible' | 'Assistant';
 export interface CourseStaffMember { userId: string; displayName: string; username: string; kind: CourseStaffKind; createdAt: string; }
+export interface AssistantCandidate { id: string; displayName: string; username: string; departmentName: string | null; }
 export interface OrganizationUserRef { userId: string; displayName: string; }
 export interface TermNode { id: string; academicYearId: string; academicYear: string; season: TermSeason; status: TermStatus; }
 export interface AcademicYearNode { id: string; name: string; isActive: boolean; terms: TermNode[]; }
