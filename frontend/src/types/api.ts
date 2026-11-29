@@ -1,9 +1,19 @@
 /* Backend API yanıtlarında kullanılan ortak frontend tiplerini tanımlar. */
 export interface ApiResponse<T> { success: boolean; data: T | null; message: string | null; errors: string[] | null; }
 
-export interface AuthUser { id: string; username: string; displayName: string; role: string; mustChangePassword: boolean; }
+export type AppRole = 'Dean' | 'DepartmentHead' | 'Instructor';
+export interface AuthUser {
+  id: string;
+  username: string;
+  displayName: string;
+  roles: string[];
+  departmentId: string | null;
+  managedDepartmentIds: string[];
+  managedFacultyIds: string[];
+  mustChangePassword: boolean;
+}
 export type UserRole = 'Admin' | 'AdminInstructor' | 'Instructor';
-export interface ManagedUser { id: string; username: string; displayName: string; personnelNumber: string | null; role: UserRole; isActive: boolean; mustChangePassword: boolean; }
+export interface ManagedUser { id: string; username: string; displayName: string; personnelNumber: string | null; role: UserRole; isActive: boolean; mustChangePassword: boolean; departmentId: string | null; }
 export interface ManagedCourse { id: string; code: string; name: string; isAssigned: boolean; }
 export interface CreateManagedUserResponse { user: ManagedUser; temporaryPassword: string; }
 export interface PasswordResetRequest { id: string; userId: string; displayName: string; username: string; status: 'Pending' | 'Approved' | 'Rejected'; requestedAt: string; processedAt: string | null; }
@@ -11,7 +21,17 @@ export interface PasswordResetApprovalResponse { request: PasswordResetRequest; 
 export interface GradingPolicy { id: string; aaMinimum: number; baMinimum: number; bbMinimum: number; cbMinimum: number; ccMinimum: number; dcMinimum: number; midtermWeight: number; finalWeight: number; makeUpWeight: number; updatedAt: string; }
 export interface OpticalSystemSettings { id: string; studentNumberStart: number; studentNumberLength: number; studentNameStart: number | null; studentNameLength: number | null; bookletTypeStart: number; bookletTypeLength: number; examTypeStart: number | null; examTypeLength: number | null; answersStart: number; answersLength: number; encodingName: string; updatedAt: string; }
 export interface LoginResponse { accessToken: string; expiresAt: string; mustChangePassword: boolean; user: AuthUser; }
-export interface Course { id: string; code: string; name: string; academicYearId: string; academicYear: string; instructorCount: number; examCount: number; termEvaluationAvailable: boolean; }
+export interface Course { id: string; code: string; name: string; academicYearId: string; academicYear: string; instructorCount: number; examCount: number; termEvaluationAvailable: boolean; departmentId: string; department: string; termId: string; term: string; termSeason: TermSeason; }
+export type TermSeason = 'Fall' | 'Spring';
+export type TermStatus = 'Open' | 'Closed' | 'Archived';
+export type CourseStaffKind = 'Responsible' | 'Assistant';
+export interface CourseStaffMember { userId: string; displayName: string; username: string; kind: CourseStaffKind; createdAt: string; }
+export interface OrganizationUserRef { userId: string; displayName: string; }
+export interface TermNode { id: string; academicYearId: string; academicYear: string; season: TermSeason; status: TermStatus; }
+export interface AcademicYearNode { id: string; name: string; isActive: boolean; terms: TermNode[]; }
+export interface DepartmentNode { id: string; facultyId: string; name: string; heads: OrganizationUserRef[]; }
+export interface FacultyNode { id: string; name: string; deans: OrganizationUserRef[]; departments: DepartmentNode[]; academicYears: AcademicYearNode[]; }
+export interface Organization { faculties: FacultyNode[]; }
 export interface AcademicYear { id: string; name: string; isActive: boolean; }
 export type ExamType = 'Midterm' | 'Final' | 'MakeUp';
 export type EvaluationType = 'MultipleChoice' | 'OpenEnded';
