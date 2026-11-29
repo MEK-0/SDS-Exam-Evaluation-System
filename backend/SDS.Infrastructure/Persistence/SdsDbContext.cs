@@ -14,6 +14,8 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseInstructor> CourseInstructors => Set<CourseInstructor>();
+    public DbSet<CourseStaff> CourseStaff => Set<CourseStaff>();
+    public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
     public DbSet<Exam> Exams => Set<Exam>();
     public DbSet<OpticalTemplate> OpticalTemplates => Set<OpticalTemplate>();
     public DbSet<OpticalTemplateVersion> OpticalTemplateVersions => Set<OpticalTemplateVersion>();
@@ -51,6 +53,8 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasIndex(item => item.PersonnelNumber).IsUnique().HasFilter("\"PersonnelNumber\" IS NOT NULL");
             entity.Property(item => item.PasswordHash).IsRequired();
             entity.Property(item => item.Role).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(item => item.DepartmentId);
         });
         modelBuilder.Entity<AcademicYear>(entity =>
         {
@@ -107,6 +111,24 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasOne(item => item.Course).WithMany(item => item.Instructors).HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.User).WithMany(item => item.CourseInstructors).HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(item => item.UserId);
+        });
+        modelBuilder.Entity<RoleAssignment>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => item.UserId);
+            entity.Property(item => item.Role).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.HasOne(item => item.User).WithMany(item => item.RoleAssignments).HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.Faculty).WithMany().HasForeignKey(item => item.FacultyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<CourseStaff>(entity =>
+        {
+            entity.HasKey(item => new { item.CourseId, item.UserId });
+            entity.HasIndex(item => item.UserId);
+            entity.Property(item => item.Kind).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.HasOne(item => item.Course).WithMany(item => item.Staff).HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.User).WithMany(item => item.CourseStaffAssignments).HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.AssignedByUser).WithMany().HasForeignKey(item => item.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<Exam>(entity =>
         {

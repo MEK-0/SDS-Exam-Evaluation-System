@@ -235,6 +235,34 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("CourseInstructors");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.CourseStaff", b =>
+                {
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("CourseId", "UserId");
+
+                    b.HasIndex("AssignedByUserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("CourseStaff");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.Department", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1017,6 +1045,37 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("QuestionLearningOutcomes");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.RoleAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("FacultyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("FacultyId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RoleAssignments");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.StudentMatch", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1150,6 +1209,9 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -1190,6 +1252,8 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
 
                     b.HasIndex("PersonnelNumber")
                         .IsUnique()
@@ -1297,6 +1361,32 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Course");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.CourseStaff", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.User", "AssignedByUser")
+                        .WithMany()
+                        .HasForeignKey("AssignedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SDS.Domain.Entities.Course", "Course")
+                        .WithMany("Staff")
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.User", "User")
+                        .WithMany("CourseStaffAssignments")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AssignedByUser");
 
                     b.Navigation("Course");
 
@@ -1545,6 +1635,31 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("LearningOutcome");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.RoleAssignment", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SDS.Domain.Entities.Faculty", "Faculty")
+                        .WithMany()
+                        .HasForeignKey("FacultyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SDS.Domain.Entities.User", "User")
+                        .WithMany("RoleAssignments")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Faculty");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.StudentMatch", b =>
                 {
                     b.HasOne("SDS.Domain.Entities.Exam", "Exam")
@@ -1615,6 +1730,16 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("AcademicYear");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.User", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Department");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.AcademicYear", b =>
                 {
                     b.Navigation("Courses");
@@ -1627,6 +1752,8 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("Exams");
 
                     b.Navigation("Instructors");
+
+                    b.Navigation("Staff");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.Department", b =>
@@ -1710,6 +1837,10 @@ namespace SDS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("SDS.Domain.Entities.User", b =>
                 {
                     b.Navigation("CourseInstructors");
+
+                    b.Navigation("CourseStaffAssignments");
+
+                    b.Navigation("RoleAssignments");
                 });
 #pragma warning restore 612, 618
         }
