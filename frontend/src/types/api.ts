@@ -14,6 +14,7 @@ export interface AuthUser {
 }
 export type UserRole = 'Admin' | 'AdminInstructor' | 'Instructor';
 export interface ManagedUser { id: string; username: string; displayName: string; personnelNumber: string | null; role: UserRole; isActive: boolean; mustChangePassword: boolean; departmentId: string | null; }
+export interface UserRoleAssignment { id: string; role: string; facultyId: string | null; facultyName: string | null; departmentId: string | null; departmentName: string | null; }
 export interface ManagedCourse { id: string; code: string; name: string; isAssigned: boolean; }
 export interface CreateManagedUserResponse { user: ManagedUser; temporaryPassword: string; }
 export interface PasswordResetRequest { id: string; userId: string; displayName: string; username: string; status: 'Pending' | 'Approved' | 'Rejected'; requestedAt: string; processedAt: string | null; }
