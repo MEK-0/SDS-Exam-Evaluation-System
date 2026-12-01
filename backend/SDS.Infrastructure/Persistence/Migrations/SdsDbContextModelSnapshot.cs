@@ -529,10 +529,27 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasPrecision(8, 2)
                         .HasColumnType("numeric(8,2)");
 
+                    b.Property<Guid?>("AnswerKeyVersionId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CalculatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("FinalizedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FinalizedLetterGrade")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<decimal?>("FinalizedScore")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<Guid?>("GradingPolicyVersionId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("ImportedStudentId")
@@ -561,6 +578,10 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AnswerKeyVersionId");
+
+                    b.HasIndex("GradingPolicyVersionId");
 
                     b.HasIndex("ImportedStudentId");
 
@@ -1277,6 +1298,74 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("Terms");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.TermResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("EffectiveExamScore")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<decimal?>("FinalScore")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<decimal>("FinalWeight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<DateTime>("FinalizedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("GradingPolicyVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LetterGrade")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<decimal?>("MakeUpScore")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<decimal?>("MidtermScore")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<decimal>("MidtermWeight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("StudentName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("StudentNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("TermId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("WeightedScore")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId", "StudentNumber")
+                        .IsUnique();
+
+                    b.ToTable("TermResults");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1544,11 +1633,21 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("SDS.Domain.Entities.ExamResult", b =>
                 {
+                    b.HasOne("SDS.Domain.Entities.ExamAnswerKeyVersion", null)
+                        .WithMany()
+                        .HasForeignKey("AnswerKeyVersionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SDS.Domain.Entities.Exam", "Exam")
                         .WithMany()
                         .HasForeignKey("ExamId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.GradingPolicyVersion", null)
+                        .WithMany()
+                        .HasForeignKey("GradingPolicyVersionId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("SDS.Domain.Entities.ImportedStudent", "ImportedStudent")
                         .WithMany()
@@ -1830,6 +1929,17 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("AcademicYear");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.TermResult", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Course");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.User", b =>
