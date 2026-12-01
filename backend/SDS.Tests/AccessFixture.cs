@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
@@ -66,11 +67,11 @@ internal sealed class AccessFixture : IAsyncDisposable
 
     public IAccessPolicy Policy(AccessRole role) => new AccessPolicy(Context, users[role]);
 
-    public static async Task<AccessFixture> CreateAsync()
+    public static async Task<AccessFixture> CreateAsync(params IInterceptor[] interceptors)
     {
         var connection = new SqliteConnection("DataSource=:memory:");
         await connection.OpenAsync();
-        var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).Options);
+        var context = new SdsDbContext(new DbContextOptionsBuilder<SdsDbContext>().UseSqlite(connection).AddInterceptors(interceptors).Options);
         await context.Database.EnsureCreatedAsync();
         var fixture = new AccessFixture(connection, context);
         await fixture.SeedAsync();

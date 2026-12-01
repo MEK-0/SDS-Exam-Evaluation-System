@@ -20,7 +20,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Update_WithSingleBooklet_SavesValidatedKey()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var request = CreateRequest(1, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 10 }], [CreateBooklet("A", (1, 1, "A"))]);
         var result = await service.UpdateAsync(setup.ExamId, request, default);
         Assert.NotNull(result);
@@ -32,7 +32,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Update_WithDifferentBookletOrder_PreservesLogicalMapping()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var request = CreateRequest(2, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 5 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2, Points = 5 }], [CreateBooklet("A", (1, 1, "A"), (2, 2, "B")), CreateBooklet("B", (2, 1, "C"), (1, 2, "D"))]);
         var result = await service.UpdateAsync(setup.ExamId, request, default);
         var bookletB = Assert.Single(result!.Booklets, item => item.BookletCode == "B");
@@ -44,7 +44,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Update_WithReversedBookletBMappingValidatesBothBooklets()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var request = CreateRequest(2, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 5 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2, Points = 5 }], [CreateBooklet("A", (1, 1, "A"), (2, 2, "B")), CreateBooklet("B", (2, 1, "C"), (1, 2, "D"))]);
         var result = await service.UpdateAsync(setup.ExamId, request, default);
         Assert.True(result!.IsComplete);
@@ -57,7 +57,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Update_WithMultipleAcceptedAnswers_SavesWhenEnabled()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var request = CreateRequest(1, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 10 }], [CreateBooklet("A", (1, 1, "A", "B"))]);
         request.AllowMultipleAnswers = true;
         var result = await service.UpdateAsync(setup.ExamId, request, default);
@@ -68,7 +68,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Update_WithMissingAnswers_SavesDraft()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var result = await service.UpdateAsync(setup.ExamId, CreateRequest(2, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 5 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2, Points = 5 }], [CreateBooklet("A", (1, 1, "A"), (2, 2, ""))]), default);
         Assert.NotNull(result);
         Assert.False(result.IsComplete);
@@ -79,7 +79,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Update_WithInvalidAnswer_IsRejectedWithoutChangingExistingKey()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         await service.UpdateAsync(setup.ExamId, CreateRequest(1, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 10 }], [CreateBooklet("A", (1, 1, "A"))]), default);
         var invalid = CreateRequest(1, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 10 }], [CreateBooklet("A", (1, 1, "F"))]);
         await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateAsync(setup.ExamId, invalid, default));
@@ -91,7 +91,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Update_WithExistingKey_ReplacesItTransactionally()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         await service.UpdateAsync(setup.ExamId, CreateRequest(1, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 10 }], [CreateBooklet("A", (1, 1, "A"))]), default);
         var result = await service.UpdateAsync(setup.ExamId, CreateRequest(1, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 10 }], [CreateBooklet("B", (1, 1, "B"))]), default);
         Assert.Equal("B", result!.Booklets.Single().BookletCode);
@@ -102,7 +102,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Update_WithDuplicateDisplayNumber_IsRejected()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var request = CreateRequest(2, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 5 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2, Points = 5 }], [CreateBooklet("A", (1, 1, "A"), (2, 1, "B"))]);
         await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateAsync(setup.ExamId, request, default));
     }
@@ -111,7 +111,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Update_WithCancelledQuestion_UsesConfiguredPolicy()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var request = CreateRequest(2, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 0, Status = ExamQuestionStatus.Cancelled }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2, Points = 10 }], [CreateBooklet("A", (1, 1, ""), (2, 2, "A"))]);
         var result = await service.UpdateAsync(setup.ExamId, request, default);
         Assert.True(result!.IsComplete);
@@ -121,7 +121,7 @@ public sealed class AnswerKeyServiceTests
     public async Task Get_WithUnauthorizedUser_ReturnsNull()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor)));
         Assert.Null(await service.GetAsync(setup.ExamId, default));
     }
 
@@ -129,7 +129,7 @@ public sealed class AnswerKeyServiceTests
     public async Task R12_3_ManualPointsMustSumToMax()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var request = CreateRequest(2, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 3 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2, Points = 4 }], [CreateBooklet("A", (1, 1, "A"), (2, 2, "B"))]);
         var error = await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateAsync(setup.ExamId, request, default));
         Assert.Contains("maksimum puana", error.Message);
@@ -142,7 +142,7 @@ public sealed class AnswerKeyServiceTests
     public async Task R12_3_DynamicDistributionSumsToMax()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var request = CreateRequest(3, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2 }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 3 }], [CreateBooklet("A", (1, 1, "A"), (2, 2, "B"), (3, 3, "C"))]);
         request.DynamicScoring = true;
         var result = await service.UpdateAsync(setup.ExamId, request, default);
@@ -153,7 +153,7 @@ public sealed class AnswerKeyServiceTests
     public async Task R12_6_MultipleAcceptedAnswersOnCancelledQuestion()
     {
         await using var setup = await CreateContextAsync(UserRole.Instructor);
-        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
+        var service = new AnswerKeyService(setup.Context, new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId, UserRole.Instructor)));
         var request = CreateRequest(2, [new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 1, Points = 5, Status = ExamQuestionStatus.Cancelled }, new AnswerKeyQuestionRequest { CanonicalQuestionNumber = 2, Points = 5 }], [CreateBooklet("A", (1, 1, "A", "B"), (2, 2, "C", ""))]);
         request.AllowMultipleAnswers = true;
         var result = await service.UpdateAsync(setup.ExamId, request, default);

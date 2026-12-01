@@ -145,7 +145,7 @@ public sealed class ManagementScopeTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Organization(fixture, role).CreateTermAsync(new CreateTermRequest { AcademicYearId = fixture.AcademicYearId, Season = TermSeason.Spring }, default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Organization(fixture, role).GrantDeanAsync(fixture.OwnFacultyId, new AssignRoleRequest { UserId = fixture.NewcomerId }, default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Organization(fixture, role).RevokeDeanAsync(fixture.OwnFacultyId, fixture.UserId(AccessRole.DeanWithoutStaff), default));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => new OpticalTemplateService(fixture.Context, fixture.User(role), fixture.Policy(role)).SetDefaultAsync(fixture.TemplateId, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => new OpticalTemplateService(fixture.Context, fixture.User(role), fixture.Policy(role), new AuditLog(fixture.Context, fixture.User(role))).SetDefaultAsync(fixture.TemplateId, default));
     }
 
     [Fact]

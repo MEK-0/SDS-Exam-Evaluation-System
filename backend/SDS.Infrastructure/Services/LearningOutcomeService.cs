@@ -7,7 +7,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy accessPolicy) : ILearningOutcomeService
+public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog) : ILearningOutcomeService
 {
     public async Task<IReadOnlyCollection<LearningOutcomeResponse>?> GetCourseOutcomesAsync(Guid courseId, CancellationToken cancellationToken)
     {
@@ -103,6 +103,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         dbContext.BookletQuestionMappings.AddRange(request.BookletMappings.Mappings.SelectMany(item => item.Items.Select(mapping => new BookletQuestionMapping { Id = Guid.NewGuid(), ExamId = examId, ReferenceBookletId = exam.AnswerKey!.Booklets.Single(booklet => booklet.BookletCode == item.ReferenceBookletCode).Id, BookletId = exam.AnswerKey.Booklets.Single(booklet => booklet.BookletCode == item.BookletCode).Id, ReferenceQuestionNumber = mapping.ReferenceQuestionNumber, BookletQuestionNumber = mapping.BookletQuestionNumber })));
         dbContext.QuestionLearningOutcomes.AddRange(request.LearningOutcomeMappings.Mappings.SelectMany(item => item.QuestionNumbers.Distinct().Select(number => new QuestionLearningOutcome { Id = Guid.NewGuid(), ExamId = examId, ExamQuestionId = exam.AnswerKey!.Questions.Single(question => question.CanonicalQuestionNumber == number).Id, LearningOutcomeId = item.LearningOutcomeId })));
         exam.Status = ExamStatus.Completed;
+        await auditLog.WriteAsync(AuditActions.ExamCompleted, "Exam", examId, ExamStatus.Draft.ToString(), ExamStatus.Completed.ToString(), null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await BuildPageAsync(exam, cancellationToken);

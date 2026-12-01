@@ -8,7 +8,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy) : IOpticalTemplateService
+public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : IOpticalTemplateService
 {
     public async Task<IReadOnlyCollection<OpticalTemplateResponse>> GetAllAsync(CancellationToken cancellationToken)
     {
@@ -44,6 +44,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         var version = CreateVersion(template.Id, 1, request, actorId);
         dbContext.OpticalTemplates.Add(template);
         dbContext.OpticalTemplateVersions.Add(version);
+        await auditLog.WriteAsync(AuditActions.OpticalTemplateCreated, "OpticalTemplate", template.Id, null, "Version=1", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToResponse(template);
@@ -68,6 +69,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         var nextVersionNo = template.Versions.Max(item => item.VersionNo) + 1;
         var version = CreateVersion(template.Id, nextVersionNo, request, actorId);
         dbContext.OpticalTemplateVersions.Add(version);
+        await auditLog.WriteAsync(AuditActions.OpticalTemplateUpdated, "OpticalTemplate", template.Id, $"Version={nextVersionNo - 1}", $"Version={nextVersionNo}", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToResponse(template);
@@ -82,6 +84,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         await ClearDefaultAsync(template.Id, cancellationToken);
         template.IsDefault = true;
+        await auditLog.WriteAsync(AuditActions.OpticalTemplateDefaultChanged, "OpticalTemplate", template.Id, null, "IsDefault=true", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToResponse(template);
@@ -102,7 +105,9 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
             .OrderByDescending(item => item.VersionNo)
             .FirstOrDefaultAsync(cancellationToken);
         if (version is null) throw new KeyNotFoundException("Seçilen optik şablon bulunamadı.");
+        var previousVersionId = exam.OpticalTemplateVersionId;
         exam.OpticalTemplateVersionId = version.Id;
+        await auditLog.WriteAsync(AuditActions.OpticalTemplateBound, "Exam", examId, $"VersionId={previousVersionId}", $"VersionId={version.Id}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         return InfrastructureServiceSupport.ToResponse(exam, version);
     }

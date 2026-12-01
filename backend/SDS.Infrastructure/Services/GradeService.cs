@@ -1,4 +1,5 @@
 // Onaylı öğrenci eşleşmelerinden puan üretir ve not düzenlemelerini yönetir.
+using System.Globalization;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Grades;
@@ -8,7 +9,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy) : IGradeService
+public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : IGradeService
 {
     public async Task<GradesResponse?> GetAsync(Guid examId, CancellationToken cancellationToken)
     {
@@ -62,6 +63,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
             result.CalculatedAt = DateTime.UtcNow;
             result.UpdatedAt = DateTime.UtcNow;
         }
+        await auditLog.WriteAsync(AuditActions.GradesRecalculated, "Exam", examId, null, $"Students={data.Students.Count}", null, cancellationToken, new AuditContext(CourseId: data.Exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         if (ownTransaction is not null) await ownTransaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
@@ -72,6 +74,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         ValidateScore(request.AdjustedScore);
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        var reason = RequireReason(request.Reason);
         var result = await dbContext.ExamResults.Include(item => item.Exam).SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == importedStudentId, cancellationToken);
         if (result is null) throw new KeyNotFoundException("Öğrenci notu bulunamadı.");
         if (result.Status == GradeStatus.Absent) throw new InvalidOperationException("Sınava girmeyen öğrencinin notu düzenlenemez.");
@@ -79,7 +82,9 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         result.AdjustedScore = decimal.Round(request.AdjustedScore, 2, MidpointRounding.AwayFromZero);
         result.UpdatedAt = DateTime.UtcNow;
-        dbContext.GradeAdjustments.Add(new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.ManualOverride, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, CreatedAt = DateTime.UtcNow });
+        var adjustment = new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.ManualOverride, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, Reason = reason, CreatedAt = DateTime.UtcNow };
+        dbContext.GradeAdjustments.Add(adjustment);
+        await auditLog.WriteAsync(AuditActions.GradeAdjusted, "GradeAdjustment", adjustment.Id, FormatScore(previous), FormatScore(adjustment.NewScore), reason, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
@@ -92,6 +97,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey)) throw new ArgumentException("Bonus işlemi için işlem anahtarı gereklidir.");
         var data = await LoadAsync(examId, true, cancellationToken);
         if (data is null) return null;
+        var reason = RequireReason(request.Reason);
         var resultIds = data.Results.Where(item => request.ImportedStudentIds.Contains(item.ImportedStudentId) && item.Status == GradeStatus.Graded).Select(item => item.Id).ToList();
         if (resultIds.Count == 0) throw new ArgumentException("Bonus uygulanabilecek notlandırılmış öğrenci bulunamadı.");
         var operationPrefix = $"{request.IdempotencyKey}:";
@@ -104,8 +110,9 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
             var next = Math.Min(100, previous + request.Amount);
             result.AdjustedScore = decimal.Round(next, 2, MidpointRounding.AwayFromZero);
             result.UpdatedAt = DateTime.UtcNow;
-            dbContext.GradeAdjustments.Add(new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.Bonus, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, IdempotencyKey = $"{operationPrefix}{result.Id}", CreatedAt = DateTime.UtcNow });
+            dbContext.GradeAdjustments.Add(new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.Bonus, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, IdempotencyKey = $"{operationPrefix}{result.Id}", Reason = reason, CreatedAt = DateTime.UtcNow });
         }
+        await auditLog.WriteAsync(AuditActions.BonusApplied, "Exam", examId, null, $"Amount={FormatScore(request.Amount)};Students={results.Count}", reason, cancellationToken, new AuditContext(CourseId: data.Exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
@@ -134,6 +141,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
             if (existing is null) dbContext.ProjectGradeImports.Add(new ProjectGradeImport { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = student.Id, ProjectScore = row.Value.Score, SourceFileName = Path.GetFileName(fileName), RowNumber = row.Value.Row, ImportedAt = DateTime.UtcNow });
             else { existing.ProjectScore = row.Value.Score; existing.SourceFileName = Path.GetFileName(fileName); existing.RowNumber = row.Value.Row; existing.ImportedAt = DateTime.UtcNow; }
         }
+        await auditLog.WriteAsync(AuditActions.ProjectGradesImported, "Exam", examId, null, $"Students={validRows.Count}", null, cancellationToken, new AuditContext(CourseId: data.Exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var refreshed = await LoadAsync(examId, false, cancellationToken);
@@ -220,6 +228,16 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         if (mark == template.DoubleMarkChar || mark == template.BlankMarkChar) return string.Empty;
         return mark.ToString().Trim().ToUpperInvariant();
     }
+
+    private static string RequireReason(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Not değişikliği için gerekçe girilmelidir.");
+        var trimmed = reason.Trim();
+        if (trimmed.Length > 1000) throw new ArgumentException("Gerekçe en fazla 1000 karakter olabilir.");
+        return trimmed;
+    }
+
+    private static string FormatScore(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
     private static void ValidateScore(decimal score)
     {

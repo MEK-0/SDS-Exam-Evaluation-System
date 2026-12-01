@@ -13,21 +13,28 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AuthService(SdsDbContext dbContext, IConfiguration configuration, IIdentityProvider identityProvider) : IAuthService
+public sealed class AuthService(SdsDbContext dbContext, IConfiguration configuration, IIdentityProvider identityProvider, IAuditLog auditLog) : IAuthService
 {
     private readonly PasswordHasher<User> passwordHasher = new();
 
     public AuthService(SdsDbContext dbContext, IConfiguration configuration)
-        : this(dbContext, configuration, new LocalPasswordIdentityProvider(dbContext))
+        : this(dbContext, configuration, new LocalPasswordIdentityProvider(dbContext), new AuditLog(dbContext, new AnonymousUser()))
     {
     }
 
     public async Task<LoginResponse?> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
         var identity = await identityProvider.AuthenticateAsync(request.Username, request.Password, cancellationToken);
-        if (identity is null) return null;
-        var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == identity.UserId && item.IsActive, cancellationToken);
-        if (user is null) return null;
+        var user = identity is null
+            ? null
+            : await dbContext.Users.SingleOrDefaultAsync(item => item.Id == identity.UserId && item.IsActive, cancellationToken);
+        if (user is null)
+        {
+            await WriteLoginFailureAsync(request.Username, cancellationToken);
+            return null;
+        }
+        await auditLog.WriteAsync(AuditActions.LoginSucceeded, "User", user.Id, null, null, null, cancellationToken, new AuditContext(ActorUserId: user.Id));
+        await dbContext.SaveChangesAsync(cancellationToken);
         var expiresAt = DateTime.UtcNow.AddMinutes(GetExpirationMinutes());
         var roles = await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken);
         var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new(ClaimTypes.Name, user.Username) };
@@ -44,6 +51,7 @@ public sealed class AuthService(SdsDbContext dbContext, IConfiguration configura
         if (user is null || passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword) == PasswordVerificationResult.Failed) return false;
         user.PasswordHash = passwordHasher.HashPassword(user, request.NewPassword);
         user.MustChangePassword = false;
+        await auditLog.WriteAsync(AuditActions.PasswordChanged, "User", user.Id, null, null, null, cancellationToken, new AuditContext(ActorUserId: user.Id));
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -53,6 +61,19 @@ public sealed class AuthService(SdsDbContext dbContext, IConfiguration configura
         var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == userId, cancellationToken);
         if (user is null) return null;
         return await ToResponseAsync(user, await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken), cancellationToken);
+    }
+
+    private async Task WriteLoginFailureAsync(string username, CancellationToken cancellationToken)
+    {
+        var normalized = username.Trim().ToLowerInvariant();
+        var knownUserId = await dbContext.Users.AsNoTracking().Where(item => item.Username == normalized).Select(item => (Guid?)item.Id).SingleOrDefaultAsync(cancellationToken);
+        await auditLog.WriteAsync(AuditActions.LoginFailed, "User", knownUserId, null, null, null, cancellationToken, new AuditContext(ActorUserId: knownUserId));
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private sealed class AnonymousUser : ICurrentUser
+    {
+        public CurrentUser Get() => new(null, null);
     }
 
     private string GetRequiredSetting(string key) => configuration[key] ?? throw new InvalidOperationException($"{key} yapılandırması bulunamadı.");

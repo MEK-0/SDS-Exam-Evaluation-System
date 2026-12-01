@@ -14,6 +14,7 @@ public sealed class AuthController(IAuthService authService, IAdminService admin
 {
     [AllowAnonymous]
     [HttpPost("login")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<LoginResponse>>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
         var response = await authService.LoginAsync(request, cancellationToken);
@@ -22,6 +23,7 @@ public sealed class AuthController(IAuthService authService, IAdminService admin
 
     [AllowAnonymous]
     [HttpPost("forgot-password")]
+    [NotAuditedMutation("Anonim şifre sıfırlama talebi yalnızca bekleyen talep kaydı açar; kullanıcı adı denetime yazılmaz, karar approve/reject uçlarında denetlenir.")]
     public async Task<ActionResult<ApiResponse<object>>> ForgotPassword(ForgotPasswordRequest request, CancellationToken cancellationToken)
     {
         await adminService.CreatePasswordResetRequestAsync(request.Username, cancellationToken);
@@ -30,6 +32,7 @@ public sealed class AuthController(IAuthService authService, IAdminService admin
 
     [Authorize]
     [HttpPost("change-password")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<object>>> ChangePassword(ChangePasswordRequest request, CancellationToken cancellationToken)
     {
         var user = currentUser.Get();

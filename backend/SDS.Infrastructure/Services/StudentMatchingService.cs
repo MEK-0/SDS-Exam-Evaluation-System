@@ -9,7 +9,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy) : IStudentMatchingService
+public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : IStudentMatchingService
 {
     public async Task<MatchingResponse?> RunAsync(Guid examId, CancellationToken cancellationToken)
     {
@@ -30,6 +30,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
         exam.MatchingCalculated = true;
         exam.MatchingConfirmed = false;
         exam.MatchingUpdatedAt = DateTime.UtcNow;
+        await auditLog.WriteAsync(AuditActions.MatchingRun, "Exam", examId, null, $"AutomaticMatches={automaticMatches.Count}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
@@ -65,6 +66,8 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
         dbContext.StudentMatchAudits.Add(CreateAudit(examId, match.Id, existingStudentMatch?.ImportedStudentId ?? existingOpticalMatch?.ImportedStudentId, existingStudentMatch?.OpticalExamRecordId ?? existingOpticalMatch?.OpticalExamRecordId, student.Id, opticalRecord.Id, "ManualMatch"));
         data.Exam.MatchingConfirmed = false;
         data.Exam.MatchingUpdatedAt = DateTime.UtcNow;
+        var replacedPrevious = existingStudentMatch is not null || existingOpticalMatch is not null;
+        await auditLog.WriteAsync(AuditActions.MatchCreated, "StudentMatch", match.Id, replacedPrevious ? ReplacedMarker : null, $"StudentId={student.Id};OpticalRecordId={opticalRecord.Id}", null, cancellationToken, AuditScope(data));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
@@ -80,6 +83,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
         var existing = data.Matches.SingleOrDefault(item => item.ImportedStudentId == student.Id);
         if (existing?.OpticalExamRecordId is not null) throw new InvalidOperationException("Optik kaydı bulunan öğrenci sınava girmedi olarak işaretlenemez.");
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var hadExisting = existing is not null;
         if (existing is null)
         {
             existing = new StudentMatch { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = student.Id, MatchType = StudentMatchType.Manual, Status = StudentMatchStatus.Absent, IsAbsent = true, MatchedAt = DateTime.UtcNow, MatchedByUserId = GetUserId() };
@@ -96,6 +100,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
         dbContext.StudentMatchAudits.Add(CreateAudit(examId, existing.Id, student.Id, null, student.Id, null, "MarkAbsent"));
         data.Exam.MatchingConfirmed = false;
         data.Exam.MatchingUpdatedAt = DateTime.UtcNow;
+        await auditLog.WriteAsync(AuditActions.MatchAbsent, "StudentMatch", existing.Id, hadExisting ? ReplacedMarker : null, $"StudentId={student.Id}", null, cancellationToken, AuditScope(data));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
@@ -112,6 +117,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
         dbContext.StudentMatches.Remove(match);
         data.Exam.MatchingConfirmed = false;
         data.Exam.MatchingUpdatedAt = DateTime.UtcNow;
+        await auditLog.WriteAsync(AuditActions.MatchRemoved, "StudentMatch", match.Id, $"StudentId={match.ImportedStudentId};OpticalRecordId={match.OpticalExamRecordId}", null, null, cancellationToken, AuditScope(data));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
@@ -132,6 +138,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
         dbContext.StudentMatchAudits.Add(CreateAudit(examId, ignored.Id, null, null, null, opticalRecord.Id, "IgnoreOptical"));
         data.Exam.MatchingConfirmed = false;
         data.Exam.MatchingUpdatedAt = DateTime.UtcNow;
+        await auditLog.WriteAsync(AuditActions.MatchOpticalIgnored, "StudentMatch", ignored.Id, null, $"OpticalRecordId={opticalRecord.Id}", null, cancellationToken, AuditScope(data));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
@@ -164,6 +171,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
             var absent = new StudentMatch { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = suggestion.ImportedStudentId, MatchType = StudentMatchType.Manual, Status = StudentMatchStatus.Absent, IsAbsent = true, MatchedAt = DateTime.UtcNow, MatchedByUserId = GetUserId() };
             dbContext.StudentMatches.Add(absent);
             dbContext.StudentMatchAudits.Add(CreateAudit(examId, absent.Id, suggestion.ImportedStudentId, null, suggestion.ImportedStudentId, null, "MarkAbsent"));
+            await auditLog.WriteAsync(AuditActions.MatchAbsent, "StudentMatch", absent.Id, null, $"StudentId={suggestion.ImportedStudentId}", null, cancellationToken, AuditScope(data));
         }
         data.Exam.MatchingConfirmed = false;
         data.Exam.MatchingUpdatedAt = DateTime.UtcNow;
@@ -183,6 +191,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
         var exam = await dbContext.Exams.SingleAsync(item => item.Id == examId, cancellationToken);
         exam.MatchingConfirmed = true;
         exam.MatchingUpdatedAt = DateTime.UtcNow;
+        await auditLog.WriteAsync(AuditActions.MatchingConfirmed, "Exam", examId, null, null, null, cancellationToken, new AuditContext(CourseId: courseId.Value));
         await dbContext.SaveChangesAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
     }
@@ -333,6 +342,8 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     private static bool IsDigitsOnly(string value) => value.Length > 0 && value.All(char.IsAsciiDigit);
     private static bool HasOnlyDigits(string value) => IsDigitsOnly(value);
 
+    private const string ReplacedMarker = "Replaced";
+    private static AuditContext AuditScope(MatchingData data) => new(CourseId: data.Exam.CourseId);
     private Guid GetUserId() => currentUser.Get().Id ?? throw new InvalidOperationException("Oturum kullanıcısı bulunamadı.");
     private static void EnsureMultipleChoice(Exam exam) { if (exam.EvaluationType != EvaluationType.MultipleChoice) throw new InvalidOperationException("Öğrenci eşleştirme yalnızca çoktan seçmeli sınavlarda kullanılabilir."); }
     private static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC).Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.Format)).Trim();

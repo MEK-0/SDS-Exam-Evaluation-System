@@ -75,12 +75,12 @@ public sealed class Kk0MainFlowTests
         await using var flow = await Flow.CreateAsync();
         await flow.RunAsync(ExamType.Midterm, File.ReadAllBytes(FixturePath("optik-ornek-anonim.txt")));
         var outsider = new TestOutsider(flow.OutsiderId);
-        Assert.Null(await new StudentMatchingService(flow.Context, outsider, new AccessPolicy(flow.Context, outsider)).GetAsync(flow.LastExamId, default));
-        Assert.Null(await new StudentMatchingService(flow.Context, outsider, new AccessPolicy(flow.Context, outsider)).ConfirmAsync(flow.LastExamId, default));
-        Assert.Null(await new GradeService(flow.Context, outsider, new AccessPolicy(flow.Context, outsider)).GetAsync(flow.LastExamId, default));
+        Assert.Null(await new StudentMatchingService(flow.Context, outsider, new AccessPolicy(flow.Context, outsider), new AuditLog(flow.Context, outsider)).GetAsync(flow.LastExamId, default));
+        Assert.Null(await new StudentMatchingService(flow.Context, outsider, new AccessPolicy(flow.Context, outsider), new AuditLog(flow.Context, outsider)).ConfirmAsync(flow.LastExamId, default));
+        Assert.Null(await new GradeService(flow.Context, outsider, new AccessPolicy(flow.Context, outsider), new AuditLog(flow.Context, outsider)).GetAsync(flow.LastExamId, default));
         Assert.Null(await new AnalysisService(flow.Context, new AccessPolicy(flow.Context, outsider)).GetAsync(flow.LastExamId, null, default));
-        Assert.Null(await new LearningOutcomeService(flow.Context, new AccessPolicy(flow.Context, outsider)).GetExamPageAsync(flow.LastExamId, default));
-        Assert.Null(await new AnswerKeyService(flow.Context, new AccessPolicy(flow.Context, outsider)).GetAsync(flow.LastExamId, default));
+        Assert.Null(await new LearningOutcomeService(flow.Context, new AccessPolicy(flow.Context, outsider), new AuditLog(flow.Context, outsider)).GetExamPageAsync(flow.LastExamId, default));
+        Assert.Null(await new AnswerKeyService(flow.Context, new AccessPolicy(flow.Context, outsider), new AuditLog(flow.Context, outsider)).GetAsync(flow.LastExamId, default));
     }
 
     private static void AssertMidtermResults(FlowResult result)
@@ -189,7 +189,7 @@ public sealed class Kk0MainFlowTests
             var exam = await new ExamService(Context, new AccessPolicy(Context, instructor)).CreateExamAsync(CourseId, new CreateExamRequest { ExamType = type, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateId = templateId }, default);
             var examId = exam!.Id;
             LastExamId = examId;
-            var importService = new StudentDataImportService(Context, new AccessPolicy(Context, instructor), new OpticalFileParser(), new ClassListParser());
+            var importService = new StudentDataImportService(Context, new AccessPolicy(Context, instructor), new OpticalFileParser(), new ClassListParser(), new AuditLog(Context, instructor));
             await using var optical = new MemoryStream(opticalBytes);
             await using var classList = File.OpenRead(FixturePath("sinif-listesi-ornek-anonim.xlsx"));
             var preview = await importService.ImportAsync(examId, optical, "optik.txt", [new ClassListFileInput(classList, "sinif-listesi-ornek-anonim.xlsx")], default);
@@ -205,9 +205,9 @@ public sealed class Kk0MainFlowTests
                     Questions = row.Answers.Select((answer, index) => new BookletQuestionRequest { ExamQuestionNumber = index + 1, DisplayQuestionNumber = index + 1, AcceptedAnswers = [answer.ToString()] }).ToList()
                 }).ToList()
             };
-            var key = await new AnswerKeyService(Context, new AccessPolicy(Context, instructor)).UpdateAsync(examId, request, default);
+            var key = await new AnswerKeyService(Context, new AccessPolicy(Context, instructor), new AuditLog(Context, instructor)).UpdateAsync(examId, request, default);
             Assert.Equal(AnswerKeyStatus.Validated, key!.Status);
-            var matching = new StudentMatchingService(Context, instructor, new AccessPolicy(Context, instructor));
+            var matching = new StudentMatchingService(Context, instructor, new AccessPolicy(Context, instructor), new AuditLog(Context, instructor));
             var run = await matching.RunAsync(examId, default);
             var similar = run!.Suggestions.Where(item => item.Kind == MatchSuggestionKind.SimilarNumber).ToList();
             var absent = run.Suggestions.Count(item => item.Kind == MatchSuggestionKind.Absent);
@@ -215,10 +215,10 @@ public sealed class Kk0MainFlowTests
             await matching.AcceptAbsentSuggestionsAsync(examId, default);
             var confirmed = await matching.ConfirmAsync(examId, default);
             Assert.True(confirmed!.Summary.IsConfirmed);
-            var grades = new GradeService(Context, instructor, new AccessPolicy(Context, instructor));
+            var grades = new GradeService(Context, instructor, new AccessPolicy(Context, instructor), new AuditLog(Context, instructor));
             var calculated = await grades.CalculateAsync(examId, default);
             var graded = calculated!.Rows.Where(item => item.Status == GradeStatus.Graded).OrderBy(item => item.StudentNumber, StringComparer.Ordinal).ToList();
-            var outcomes = new LearningOutcomeService(Context, new AccessPolicy(Context, instructor));
+            var outcomes = new LearningOutcomeService(Context, new AccessPolicy(Context, instructor), new AuditLog(Context, instructor));
             var existing = await outcomes.GetCourseOutcomesAsync(CourseId, default);
             var outcome = existing!.FirstOrDefault() ?? await outcomes.CreateOutcomeAsync(CourseId, new CreateLearningOutcomeRequest { Description = "Temel kavramları uygular" }, default);
             var reverse = await outcomes.ApplyReverseMappingAsync(examId, new ReverseBookletMappingRequest { BookletCode = "B" }, default);

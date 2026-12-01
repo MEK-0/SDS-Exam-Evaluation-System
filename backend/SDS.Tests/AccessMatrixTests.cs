@@ -13,6 +13,7 @@ using SDS.Application.LearningOutcomes;
 using SDS.Application.OpenEnded;
 using SDS.Application.Organization;
 using SDS.Application.Admin;
+using SDS.Application.Audit;
 using SDS.Application.OpticalTemplates;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
@@ -47,7 +48,7 @@ public sealed class AccessMatrixTests
         Probe.Of("StudentMatchingService", "Okuma", ReadCourse, (f, r) => Rig.Matching(f, r).GetAsync(f.ExamId, default)),
         Probe.Of("StudentMatchingService", "Yazma", EditCourse, (f, r) => Rig.Matching(f, r).ConfirmAsync(f.ExamId, default)),
         Probe.Of("GradeService", "Okuma", ReadCourse, (f, r) => Rig.Grades(f, r).GetAsync(f.ExamId, default)),
-        Probe.Of("GradeService", "Yazma", EditCourse, (f, r) => Rig.Grades(f, r).UpdateAsync(f.ExamId, Guid.NewGuid(), new UpdateGradeRequest { AdjustedScore = 50 }, default)),
+        Probe.Of("GradeService", "Yazma", EditCourse, (f, r) => Rig.Grades(f, r).UpdateAsync(f.ExamId, Guid.NewGuid(), new UpdateGradeRequest { AdjustedScore = 50, Reason = "Test gerekçesi" }, default)),
         Probe.Of("LearningOutcomeService", "Okuma", ReadCourse, (f, r) => Rig.Outcomes(f, r).GetCourseOutcomesAsync(f.CourseId, default)),
         Probe.Of("LearningOutcomeService", "Yazma", EditCourse, (f, r) => Rig.Outcomes(f, r).CreateOutcomeAsync(f.CourseId, new CreateLearningOutcomeRequest { Description = "Çıktı" }, default)),
         Probe.Of("OpenEndedService", "Okuma", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetSettingsAsync(f.ExamId, default)),
@@ -73,6 +74,14 @@ public sealed class AccessMatrixTests
         Probe.Of("AdminService", "Okuma", ManagementOnlyScope, async (f, r) => (await Rig.Admin(f, r).GetUserCoursesAsync(f.NewcomerId, default)).Any(item => item.Id == f.CourseId) ? new object() : null),
         Probe.Of("AdminService", "Yönetim", AnyManagementRole, (f, r) => Rig.Admin(f, r).GetUsersAsync(null, default)),
         Probe.Of("AdminService", "Personel atama", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).AssignCourseAsync(f.SecondNewcomerId, f.CourseId, default) ? new object() : null),
+        Probe.Of("AuditQueryService", "Okuma", AnyManagementRole, (f, r) => Rig.AuditQuery(f, r).GetAsync(new AuditEntryQuery(), default)),
+        Probe.Of("AuditQueryService", "Geri alma", ManagementOnlyScope, async (f, r) =>
+        {
+            var entry = new AuditEntry { Id = Guid.NewGuid(), Action = AuditActions.GradeAdjusted, TargetType = "GradeAdjustment", TargetId = Guid.NewGuid(), CourseId = f.CourseId, FacultyId = f.OwnFacultyId, CreatedAt = DateTime.UtcNow };
+            f.Context.AuditEntries.Add(entry);
+            await f.Context.SaveChangesAsync();
+            return await Rig.AuditQuery(f, r).UndoAsync(entry.Id, new UndoAuditEntryRequest { Reason = "Test gerekçesi" }, default);
+        }),
         Probe.Of("AdminService", "Personel kaldırma", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).RemoveCourseAsync(f.NewcomerId, f.CourseId, default) ? new object() : null)
     ];
 
@@ -109,7 +118,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(14, controlled.Count);
+        Assert.Equal(15, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -153,29 +162,31 @@ public sealed class AccessMatrixTests
     {
         public static ExamService Exams(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
-        public static AnswerKeyService AnswerKeys(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+        public static AnswerKeyService AnswerKeys(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
-        public static GradeService Grades(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r));
+        public static GradeService Grades(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
-        public static CancellationSuggestionService Suggestions(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r));
+        public static CancellationSuggestionService Suggestions(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
 
-        public static StudentDataImportService Imports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new OpticalFileParser(), new ClassListParser());
+        public static StudentDataImportService Imports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new OpticalFileParser(), new ClassListParser(), new AuditLog(f.Context, f.User(r)));
 
-        public static StudentMatchingService Matching(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r));
+        public static StudentMatchingService Matching(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
-        public static LearningOutcomeService Outcomes(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+        public static LearningOutcomeService Outcomes(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
-        public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), Grades(f, r));
+        public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
 
         public static AnalysisService Analysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
         public static TermAnalysisService TermAnalysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
-        public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r));
+        public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static CourseService Courses(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static OrganizationService Organization(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
+
+        public static AuditQueryService AuditQuery(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
 
         public static AdminService Admin(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
     }

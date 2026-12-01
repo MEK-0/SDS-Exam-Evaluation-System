@@ -160,7 +160,7 @@ public sealed class AccessPolicyTests
         Assert.Contains(RoleNames.Instructor, assistant.Get().Roles);
         Assert.Null(await after.GetCourseExamsAsync(fixture.CourseId, default));
         Assert.Null(await after.GetExamAsync(fixture.ExamId, default));
-        Assert.Null(await new AnswerKeyService(fixture.Context, new AccessPolicy(fixture.Context, assistant)).UpdateAsync(fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default));
+        Assert.Null(await new AnswerKeyService(fixture.Context, new AccessPolicy(fixture.Context, assistant), new AuditLog(fixture.Context, assistant)).UpdateAsync(fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default));
     }
 
     [Fact]

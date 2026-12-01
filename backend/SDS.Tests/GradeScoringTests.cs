@@ -33,7 +33,7 @@ public sealed class GradeScoringTests
         var overridden = await fixture.AddStudentAsync("001", "A", "AAAA");
         await fixture.AddStudentAsync("002", "A", "AAAA");
         await fixture.CalculateAsync();
-        await fixture.Grades.UpdateAsync(fixture.ExamId, overridden, new UpdateGradeRequest { AdjustedScore = 70 }, default);
+        await fixture.Grades.UpdateAsync(fixture.ExamId, overridden, new UpdateGradeRequest { AdjustedScore = 70, Reason = "Test gerekçesi" }, default);
         await fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 4, ("A", "AABB")));
         var response = await fixture.Grades.CalculateAsync(fixture.ExamId, default);
         var rows = response!.Rows.ToDictionary(item => item.StudentNumber);
@@ -76,7 +76,7 @@ public sealed class GradeScoringTests
         await fixture.SaveKeyAsync(ScoringFixture.KeyRequest(120, 4, ("A", "AAAA")));
         var studentId = await fixture.AddStudentAsync("001", "A", "AAAB");
         await fixture.CalculateAsync();
-        var response = await fixture.Grades.AddBonusAsync(fixture.ExamId, new BonusRequest { ImportedStudentIds = [studentId], Amount = 40, IdempotencyKey = "bonus-1" }, default);
+        var response = await fixture.Grades.AddBonusAsync(fixture.ExamId, new BonusRequest { ImportedStudentIds = [studentId], Amount = 40, IdempotencyKey = "bonus-1", Reason = "Test gerekçesi" }, default);
         var row = response!.Rows.Single();
         Assert.Equal(90m, row.RawScore);
         Assert.Equal(100m, row.AdjustedScore);
@@ -146,7 +146,7 @@ public sealed class GradeScoringTests
     public async Task Grades_ForUnassignedInstructor_ReturnsNull()
     {
         await using var fixture = await ScoringFixture.CreateAsync();
-        var service = new SDS.Infrastructure.Services.GradeService(fixture.Context, fixture.Outsider, new SDS.Infrastructure.Services.AccessPolicy(fixture.Context, fixture.Outsider));
+        var service = new SDS.Infrastructure.Services.GradeService(fixture.Context, fixture.Outsider, new SDS.Infrastructure.Services.AccessPolicy(fixture.Context, fixture.Outsider), new SDS.Infrastructure.Services.AuditLog(fixture.Context, fixture.Outsider));
         Assert.Null(await service.GetAsync(fixture.ExamId, default));
     }
 

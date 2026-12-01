@@ -64,6 +64,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         var temporaryPassword = CreateTemporaryPassword();
         user.PasswordHash = passwordHasher.HashPassword(user, temporaryPassword);
         dbContext.Users.Add(user);
+        await auditLog.WriteAsync(AuditActions.UserCreated, "User", user.Id, null, $"Role={request.Role}", null, cancellationToken, new AuditContext(FacultyId: department.FacultyId));
         if (grantsDean)
         {
             dbContext.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.Dean, FacultyId = department.FacultyId });
@@ -109,6 +110,8 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
             dbContext.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.Dean, FacultyId = defaultFaculty.Id });
             await auditLog.WriteAsync(AuditActions.DeanGranted, "Faculty", defaultFaculty.Id, null, $"UserId={user.Id}", null, cancellationToken);
         }
+        var roleAudited = revoked.Count > 0 || requestedManagement && !isManagement;
+        if (!roleAudited) await auditLog.WriteAsync(AuditActions.UserUpdated, "User", user.Id, null, $"Role={request.Role};IsActive={request.IsActive}", string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim(), cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var roles = await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken);
@@ -193,6 +196,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         request.Status = PasswordResetRequestStatus.Approved;
         request.ProcessedAt = DateTime.UtcNow;
         request.ProcessedByUserId = actor.Id;
+        await auditLog.WriteAsync(AuditActions.PasswordResetApproved, "User", request.UserId, null, null, null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return new PasswordResetApprovalResponse(ToResetResponse(request), temporaryPassword);
     }
@@ -207,6 +211,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         request.Status = PasswordResetRequestStatus.Rejected;
         request.ProcessedAt = DateTime.UtcNow;
         request.ProcessedByUserId = actor.Id;
+        await auditLog.WriteAsync(AuditActions.PasswordResetRejected, "User", request.UserId, null, null, null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return ToResetResponse(request);
     }
@@ -224,6 +229,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         ValidatePolicy(request);
         var policy = await GetOrCreatePolicyAsync(cancellationToken);
         policy.AaMinimum = request.AaMinimum; policy.BaMinimum = request.BaMinimum; policy.BbMinimum = request.BbMinimum; policy.CbMinimum = request.CbMinimum; policy.CcMinimum = request.CcMinimum; policy.DcMinimum = request.DcMinimum; policy.MidtermWeight = request.MidtermWeight; policy.FinalWeight = request.FinalWeight; policy.MakeUpWeight = request.MakeUpWeight; policy.UpdatedAt = DateTime.UtcNow; policy.UpdatedByUserId = actor.Id;
+        await auditLog.WriteAsync(AuditActions.GradingPolicyChanged, "GradingPolicy", policy.Id, null, $"Aa={policy.AaMinimum};Ba={policy.BaMinimum};Bb={policy.BbMinimum};Cb={policy.CbMinimum};Cc={policy.CcMinimum};Dc={policy.DcMinimum}", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return ToPolicyResponse(policy);
     }
@@ -258,7 +264,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
             DoubleMarkChar = current.DoubleMarkChar,
             EncodingMode = encodingMode
         };
-        var templateService = new OpticalTemplateService(dbContext, currentUser, accessPolicy);
+        var templateService = new OpticalTemplateService(dbContext, currentUser, accessPolicy, auditLog);
         var updated = await templateService.UpdateAsync(template.Id, saveRequest, cancellationToken)
             ?? throw new InvalidOperationException("Varsayılan optik şablon bulunamadı.");
         var version = updated.CurrentVersion;
