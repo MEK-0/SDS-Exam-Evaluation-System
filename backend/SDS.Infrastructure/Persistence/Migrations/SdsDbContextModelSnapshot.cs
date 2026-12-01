@@ -378,6 +378,47 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("ExamAnswerKeys");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.ExamAnswerKeyVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentJson")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("MaximumScore")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<int>("QuestionCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "VersionNo")
+                        .IsUnique();
+
+                    b.ToTable("ExamAnswerKeyVersions");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.ExamBooklet", b =>
                 {
                     b.Property<Guid>("Id")
@@ -601,7 +642,7 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("GradeAdjustments");
                 });
 
-            modelBuilder.Entity("SDS.Domain.Entities.GradingPolicy", b =>
+            modelBuilder.Entity("SDS.Domain.Entities.GradingPolicyVersion", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -627,13 +668,30 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("DcMinimum")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
 
+                    b.Property<Guid>("EffectiveTermId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FacultyId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("FinalWeight")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("MakeUpPolicy")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<decimal>("MakeUpWeight")
                         .HasPrecision(5, 2)
@@ -643,15 +701,22 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
-                    b.Property<Guid?>("UpdatedByUserId")
-                        .HasColumnType("uuid");
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.ToTable("GradingPolicies");
+                    b.HasIndex("EffectiveTermId");
+
+                    b.HasIndex("FacultyId", "VersionNo")
+                        .IsUnique();
+
+                    b.ToTable("GradingPolicyVersions");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.ImportValidationIssue", b =>
@@ -817,6 +882,9 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("FacultyId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("boolean");
 
@@ -826,6 +894,8 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(160)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FacultyId");
 
                     b.HasIndex("IsDefault")
                         .IsUnique()
@@ -1428,6 +1498,17 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("Exam");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.ExamAnswerKeyVersion", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.ExamBooklet", b =>
                 {
                     b.HasOne("SDS.Domain.Entities.ExamAnswerKey", "ExamAnswerKey")
@@ -1499,6 +1580,25 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.GradingPolicyVersion", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Term", "EffectiveTerm")
+                        .WithMany()
+                        .HasForeignKey("EffectiveTermId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.Faculty", "Faculty")
+                        .WithMany()
+                        .HasForeignKey("FacultyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("EffectiveTerm");
+
+                    b.Navigation("Faculty");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.ImportValidationIssue", b =>
                 {
                     b.HasOne("SDS.Domain.Entities.ExamImport", "ExamImport")
@@ -1541,6 +1641,14 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("ExamImport");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.OpticalTemplate", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Faculty", null)
+                        .WithMany()
+                        .HasForeignKey("FacultyId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.OpticalTemplateVersion", b =>
