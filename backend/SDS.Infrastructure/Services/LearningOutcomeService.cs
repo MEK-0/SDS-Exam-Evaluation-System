@@ -1,5 +1,6 @@
 // Öğrenme çıktısı, kitapçık eşleştirmesi ve sınav tamamlama işlemlerini yürütür.
 using Microsoft.EntityFrameworkCore;
+using SDS.Application.GradingPolicies;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
@@ -7,8 +8,10 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog) : ILearningOutcomeService
+public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog, IGradingPolicyReader? policyReader = null) : ILearningOutcomeService
 {
+    private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
+
     public async Task<IReadOnlyCollection<LearningOutcomeResponse>?> GetCourseOutcomesAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
@@ -103,10 +106,25 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         dbContext.BookletQuestionMappings.AddRange(request.BookletMappings.Mappings.SelectMany(item => item.Items.Select(mapping => new BookletQuestionMapping { Id = Guid.NewGuid(), ExamId = examId, ReferenceBookletId = exam.AnswerKey!.Booklets.Single(booklet => booklet.BookletCode == item.ReferenceBookletCode).Id, BookletId = exam.AnswerKey.Booklets.Single(booklet => booklet.BookletCode == item.BookletCode).Id, ReferenceQuestionNumber = mapping.ReferenceQuestionNumber, BookletQuestionNumber = mapping.BookletQuestionNumber })));
         dbContext.QuestionLearningOutcomes.AddRange(request.LearningOutcomeMappings.Mappings.SelectMany(item => item.QuestionNumbers.Distinct().Select(number => new QuestionLearningOutcome { Id = Guid.NewGuid(), ExamId = examId, ExamQuestionId = exam.AnswerKey!.Questions.Single(question => question.CanonicalQuestionNumber == number).Id, LearningOutcomeId = item.LearningOutcomeId })));
         exam.Status = ExamStatus.Completed;
+        var finalizedCount = await FinalizeResultsAsync(exam, cancellationToken);
         await auditLog.WriteAsync(AuditActions.ExamCompleted, "Exam", examId, ExamStatus.Draft.ToString(), ExamStatus.Completed.ToString(), null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await BuildPageAsync(exam, cancellationToken);
+    }
+
+    private async Task<int> FinalizeResultsAsync(Exam exam, CancellationToken cancellationToken)
+    {
+        var policy = await policies.GetForCourseAsync(exam.CourseId, cancellationToken);
+        var answerKeyVersionId = await dbContext.ExamAnswerKeyVersions.AsNoTracking()
+            .Where(item => item.ExamId == exam.Id)
+            .OrderByDescending(item => item.VersionNo)
+            .Select(item => (Guid?)item.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        var results = await dbContext.ExamResults.Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken);
+        var finalizedAt = DateTime.UtcNow;
+        foreach (var result in results) ResultFinalizer.Finalize(result, policy, answerKeyVersionId, finalizedAt);
+        return results.Count;
     }
 
     private async Task<Exam?> LoadExamAsync(Guid examId, bool edit, CancellationToken cancellationToken)

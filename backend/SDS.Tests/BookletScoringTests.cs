@@ -51,8 +51,12 @@ public sealed class BookletScoringTests
         exam.Status = ExamStatus.Completed;
         await fixture.Context.SaveChangesAsync();
         var analysisBefore = await fixture.Analysis.GetAsync(fixture.ExamId, null, default);
+        exam.Status = ExamStatus.Draft;
+        await fixture.Context.SaveChangesAsync();
         await fixture.Outcomes.ApplyReverseMappingAsync(fixture.ExamId, new ReverseBookletMappingRequest { BookletCode = "B" }, default);
         var after = await fixture.CalculateAsync();
+        exam.Status = ExamStatus.Completed;
+        await fixture.Context.SaveChangesAsync();
         var analysisAfter = await fixture.Analysis.GetAsync(fixture.ExamId, null, default);
         Assert.Equal(before["001"].RawScore, after["001"].RawScore);
         Assert.Equal(before["002"].RawScore, after["002"].RawScore);

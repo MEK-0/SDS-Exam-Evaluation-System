@@ -2,14 +2,17 @@
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Audit;
 using SDS.Application.Grades;
+using SDS.Application.GradingPolicies;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IGradeService gradeService, IAuditLog auditLog) : IAuditQueryService
+public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IGradeService gradeService, IAuditLog auditLog, IGradingPolicyReader? policyReader = null) : IAuditQueryService
 {
+    private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
+
     private const string ReplacedMarker = "Replaced";
 
     public async Task<AuditEntryPageResponse> GetAsync(AuditEntryQuery query, CancellationToken cancellationToken)
@@ -116,6 +119,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         var current = result.AdjustedScore ?? result.RawScore ?? 0;
         result.AdjustedScore = adjustment.PreviousScore;
         result.UpdatedAt = DateTime.UtcNow;
+        await ResultFinalizer.SyncAsync(result, policies, cancellationToken);
         var inverse = new GradeAdjustment
         {
             Id = Guid.NewGuid(),

@@ -1,9 +1,10 @@
-// Dersin vize, final ve bütünleme sonuçlarını dönemin not kuralı sürümüyle dönem raporuna dönüştürür.
+// Dersin vize, final ve bütünleme sonuçlarını dönem raporuna dönüştürür; kapanmış dönemde sabitlenmiş sonuçları okur.
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.GradingPolicies;
 using SDS.Application.Security;
 using SDS.Application.TermAnalysis;
+using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
@@ -15,6 +16,13 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
     public async Task<TermAnalysisResponse?> GetAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        var course = await dbContext.Courses.AsNoTracking().Include(item => item.Term).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
+        if (course is null) return null;
+        if (course.Term.Status != TermStatus.Open)
+        {
+            var frozen = await ReadFrozenAsync(courseId, cancellationToken);
+            if (frozen is not null) return frozen;
+        }
         var computation = await new TermReportBuilder(dbContext, policies).ComputeAsync(courseId, true, cancellationToken);
         return computation is null ? null : TermReportBuilder.BuildResponse(computation.Students, computation.Policy.MidtermWeight, computation.Policy.FinalWeight);
     }
@@ -47,5 +55,16 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();
+    }
+
+    private async Task<TermAnalysisResponse?> ReadFrozenAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        var rows = await dbContext.TermResults.AsNoTracking().Where(item => item.CourseId == courseId).ToListAsync(cancellationToken);
+        if (rows.Count == 0) return null;
+        var students = rows
+            .OrderBy(item => item.StudentNumber, StringComparer.Ordinal)
+            .Select(item => new TermStudentResponse(item.StudentNumber, item.StudentName, item.MidtermScore, item.FinalScore, item.MakeUpScore, item.EffectiveExamScore, item.WeightedScore, item.LetterGrade, item.WeightedScore.HasValue ? "Değerlendirildi" : "Eksik veri"))
+            .ToList();
+        return TermReportBuilder.BuildResponse(students, rows[0].MidtermWeight, rows[0].FinalWeight);
     }
 }

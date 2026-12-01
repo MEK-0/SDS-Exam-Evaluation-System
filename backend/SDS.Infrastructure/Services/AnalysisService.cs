@@ -66,8 +66,8 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         var students = data.Students.ToDictionary(item => item.Id);
         var results = data.Results.ToDictionary(item => item.ImportedStudentId);
         var matches = data.Matches.Where(item => item.ImportedStudentId.HasValue).ToDictionary(item => item.ImportedStudentId!.Value);
-        var graded = data.Results.Where(item => item.Status == GradeStatus.Graded && item.AdjustedScore.HasValue).ToList();
-        var scores = graded.Select(item => item.AdjustedScore!.Value).OrderBy(item => item).ToList();
+        var graded = data.Results.Where(item => item.Status == GradeStatus.Graded && item.ReportedScore.HasValue).ToList();
+        var scores = graded.Select(item => item.ReportedScore!.Value).OrderBy(item => item).ToList();
         decimal? average = scores.Count == 0 ? null : scores.Average();
         decimal? median = scores.Count == 0 ? null : scores.Count % 2 == 1 ? scores[scores.Count / 2] : (scores[scores.Count / 2 - 1] + scores[scores.Count / 2]) / 2m;
         var standardDeviation = scores.Count == 0 ? null : (decimal?)Math.Sqrt(scores.Sum(score => Math.Pow((double)(score - average!.Value), 2)) / scores.Count);
@@ -112,12 +112,12 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         if (data.Exam.EvaluationType == EvaluationType.OpenEnded)
         {
             var openEndedStatus = result?.Status == GradeStatus.Graded ? "Değerlendirildi" : result?.Status == GradeStatus.Absent ? "Sınava Girmedi" : "Not Girilmedi";
-            return new AnalysisStudentDetailResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), openEndedStatus, null, result?.RawScore, result?.AdjustedScore, 0, 0, 0, []);
+            return new AnalysisStudentDetailResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), openEndedStatus, null, result?.RawScore, result?.ReportedScore, 0, 0, 0, []);
         }
         if (result?.Status != GradeStatus.Graded || match?.OpticalExamRecord is null) return new AnalysisStudentDetailResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), "Sınava Girmedi", null, null, null, 0, 0, 0, []);
         var booklet = data.AnswerKey.Booklets.FirstOrDefault(item => item.BookletCode.Equals(match.OpticalExamRecord.BookletType, StringComparison.OrdinalIgnoreCase));
         var questions = booklet?.Questions.OrderBy(item => item.DisplayQuestionNumber).Select(item => { var answer = AnswerAt(match.OpticalExamRecord!.Answers, item.DisplayQuestionNumber); return new StudentQuestionResponse(BookletMappingResolver.ReferenceNumber(booklet, item, data.Mappings), string.IsNullOrWhiteSpace(answer) ? "Boş" : answer, item.AcceptedAnswers, IsCorrect(answer, item.AcceptedAnswers), string.IsNullOrWhiteSpace(answer)); }).ToList() ?? [];
-        return new AnalysisStudentDetailResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), "Değerlendirildi", booklet?.BookletCode, result.RawScore, result.AdjustedScore, questions.Count(item => item.IsCorrect), questions.Count(item => !item.IsCorrect && !item.IsBlank), questions.Count(item => item.IsBlank), questions);
+        return new AnalysisStudentDetailResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), "Değerlendirildi", booklet?.BookletCode, result.RawScore, result.ReportedScore, questions.Count(item => item.IsCorrect), questions.Count(item => !item.IsCorrect && !item.IsBlank), questions.Count(item => item.IsBlank), questions);
     }
 
     private static IReadOnlyCollection<ScoreDistributionResponse> BuildDistribution(IReadOnlyCollection<decimal> scores) => Enumerable.Range(0, 10).Select(index => { var lower = index * 10; var upper = lower + 10; return new ScoreDistributionResponse($"{lower}–{upper}", scores.Count(score => index == 9 ? score >= lower && score <= upper : score >= lower && score < upper)); }).ToList();

@@ -66,7 +66,7 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
         return students.Select(student =>
         {
             var result = results.SingleOrDefault(item => item.ImportedStudentId == student.Id);
-            var score = result?.Status == GradeStatus.Graded ? result.AdjustedScore ?? result.RawScore : null;
+            var score = result?.Status == GradeStatus.Graded ? result.ReportedScore ?? result.RawScore : null;
             return new TermRecord(student.StudentNumber.Trim(), $"{student.FirstName} {student.LastName}".Trim(), score);
         }).ToList();
     }

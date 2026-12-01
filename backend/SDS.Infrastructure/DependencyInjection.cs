@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.AddScoped<IAnalysisService, AnalysisService>();
         services.AddScoped<IOpenEndedService, OpenEndedService>();
         services.AddScoped<IGradingPolicyReader, GradingPolicyReader>();
+        services.AddScoped<TermResultFreezer>();
         services.AddScoped<ITermAnalysisService, TermAnalysisService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IOpticalTemplateService, OpticalTemplateService>();

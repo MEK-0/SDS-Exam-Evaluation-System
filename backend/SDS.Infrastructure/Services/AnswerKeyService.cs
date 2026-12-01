@@ -27,6 +27,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         EnsureMultipleChoice(exam);
+        if (exam.Status == ExamStatus.Completed) throw new InvalidOperationException("Tamamlanmış sınavın cevap anahtarı değiştirilemez. Düzeltme gerekiyorsa gerekçeli not düzeltmesi kullanın.");
         var validationIssues = Validate(request);
         if (validationIssues.Count > 0) throw new ArgumentException(string.Join(" ", validationIssues));
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);

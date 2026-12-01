@@ -13,6 +13,12 @@ public sealed class ExamResult
     public GradeStatus Status { get; set; }
     public DateTime CalculatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    public decimal? FinalizedScore { get; set; }
+    public string? FinalizedLetterGrade { get; set; }
+    public Guid? GradingPolicyVersionId { get; set; }
+    public Guid? AnswerKeyVersionId { get; set; }
+    public DateTime? FinalizedAt { get; set; }
+    public decimal? ReportedScore => FinalizedScore ?? AdjustedScore;
     public Exam Exam { get; set; } = null!;
     public ImportedStudent ImportedStudent { get; set; } = null!;
     public ICollection<GradeAdjustment> Adjustments { get; set; } = new List<GradeAdjustment>();
