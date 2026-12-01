@@ -149,3 +149,24 @@ export interface SaveOpticalTemplateRequest {
   encodingMode: OpticalEncodingMode;
   isDefault: boolean;
 }
+
+export interface AuditEntry {
+  id: string;
+  createdAt: string;
+  actorUserId: string | null;
+  actorName: string | null;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  courseId: string | null;
+  courseCode: string | null;
+  courseName: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  reason: string | null;
+  reversesEntryId: string | null;
+  reversedByEntryId: string | null;
+  canUndo: boolean;
+}
+export interface AuditEntryPage { items: AuditEntry[]; page: number; pageSize: number; totalCount: number; }
+export interface AuditEntryFilters { page: number; pageSize: number; from?: string; to?: string; action?: string; actorUserId?: string; targetType?: string; courseId?: string; }

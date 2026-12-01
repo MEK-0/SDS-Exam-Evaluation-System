@@ -1,9 +1,10 @@
 // Yönetim Paneli: rol kapsamlı sekmeleri (Şifre, Kullanıcı, Notlandırma, Optik Form, Bölümler ve Dönemler) yatay sekmelerle sunar.
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { canManageFaculty } from '../../app/permissions';
+import { canAccessManagement, canManageFaculty } from '../../app/permissions';
 import { Tabs } from '../../components/ui/Tabs';
 import { authStore } from '../../services/authStore';
+import { AuditPage } from './AuditPage';
 import { ResetPanel } from './AdminResetPanel';
 import { UsersPanel } from './AdminUsersPanel';
 import { DepartmentsPanel } from './DepartmentsPanel';
@@ -14,6 +15,7 @@ interface PanelTab {
   value: string;
   label: string;
   deanOnly: boolean;
+  managementOnly?: boolean;
 }
 
 const PANEL_TABS: PanelTab[] = [
@@ -22,12 +24,15 @@ const PANEL_TABS: PanelTab[] = [
   { value: 'notlandirma', label: 'Notlandırma Yönetmeliği', deanOnly: true },
   { value: 'optik', label: 'Optik Form Ayarları', deanOnly: true },
   { value: 'bolum', label: 'Bölümler ve Dönemler', deanOnly: true },
+  { value: 'denetim', label: 'Denetim Kaydı', deanOnly: false, managementOnly: true },
 ];
 
 export function AdminPage() {
   const [params, setParams] = useSearchParams();
-  const isDean = canManageFaculty(authStore.getUser());
-  const allowedTabs = PANEL_TABS.filter(tab => isDean || !tab.deanOnly);
+  const user = authStore.getUser();
+  const isDean = canManageFaculty(user);
+  const isManagement = canAccessManagement(user);
+  const allowedTabs = PANEL_TABS.filter(tab => (isDean || !tab.deanOnly) && (isManagement || !tab.managementOnly));
   const requested = params.get('sekme');
   const panel = allowedTabs.some(tab => tab.value === requested) ? (requested as string) : allowedTabs[0].value;
 
@@ -52,6 +57,7 @@ export function AdminPage() {
         {panel === 'notlandirma' ? <GradingPanel /> : null}
         {panel === 'optik' ? <OpticalFormPanel /> : null}
         {panel === 'bolum' ? <DepartmentsPanel /> : null}
+        {panel === 'denetim' ? <AuditPage /> : null}
       </div>
     </div>
   );
