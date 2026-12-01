@@ -6,6 +6,7 @@ public interface IAdminService
     Task<IReadOnlyCollection<ManagedUserResponse>> GetUsersAsync(string? search, CancellationToken cancellationToken);
     Task<CreateManagedUserResponse> CreateUserAsync(CreateManagedUserRequest request, CancellationToken cancellationToken);
     Task<ManagedUserResponse?> UpdateUserAsync(Guid userId, UpdateManagedUserRequest request, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<UserRoleAssignmentResponse>?> GetUserRoleAssignmentsAsync(Guid userId, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<ManagedCourseResponse>> GetUserCoursesAsync(Guid userId, CancellationToken cancellationToken);
     Task<bool> AssignCourseAsync(Guid userId, Guid courseId, CancellationToken cancellationToken);
     Task<bool> RemoveCourseAsync(Guid userId, Guid courseId, CancellationToken cancellationToken);

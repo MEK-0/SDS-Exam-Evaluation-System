@@ -245,17 +245,17 @@ public sealed class ManagementScopeTests
     public async Task R3_1_LastDeanCannotBeRemoved()
     {
         await using var fixture = await AccessFixture.CreateAsync();
-        var actorId = fixture.UserId(AccessRole.DeanWithoutStaff);
-        var actor = await fixture.Context.Users.SingleAsync(item => item.Id == actorId);
-        actor.IsActive = false;
-        await fixture.Context.SaveChangesAsync();
         var otherDeanId = fixture.UserId(AccessRole.DeanWhoIsStaff);
-        var foreignActor = Organization(fixture, AccessRole.DeanWithoutStaff);
+        var otherDean = await fixture.Context.Users.SingleAsync(item => item.Id == otherDeanId);
+        otherDean.IsActive = false;
+        await fixture.Context.SaveChangesAsync();
+        var actorId = fixture.UserId(AccessRole.DeanWithoutStaff);
+        var soleActor = Organization(fixture, AccessRole.DeanWithoutStaff);
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => foreignActor.RevokeDeanAsync(fixture.OwnFacultyId, otherDeanId, default));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => soleActor.RevokeDeanAsync(fixture.OwnFacultyId, actorId, default));
 
         Assert.Equal("Fakültenin son Dekanlık yetkisi kaldırılamaz.", error.Message);
-        Assert.True(await fixture.Context.RoleAssignments.AnyAsync(item => item.UserId == otherDeanId && item.Role == ManagementRole.Dean));
+        Assert.True(await fixture.Context.RoleAssignments.AnyAsync(item => item.UserId == actorId && item.Role == ManagementRole.Dean));
         Assert.Empty(fixture.Context.AuditEntries);
     }
 

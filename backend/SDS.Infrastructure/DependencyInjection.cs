@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<IAccessPolicy, AccessPolicy>();
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<IOrganizationService, OrganizationService>();
+        services.AddScoped<IIdentityProvider, LocalPasswordIdentityProvider>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IExamService, ExamService>();

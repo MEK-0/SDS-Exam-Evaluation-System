@@ -167,11 +167,11 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
     {
         if (!await dbContext.Faculties.AnyAsync(item => item.Id == facultyId, cancellationToken)) return false;
         if (!await accessPolicy.CanManageFacultyAsync(facultyId, cancellationToken)) throw new UnauthorizedAccessException("Bu fakültede Dekanlık yetkisini kaldırma yetkiniz yok.");
-        if (currentUser.Get().Id == userId) throw new InvalidOperationException("Kendi Dekanlık yetkinizi kaldıramazsınız.");
         var assignment = await dbContext.RoleAssignments.SingleOrDefaultAsync(item => item.UserId == userId && item.Role == ManagementRole.Dean && item.FacultyId == facultyId, cancellationToken);
         if (assignment is null) return false;
         var remaining = await dbContext.RoleAssignments.CountAsync(item => item.Role == ManagementRole.Dean && item.FacultyId == facultyId && item.UserId != userId && item.User.IsActive, cancellationToken);
         if (remaining == 0) throw new InvalidOperationException("Fakültenin son Dekanlık yetkisi kaldırılamaz.");
+        if (currentUser.Get().Id == userId) throw new InvalidOperationException("Kendi Dekanlık yetkinizi kaldıramazsınız.");
         dbContext.RoleAssignments.Remove(assignment);
         await auditLog.WriteAsync(AuditActions.DeanRevoked, "Faculty", facultyId, $"UserId={userId}", null, null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);

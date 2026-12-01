@@ -24,6 +24,8 @@ public sealed class UpdateManagedUserRequest
     [Required] public UserRole Role { get; set; }
     public Guid? DepartmentId { get; set; }
     public bool IsActive { get; set; }
+    public List<Guid>? RevokedAssignmentIds { get; set; }
+    [MaxLength(500)] public string? Reason { get; set; }
 }
 
 public sealed class UpdateGradingPolicyRequest
@@ -55,6 +57,7 @@ public sealed class UpdateOpticalSystemSettingsRequest
 }
 
 public sealed record ManagedUserResponse(Guid Id, string Username, string DisplayName, string? PersonnelNumber, string Role, bool IsActive, bool MustChangePassword, Guid? DepartmentId = null);
+public sealed record UserRoleAssignmentResponse(Guid Id, string Role, Guid? FacultyId, string? FacultyName, Guid? DepartmentId, string? DepartmentName);
 public sealed record ManagedCourseResponse(Guid Id, string Code, string Name, bool IsAssigned);
 public sealed record CreateManagedUserResponse(ManagedUserResponse User, string TemporaryPassword);
 public sealed record PasswordResetRequestResponse(Guid Id, Guid UserId, string DisplayName, string Username, string Status, DateTime RequestedAt, DateTime? ProcessedAt);

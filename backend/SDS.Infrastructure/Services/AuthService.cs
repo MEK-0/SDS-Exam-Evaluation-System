@@ -13,14 +13,21 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AuthService(SdsDbContext dbContext, IConfiguration configuration) : IAuthService
+public sealed class AuthService(SdsDbContext dbContext, IConfiguration configuration, IIdentityProvider identityProvider) : IAuthService
 {
     private readonly PasswordHasher<User> passwordHasher = new();
 
+    public AuthService(SdsDbContext dbContext, IConfiguration configuration)
+        : this(dbContext, configuration, new LocalPasswordIdentityProvider(dbContext))
+    {
+    }
+
     public async Task<LoginResponse?> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
-        var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Username == request.Username.Trim(), cancellationToken);
-        if (user is null || !user.IsActive || passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed) return null;
+        var identity = await identityProvider.AuthenticateAsync(request.Username, request.Password, cancellationToken);
+        if (identity is null) return null;
+        var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == identity.UserId && item.IsActive, cancellationToken);
+        if (user is null) return null;
         var expiresAt = DateTime.UtcNow.AddMinutes(GetExpirationMinutes());
         var roles = await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken);
         var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new(ClaimTypes.Name, user.Username) };

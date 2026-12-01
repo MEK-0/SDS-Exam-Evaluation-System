@@ -25,6 +25,13 @@ public sealed class AdminController(IAdminService adminService) : ControllerBase
         return response is null ? NotFound(ApiResponse<ManagedUserResponse>.Fail("Kullanıcı bulunamadı.")) : Ok(ApiResponse<ManagedUserResponse>.Ok(response));
     }
 
+    [HttpGet("users/{id:guid}/role-assignments")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<UserRoleAssignmentResponse>>>> UserRoleAssignments(Guid id, CancellationToken cancellationToken)
+    {
+        var response = await adminService.GetUserRoleAssignmentsAsync(id, cancellationToken);
+        return response is null ? NotFound(ApiResponse<IReadOnlyCollection<UserRoleAssignmentResponse>>.Fail("Kullanıcı bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<IReadOnlyCollection<UserRoleAssignmentResponse>>.Ok(response));
+    }
+
     [HttpGet("users/{id:guid}/courses")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ManagedCourseResponse>>>> UserCourses(Guid id, CancellationToken cancellationToken) => Ok(ApiResponse<IReadOnlyCollection<ManagedCourseResponse>>.Ok(await adminService.GetUserCoursesAsync(id, cancellationToken)));
 

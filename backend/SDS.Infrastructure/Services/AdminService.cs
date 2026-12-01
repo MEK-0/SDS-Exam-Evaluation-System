@@ -81,7 +81,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         if (user is null || !await accessPolicy.CanManageUserAsync(userId, cancellationToken)) return null;
         var username = request.Username.Trim().ToLowerInvariant();
         if (await dbContext.Users.AnyAsync(item => item.Id != userId && item.Username == username, cancellationToken)) throw new InvalidOperationException("Bu e-posta zaten kayıtlı.");
-        var currentAssignments = await dbContext.RoleAssignments.Where(item => item.UserId == userId).ToListAsync(cancellationToken);
+        var currentAssignments = await dbContext.RoleAssignments.Include(item => item.Department).Where(item => item.UserId == userId).ToListAsync(cancellationToken);
         var isManagement = currentAssignments.Count > 0;
         var requestedManagement = request.Role is UserRole.Admin or UserRole.AdminInstructor;
         var defaultFaculty = await InstitutionDefaults.EnsureDefaultFacultyAsync(dbContext, cancellationToken);
@@ -90,6 +90,10 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         if (user.Id == actor.Id && (!request.IsActive || !requestedManagement)) throw new InvalidOperationException("Kendi yönetici yetkinizi veya hesabınızı pasifleştiremezsiniz.");
         if (isManagement && (!request.IsActive || !requestedManagement) && await dbContext.Users.CountAsync(item => item.IsActive && item.RoleAssignments.Any(), cancellationToken) <= 1) throw new InvalidOperationException("Son aktif sistem yöneticisinin yetkisi kaldırılamaz.");
         if (!string.IsNullOrWhiteSpace(request.PersonnelNumber) && await dbContext.Users.AnyAsync(item => item.Id != userId && item.PersonnelNumber == request.PersonnelNumber.Trim(), cancellationToken)) throw new InvalidOperationException("Bu personel numarası zaten kayıtlı.");
+        var revoked = !requestedManagement && isManagement
+            ? await ResolveRevocationsAsync(currentAssignments, request, cancellationToken)
+            : [];
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         user.FirstName = request.FirstName.Trim();
         user.LastName = request.LastName.Trim();
         user.Username = username;
@@ -97,11 +101,8 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         user.PersonnelNumber = string.IsNullOrWhiteSpace(request.PersonnelNumber) ? null : request.PersonnelNumber.Trim();
         user.IsActive = request.IsActive;
         if (request.DepartmentId.HasValue) user.DepartmentId = request.DepartmentId;
-        if (!requestedManagement)
-        {
-            foreach (var assignment in currentAssignments) await WriteRoleRevokedAuditAsync(assignment, cancellationToken);
-            dbContext.RoleAssignments.RemoveRange(currentAssignments);
-        }
+        foreach (var assignment in revoked) await WriteRoleRevokedAuditAsync(assignment, request.Reason!.Trim(), cancellationToken);
+        dbContext.RoleAssignments.RemoveRange(revoked);
 
         if (requestedManagement && !isManagement)
         {
@@ -109,14 +110,34 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
             await auditLog.WriteAsync(AuditActions.DeanGranted, "Faculty", defaultFaculty.Id, null, $"UserId={user.Id}", null, cancellationToken);
         }
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         var roles = await RoleResolver.ResolveAsync(dbContext, user.Id, cancellationToken);
         return ToUserResponse(user, RoleNames.DeriveLegacyRole(roles));
+    }
+
+    public async Task<IReadOnlyCollection<UserRoleAssignmentResponse>?> GetUserRoleAssignmentsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await EnsureAdministratorAsync(cancellationToken);
+        if (!await accessPolicy.CanManageUserAsync(userId, cancellationToken)) return null;
+        var scope = await accessPolicy.GetManagementScopeAsync(cancellationToken);
+        var rows = await dbContext.RoleAssignments
+            .AsNoTracking()
+            .Where(item => item.UserId == userId)
+            .Include(item => item.Faculty)
+            .Include(item => item.Department)
+            .ToListAsync(cancellationToken);
+        return rows
+            .Where(item => IsAssignmentInScope(item, scope))
+            .OrderBy(item => item.Role)
+            .Select(item => new UserRoleAssignmentResponse(item.Id, item.Role.ToString(), item.FacultyId, item.Faculty?.Name, item.DepartmentId, item.Department?.Name))
+            .ToList();
     }
 
     public async Task<IReadOnlyCollection<ManagedCourseResponse>> GetUserCoursesAsync(Guid userId, CancellationToken cancellationToken)
     {
         await EnsureAdministratorAsync(cancellationToken);
         if (!await dbContext.Users.AnyAsync(item => item.Id == userId, cancellationToken)) throw new ArgumentException("Kullanıcı bulunamadı.");
+        if (!await accessPolicy.CanManageUserAsync(userId, cancellationToken)) throw new UnauthorizedAccessException("Bu kullanıcının ders atamalarını görüntüleme yetkiniz yok.");
         var readableCourseIds = await accessPolicy.GetReadableCourseIdsAsync(cancellationToken) ?? [];
         return await dbContext.Courses.AsNoTracking().Where(item => readableCourseIds.Contains(item.Id)).OrderBy(item => item.Code).Select(item => new ManagedCourseResponse(item.Id, item.Code, item.Name, item.Staff.Any(instructor => instructor.UserId == userId))).ToListAsync(cancellationToken);
     }
@@ -283,10 +304,41 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         return user;
     }
 
-    private async Task WriteRoleRevokedAuditAsync(RoleAssignment assignment, CancellationToken cancellationToken)
+    private async Task<List<RoleAssignment>> ResolveRevocationsAsync(List<RoleAssignment> currentAssignments, UpdateManagedUserRequest request, CancellationToken cancellationToken)
     {
-        if (assignment.Role == ManagementRole.Dean) await auditLog.WriteAsync(AuditActions.DeanRevoked, "Faculty", assignment.FacultyId, $"UserId={assignment.UserId}", null, null, cancellationToken);
-        else await auditLog.WriteAsync(AuditActions.DepartmentHeadRemoved, "Department", assignment.DepartmentId, $"UserId={assignment.UserId}", null, null, cancellationToken);
+        var scope = await accessPolicy.GetManagementScopeAsync(cancellationToken);
+        var inScope = currentAssignments.Where(item => IsAssignmentInScope(item, scope)).ToList();
+        if (inScope.Count == 0) throw new InvalidOperationException("Kullanıcının yönetim kapsamınız içinde kaldırılabilecek bir yönetim ataması yok.");
+        var ids = request.RevokedAssignmentIds?.Distinct().ToList() ?? [];
+        if (ids.Count == 0 || string.IsNullOrWhiteSpace(request.Reason))
+        {
+            throw new InvalidOperationException($"Bu işlem kullanıcının {inScope.Count} yönetim atamasını kaldırabilir. Hiçbir atama silinmedi; devam etmek için kaldırılacak atamaları seçin ve gerekçe yazın.");
+        }
+
+        var rejected = ids.Count(id => inScope.All(item => item.Id != id));
+        if (rejected > 0) throw new InvalidOperationException($"Seçilen {rejected} atama bu kullanıcıya ait değil ya da yönetim kapsamınız dışında. Hiçbir atama silinmedi.");
+        return inScope.Where(item => ids.Contains(item.Id)).ToList();
+    }
+
+    private static bool IsAssignmentInScope(RoleAssignment assignment, ManagementScope scope)
+    {
+        var facultyId = assignment.FacultyId ?? assignment.Department?.FacultyId;
+        if (facultyId.HasValue && scope.DeanFacultyIds.Contains(facultyId.Value)) return true;
+        return assignment.Role == ManagementRole.DepartmentHead && assignment.DepartmentId.HasValue && scope.HeadDepartmentIds.Contains(assignment.DepartmentId.Value);
+    }
+
+    private async Task WriteRoleRevokedAuditAsync(RoleAssignment assignment, string reason, CancellationToken cancellationToken)
+    {
+        if (assignment.Role == ManagementRole.Dean)
+        {
+            var oldValue = $"UserId={assignment.UserId};Role=Dean;FacultyId={assignment.FacultyId}";
+            await auditLog.WriteAsync(AuditActions.DeanRevoked, "Faculty", assignment.FacultyId, oldValue, null, reason, cancellationToken);
+        }
+        else
+        {
+            var oldValue = $"UserId={assignment.UserId};Role=DepartmentHead;DepartmentId={assignment.DepartmentId}";
+            await auditLog.WriteAsync(AuditActions.DepartmentHeadRemoved, "Department", assignment.DepartmentId, oldValue, null, reason, cancellationToken);
+        }
     }
 
     private async Task<GradingPolicy> GetOrCreatePolicyAsync(CancellationToken cancellationToken)

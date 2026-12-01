@@ -51,6 +51,8 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.PersonnelNumber).HasMaxLength(32);
             entity.HasIndex(item => item.PersonnelNumber).IsUnique().HasFilter("\"PersonnelNumber\" IS NOT NULL");
             entity.Property(item => item.PasswordHash).IsRequired();
+            entity.Property(item => item.AuthSource).HasConversion<string>().HasMaxLength(32).HasDefaultValue(AuthSource.Local).IsRequired();
+            entity.Property(item => item.ExternalSubject).HasMaxLength(256);
             entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(item => item.DepartmentId);
         });

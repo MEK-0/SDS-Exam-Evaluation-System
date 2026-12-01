@@ -129,6 +129,12 @@ Veritabanında uygulanmış migration varken yeni (bekleyen) bir migration bulun
 
 Seed kullanıcılarının kullanıcı adları ve parolaları yalnızca yerel `.env` yapılandırmasından okunur. Parolalar kaynak kodda veya README içinde tutulmaz.
 
+### Kimlik sağlayıcı ve kurumsal girişin eklenmesi
+
+Kimlik doğrulama `IIdentityProvider` (SDS.Application/Auth) arkasındadır; sağlayıcı yalnızca "bu kullanıcı kim?" sorusunu yanıtlar ve `AuthenticatedIdentity(UserId)` döner. Rol ve kapsam her zaman `RoleAssignment` ve `CourseStaff` kayıtlarından gelir, JWT üretimi `AuthService` içinde sağlayıcıdan bağımsızdır. Mevcut tek uygulama `LocalPasswordIdentityProvider`'dır (`User.AuthSource = Local`).
+
+Kurumsal sağlayıcı eklemek için: `IIdentityProvider`'ı uygulayan yeni bir sınıf yazın (dış sistemden gelen kimliği `User.ExternalSubject` ile eşleyin ve `User.AuthSource` değerini genişletin), `DependencyInjection.cs` içindeki kaydı değiştirin ya da sağlayıcıları birleştiren bir sınıf kaydedin. Yetki kodunda değişiklik gerekmez.
+
 ## Proje mimarisi
 
 Backend Clean Architecture yaklaşımını izler:
