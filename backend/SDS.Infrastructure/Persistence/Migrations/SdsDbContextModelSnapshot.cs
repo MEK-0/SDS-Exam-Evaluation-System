@@ -58,8 +58,14 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ActorUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CourseId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FacultyId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("NewValue")
                         .HasColumnType("text");
@@ -70,6 +76,9 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Reason")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("ReversesEntryId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid?>("TargetId")
                         .HasColumnType("uuid");
@@ -84,6 +93,14 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.HasIndex("ActorUserId");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("ReversesEntryId")
+                        .IsUnique()
+                        .HasFilter("\"ReversesEntryId\" IS NOT NULL");
+
+                    b.HasIndex("CourseId", "CreatedAt");
+
+                    b.HasIndex("FacultyId", "CreatedAt");
 
                     b.HasIndex("TargetType", "TargetId");
 
@@ -558,6 +575,11 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("PreviousScore")
                         .HasPrecision(8, 2)
                         .HasColumnType("numeric(8,2)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("Type")
                         .IsRequired()
