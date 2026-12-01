@@ -3,14 +3,17 @@ using System.Globalization;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Grades;
+using SDS.Application.GradingPolicies;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : IGradeService
+public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog, IGradingPolicyReader? policyReader = null) : IGradeService
 {
+    private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
+
     public async Task<GradesResponse?> GetAsync(Guid examId, CancellationToken cancellationToken)
     {
         var data = await LoadAsync(examId, false, cancellationToken);
@@ -164,7 +167,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var calculatedAt = results.Count == 0 ? null : results.Max(item => (DateTime?)item.CalculatedAt);
         var pendingCount = await dbContext.QuestionCancellationSuggestions.CountAsync(item => item.ExamId == examId && item.Status == CancellationSuggestionStatus.Pending, cancellationToken);
         var maximumScore = await dbContext.ExamAnswerKeys.Where(item => item.ExamId == examId).Select(item => (decimal?)item.MaximumScore).SingleOrDefaultAsync(cancellationToken) ?? 100m;
-        var thresholds = await InfrastructureServiceSupport.LoadThresholdsAsync(dbContext, cancellationToken);
+        var thresholds = (await policies.GetForCourseAsync(exam.CourseId, cancellationToken)).Thresholds;
         return new GradeData(exam, students, results, projectGrades, calculatedAt, pendingCount, maximumScore, thresholds);
     }
 

@@ -14,6 +14,8 @@ public interface IAdminService
     Task<PasswordResetApprovalResponse> ApprovePasswordResetAsync(Guid requestId, CancellationToken cancellationToken);
     Task<PasswordResetRequestResponse?> RejectPasswordResetAsync(Guid requestId, CancellationToken cancellationToken);
     Task<GradingPolicyResponse> GetGradingPolicyAsync(CancellationToken cancellationToken);
+    Task<GradingPolicyResponse> GetGradingPolicyAsync(Guid? facultyId, Guid? termId, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<GradingPolicyResponse>> GetGradingPolicyVersionsAsync(Guid? facultyId, CancellationToken cancellationToken);
     Task<GradingPolicyResponse> UpdateGradingPolicyAsync(UpdateGradingPolicyRequest request, CancellationToken cancellationToken);
     Task<OpticalSystemSettingsResponse> GetOpticalSettingsAsync(CancellationToken cancellationToken);
     Task<OpticalSystemSettingsResponse> UpdateOpticalSettingsAsync(UpdateOpticalSystemSettingsRequest request, CancellationToken cancellationToken);

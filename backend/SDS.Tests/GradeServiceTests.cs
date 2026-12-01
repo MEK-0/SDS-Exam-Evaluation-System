@@ -45,7 +45,7 @@ public sealed class GradeServiceTests
     public async Task KK7_H12_NoPolicyFallsBackToDefaultThresholds()
     {
         await using var setup = await CreateSetupAsync();
-        Assert.Empty(setup.Context.GradingPolicies);
+        Assert.Empty(setup.Context.GradingPolicyVersions);
         var result = await new GradeService(setup.Context, new TestCurrentUser(setup.UserId), new AccessPolicy(setup.Context, new TestCurrentUser(setup.UserId)), new AuditLog(setup.Context, new TestCurrentUser(setup.UserId))).CalculateAsync(setup.ExamId, default);
         Assert.Equal("AA", result!.Rows.Single(item => item.StudentNumber == "001").LetterGrade);
         Assert.Equal("BA", result.Rows.Single(item => item.StudentNumber == "002").LetterGrade);

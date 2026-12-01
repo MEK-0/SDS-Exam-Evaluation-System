@@ -124,6 +124,13 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
         return response is null ? NotFound(ApiResponse<AnswerKeyResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<AnswerKeyResponse>.Ok(response, response.IsComplete ? "Cevap anahtarı doğrulandı." : "Cevap anahtarı taslağı kaydedildi."));
     }
 
+    [HttpGet("exams/{examId:guid}/answer-key/versions")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AnswerKeyVersionResponse>>>> GetAnswerKeyVersions(Guid examId, CancellationToken cancellationToken)
+    {
+        var response = await answerKeyService.GetVersionsAsync(examId, cancellationToken);
+        return response is null ? NotFound(ApiResponse<IReadOnlyCollection<AnswerKeyVersionResponse>>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<IReadOnlyCollection<AnswerKeyVersionResponse>>.Ok(response));
+    }
+
     [HttpGet("exams/{examId:guid}/booklets")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AnswerKeyBookletResponse>>>> GetBooklets(Guid examId, CancellationToken cancellationToken)
     {

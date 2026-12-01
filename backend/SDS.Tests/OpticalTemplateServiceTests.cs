@@ -114,7 +114,7 @@ public sealed class OpticalTemplateServiceTests
     [Fact]
     public async Task KK4_K11_ExamWithoutTemplateGetsDefault()
     {
-        await using var setup = await CreateSetupAsync(seed: true);
+        await using var setup = await CreateSetupAsync(seed: true, ownSeededTemplates: true);
         var admin = setup.TemplateService(setup.AdminId, UserRole.Admin);
         var standard = (await admin.GetAllAsync(default)).Single(item => item.IsDefault);
         var exam = await setup.ExamService(setup.InstructorId).CreateExamAsync(setup.CourseId, NewExam(null), default);
@@ -321,7 +321,7 @@ public sealed class OpticalTemplateServiceTests
     [Fact]
     public async Task KK4_Y6_10_AdminOpticalSettingsUpdateCreatesNewDefaultTemplateVersion()
     {
-        await using var setup = await CreateSetupAsync(seed: true);
+        await using var setup = await CreateSetupAsync(seed: true, ownSeededTemplates: true);
         var standard = (await setup.TemplateService(setup.AdminId, UserRole.Admin).GetAllAsync(default)).Single(item => item.IsDefault);
         var request = new UpdateOpticalSystemSettingsRequest
         {
@@ -355,7 +355,7 @@ public sealed class OpticalTemplateServiceTests
     [Fact]
     public async Task KK4_H8_AdminOpticalSettingsAcceptsWindows1254()
     {
-        await using var setup = await CreateSetupAsync(seed: true);
+        await using var setup = await CreateSetupAsync(seed: true, ownSeededTemplates: true);
         var request = new UpdateOpticalSystemSettingsRequest
         {
             StudentNumberStart = 0,
@@ -511,7 +511,7 @@ public sealed class OpticalTemplateServiceTests
         return Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
     }
 
-    private static async Task<TestSetup> CreateSetupAsync(bool seed)
+    private static async Task<TestSetup> CreateSetupAsync(bool seed, bool ownSeededTemplates = false)
     {
         var connection = new SqliteConnection("DataSource=:memory:");
         await connection.OpenAsync();
@@ -530,6 +530,11 @@ public sealed class OpticalTemplateServiceTests
         var setup = new TestSetup(context, connection, admin.Id, instructor.Id, outsider.Id, course.Id);
         if (!seed) return setup;
         await new OpticalTemplateSeeder(context).SeedAsync(default);
+        if (ownSeededTemplates)
+        {
+            foreach (var seeded in await context.OpticalTemplates.ToListAsync()) seeded.FacultyId = department.FacultyId;
+            await context.SaveChangesAsync();
+        }
         var defaultVersion = await context.OpticalTemplates.AsNoTracking().Where(item => item.IsDefault).SelectMany(item => item.Versions).SingleAsync();
         var exam = new Exam { Id = Guid.NewGuid(), CourseId = course.Id, ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateVersionId = defaultVersion.Id, CreatedAt = DateTime.UtcNow };
         context.Exams.Add(exam);

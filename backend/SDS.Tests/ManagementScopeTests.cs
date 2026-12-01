@@ -163,12 +163,14 @@ public sealed class ManagementScopeTests
             (typeof(OrganizationController), "GrantDean"),
             (typeof(OrganizationController), "RevokeDean"),
             (typeof(AdminController), "GetGradingPolicy"),
+            (typeof(AdminController), "GetGradingPolicyVersions"),
             (typeof(AdminController), "UpdateGradingPolicy"),
             (typeof(AdminController), "GetOpticalSettings"),
             (typeof(AdminController), "UpdateOpticalSettings"),
             (typeof(OpticalTemplatesController), "Create"),
             (typeof(OpticalTemplatesController), "Update"),
-            (typeof(OpticalTemplatesController), "SetDefault")
+            (typeof(OpticalTemplatesController), "SetDefault"),
+            (typeof(OpticalTemplatesController), "Copy")
         };
 
         foreach (var (controller, name) in expected)

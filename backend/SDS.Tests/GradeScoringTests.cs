@@ -154,7 +154,7 @@ public sealed class GradeScoringTests
     public async Task KK7_H12_GradeScreenUsesPolicyThresholds()
     {
         await using var fixture = await ScoringFixture.CreateAsync();
-        fixture.Context.GradingPolicies.Add(new GradingPolicy { Id = Guid.NewGuid(), AaMinimum = 95, BaMinimum = 85, BbMinimum = 80, CbMinimum = 70, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, UpdatedAt = DateTime.UtcNow });
+        TestInstitution.AddPolicyForFirstTerm(fixture.Context, 95, 85, 80, 70, 60, 50);
         await fixture.Context.SaveChangesAsync();
         await fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 10, ("A", "AAAAAAAAAA")));
         await fixture.AddStudentAsync("001", "A", "AAAAAAAAAA");

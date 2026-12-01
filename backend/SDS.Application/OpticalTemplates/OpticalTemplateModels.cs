@@ -22,6 +22,13 @@ public sealed class SaveOpticalTemplateRequest
     public char DoubleMarkChar { get; set; } = '*';
     public OpticalEncodingMode EncodingMode { get; set; } = OpticalEncodingMode.Auto;
     public bool IsDefault { get; set; }
+    public Guid? FacultyId { get; set; }
+}
+
+public sealed class CopyOpticalTemplateRequest
+{
+    [MaxLength(160)] public string? Name { get; set; }
+    public Guid? FacultyId { get; set; }
 }
 
 public sealed class BindExamTemplateRequest
@@ -45,9 +52,14 @@ public sealed record OpticalTemplateVersionResponse(
     char BlankMarkChar,
     char DoubleMarkChar,
     OpticalEncodingMode EncodingMode,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    Guid? CreatedByUserId = null,
+    string CreatedByName = "");
 
-public sealed record OpticalTemplateResponse(Guid Id, string Name, bool IsDefault, int VersionCount, OpticalTemplateVersionResponse CurrentVersion, DateTime CreatedAt);
+public sealed record OpticalTemplateResponse(Guid Id, string Name, bool IsDefault, int VersionCount, OpticalTemplateVersionResponse CurrentVersion, DateTime CreatedAt, Guid? FacultyId = null, string FacultyName = "")
+{
+    public bool IsSystem => FacultyId is null;
+}
 
 public interface IOpticalTemplateService
 {
@@ -55,5 +67,7 @@ public interface IOpticalTemplateService
     Task<OpticalTemplateResponse> CreateAsync(SaveOpticalTemplateRequest request, CancellationToken cancellationToken);
     Task<OpticalTemplateResponse?> UpdateAsync(Guid templateId, SaveOpticalTemplateRequest request, CancellationToken cancellationToken);
     Task<OpticalTemplateResponse?> SetDefaultAsync(Guid templateId, CancellationToken cancellationToken);
+    Task<OpticalTemplateResponse?> CopyAsync(Guid templateId, CopyOpticalTemplateRequest request, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<OpticalTemplateVersionResponse>?> GetVersionsAsync(Guid templateId, CancellationToken cancellationToken);
     Task<ExamResponse?> BindToExamAsync(Guid examId, Guid templateId, CancellationToken cancellationToken);
 }

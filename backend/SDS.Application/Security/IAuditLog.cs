@@ -27,6 +27,7 @@ public static class AuditActions
     public const string DepartmentHeadAssigned = "DepartmentHeadAssigned";
     public const string DepartmentHeadRemoved = "DepartmentHeadRemoved";
     public const string TermStatusChanged = "TermStatusChanged";
+    public const string OpticalTemplateCopied = "OpticalTemplateCopied";
     public const string LoginSucceeded = "LoginSucceeded";
     public const string LoginFailed = "LoginFailed";
     public const string PasswordChanged = "PasswordChanged";

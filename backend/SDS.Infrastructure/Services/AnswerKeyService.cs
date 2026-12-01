@@ -1,4 +1,6 @@
 // Cevap anahtarını doğrular, kaydeder ve kitapçık soru eşleşmelerini yönetir.
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Security;
@@ -7,8 +9,10 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog) : IAnswerKeyService
+public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog, ICurrentUser? currentUser = null) : IAnswerKeyService
 {
+    private static readonly JsonSerializerOptions ContentOptions = new() { Converters = { new JsonStringEnumConverter() } };
+
     public async Task<AnswerKeyResponse?> GetAsync(Guid examId, CancellationToken cancellationToken)
     {
         var exam = await GetAccessibleExamAsync(examId, false, cancellationToken);
@@ -38,6 +42,8 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         }
         var answerKey = CreateAnswerKey(examId, request, snapshot);
         dbContext.ExamAnswerKeys.Add(answerKey);
+        var versionNo = (await dbContext.ExamAnswerKeyVersions.Where(item => item.ExamId == examId).MaxAsync(item => (int?)item.VersionNo, cancellationToken) ?? 0) + 1;
+        dbContext.ExamAnswerKeyVersions.Add(new ExamAnswerKeyVersion { Id = Guid.NewGuid(), ExamId = examId, VersionNo = versionNo, Status = answerKey.Status, MaximumScore = answerKey.MaximumScore, QuestionCount = answerKey.QuestionCount, ContentJson = JsonSerializer.Serialize(request, ContentOptions), CreatedAt = DateTime.UtcNow, CreatedByUserId = currentUser?.Get().Id });
         await dbContext.SaveChangesAsync(cancellationToken);
         var restoredMappings = RestoreMappings(examId, answerKey, snapshot);
         var droppedLinks = RestoreOutcomeLinks(examId, answerKey, snapshot);
@@ -47,6 +53,23 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToResponse(answerKey, await LoadSuggestionsAsync(examId, cancellationToken), droppedLinks);
+    }
+
+    public async Task<IReadOnlyCollection<AnswerKeyVersionResponse>?> GetVersionsAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        var exam = await GetAccessibleExamAsync(examId, false, cancellationToken);
+        if (exam is null) return null;
+        var versions = await dbContext.ExamAnswerKeyVersions.AsNoTracking()
+            .Where(item => item.ExamId == examId)
+            .OrderByDescending(item => item.VersionNo)
+            .Select(item => new { item.Id, item.VersionNo, item.Status, item.MaximumScore, item.QuestionCount, item.CreatedAt, item.CreatedByUserId })
+            .ToListAsync(cancellationToken);
+        var userIds = versions.Where(item => item.CreatedByUserId.HasValue).Select(item => item.CreatedByUserId!.Value).Distinct().ToList();
+        var names = await dbContext.Users.AsNoTracking().Where(item => userIds.Contains(item.Id)).ToDictionaryAsync(item => item.Id, item => item.DisplayName, cancellationToken);
+        var currentNo = versions.Count == 0 ? 0 : versions.Max(item => item.VersionNo);
+        return versions
+            .Select(item => new AnswerKeyVersionResponse(item.Id, item.VersionNo, item.Status, item.MaximumScore, item.QuestionCount, item.CreatedAt, item.CreatedByUserId, item.CreatedByUserId.HasValue && names.TryGetValue(item.CreatedByUserId.Value, out var name) ? name : string.Empty, item.VersionNo == currentNo))
+            .ToList();
     }
 
     private async Task<KeySnapshot> TakeSnapshotAsync(Guid examId, ExamAnswerKey? existing, CancellationToken cancellationToken)

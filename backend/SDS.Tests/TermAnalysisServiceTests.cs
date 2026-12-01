@@ -103,7 +103,7 @@ public sealed class TermAnalysisServiceTests
     public async Task KK7_H12_TermReportUsesPolicyThresholds()
     {
         await using var setup = await TermSetup.CreateAsync();
-        setup.Context.GradingPolicies.Add(new GradingPolicy { Id = Guid.NewGuid(), AaMinimum = 95, BaMinimum = 85, BbMinimum = 80, CbMinimum = 70, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, UpdatedAt = DateTime.UtcNow });
+        TestInstitution.AddPolicyForFirstTerm(setup.Context, 95, 85, 80, 70, 60, 50);
         await setup.Context.SaveChangesAsync();
         await setup.AddExamAsync(ExamType.Midterm, ExamStatus.Completed, 0, ("111111111", 90m));
         await setup.AddExamAsync(ExamType.Final, ExamStatus.Completed, 1, ("111111111", 90m));

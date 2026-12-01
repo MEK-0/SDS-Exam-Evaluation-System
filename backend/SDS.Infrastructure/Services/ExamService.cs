@@ -37,7 +37,7 @@ public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPoli
     {
         if (!await accessPolicy.CanEditCourseAsync(courseId, cancellationToken)) return null;
         if (!Enum.IsDefined(request.ExamType) || !Enum.IsDefined(request.EvaluationType)) throw new ArgumentException("Geçersiz sınav veya değerlendirme türü.");
-        var version = await ResolveTemplateVersionAsync(request.OpticalTemplateId, cancellationToken);
+        var version = await ResolveTemplateVersionAsync(courseId, request.OpticalTemplateId, cancellationToken);
         var exam = new Exam
         {
             Id = Guid.NewGuid(),
@@ -53,9 +53,10 @@ public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPoli
         return InfrastructureServiceSupport.ToResponse(exam, version);
     }
 
-    private async Task<OpticalTemplateVersion> ResolveTemplateVersionAsync(Guid? templateId, CancellationToken cancellationToken)
+    private async Task<OpticalTemplateVersion> ResolveTemplateVersionAsync(Guid courseId, Guid? templateId, CancellationToken cancellationToken)
     {
-        var templates = dbContext.OpticalTemplates.AsNoTracking();
+        var facultyId = await dbContext.Courses.AsNoTracking().Where(item => item.Id == courseId).Select(item => item.Department.FacultyId).SingleAsync(cancellationToken);
+        var templates = dbContext.OpticalTemplates.AsNoTracking().Where(item => item.FacultyId == null || item.FacultyId == facultyId);
         var template = templateId.HasValue
             ? await templates.SingleOrDefaultAsync(item => item.Id == templateId.Value, cancellationToken)
             : await templates.SingleOrDefaultAsync(item => item.IsDefault, cancellationToken);
@@ -63,7 +64,7 @@ public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPoli
         {
             throw templateId.HasValue
                 ? new KeyNotFoundException("Seçilen optik şablon bulunamadı.")
-                : new InvalidOperationException("Varsayılan optik şablon tanımlı değil. Önce bir optik şablonu varsayılan yapın.");
+                : new InvalidOperationException("Fakülteniz için varsayılan optik şablon tanımlı değil. Önce bir optik şablonu varsayılan yapın ya da şablon seçin.");
         }
 
         var version = await dbContext.OpticalTemplateVersions
