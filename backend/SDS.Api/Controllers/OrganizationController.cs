@@ -19,6 +19,7 @@ public sealed class OrganizationController(IOrganizationService organizationServ
     }
 
     [HttpPost("academic-years")]
+    [NotAuditedMutation("Takvim tanımı; not, sonuç veya yetki üretmez.")]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<AcademicYearNode>>> CreateAcademicYear(CreateAcademicYearRequest request, CancellationToken cancellationToken)
     {
@@ -27,6 +28,7 @@ public sealed class OrganizationController(IOrganizationService organizationServ
     }
 
     [HttpPost("terms")]
+    [NotAuditedMutation("Takvim tanımı; not, sonuç veya yetki üretmez, dönem durumu değişikliği ayrıca denetlenir.")]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<TermNode>>> CreateTerm(CreateTermRequest request, CancellationToken cancellationToken)
     {
@@ -37,6 +39,7 @@ public sealed class OrganizationController(IOrganizationService organizationServ
     }
 
     [HttpPut("terms/{termId:guid}/status")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<TermNode>>> ChangeTermStatus(Guid termId, ChangeTermStatusRequest request, CancellationToken cancellationToken)
     {
@@ -47,6 +50,7 @@ public sealed class OrganizationController(IOrganizationService organizationServ
     }
 
     [HttpPost("faculties/{facultyId:guid}/departments")]
+    [NotAuditedMutation("Bölüm yapısı tanımı; yetki ataması ayrıca denetlenir.")]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<DepartmentNode>>> CreateDepartment(Guid facultyId, SaveDepartmentRequest request, CancellationToken cancellationToken)
     {
@@ -57,6 +61,7 @@ public sealed class OrganizationController(IOrganizationService organizationServ
     }
 
     [HttpPut("departments/{departmentId:guid}")]
+    [NotAuditedMutation("Bölüm adı değişikliği; yetki ve not etkilemez.")]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<DepartmentNode>>> RenameDepartment(Guid departmentId, SaveDepartmentRequest request, CancellationToken cancellationToken)
     {
@@ -67,6 +72,7 @@ public sealed class OrganizationController(IOrganizationService organizationServ
     }
 
     [HttpPost("departments/{departmentId:guid}/heads")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<RoleAssignmentResponse>>> AssignDepartmentHead(Guid departmentId, AssignRoleRequest request, CancellationToken cancellationToken)
     {
@@ -77,6 +83,7 @@ public sealed class OrganizationController(IOrganizationService organizationServ
     }
 
     [HttpDelete("departments/{departmentId:guid}/heads/{userId:guid}")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<object>>> RemoveDepartmentHead(Guid departmentId, Guid userId, CancellationToken cancellationToken)
     {
@@ -86,6 +93,7 @@ public sealed class OrganizationController(IOrganizationService organizationServ
     }
 
     [HttpPost("faculties/{facultyId:guid}/deans")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<RoleAssignmentResponse>>> GrantDean(Guid facultyId, AssignRoleRequest request, CancellationToken cancellationToken)
     {
@@ -96,6 +104,7 @@ public sealed class OrganizationController(IOrganizationService organizationServ
     }
 
     [HttpDelete("faculties/{facultyId:guid}/deans/{userId:guid}")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<object>>> RevokeDean(Guid facultyId, Guid userId, CancellationToken cancellationToken)
     {

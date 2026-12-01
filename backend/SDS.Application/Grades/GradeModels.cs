@@ -11,6 +11,7 @@ public sealed record GradeOperationResponse(GradesResponse Grades, IReadOnlyColl
 public sealed class UpdateGradeRequest
 {
     public decimal AdjustedScore { get; set; }
+    public string Reason { get; set; } = string.Empty;
 }
 
 public sealed class BonusRequest
@@ -18,6 +19,7 @@ public sealed class BonusRequest
     public List<Guid> ImportedStudentIds { get; set; } = [];
     public decimal Amount { get; set; }
     public string IdempotencyKey { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
 }
 
 public sealed record ProjectGradeImportResponse(GradesResponse Grades, int ImportedCount, IReadOnlyCollection<string> Issues);

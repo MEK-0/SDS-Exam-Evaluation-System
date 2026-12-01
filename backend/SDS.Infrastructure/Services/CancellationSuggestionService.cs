@@ -8,7 +8,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IGradeService gradeService) : ICancellationSuggestionService
+public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IGradeService gradeService, IAuditLog auditLog) : ICancellationSuggestionService
 {
     public async Task<CancellationSuggestionsResponse?> GetAsync(Guid examId, CancellationToken cancellationToken)
     {
@@ -27,11 +27,13 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
         if (target is null) throw new InvalidOperationException($"{suggestion.TargetBookletCode} kitapçığındaki {suggestion.TargetQuestionNumber}. soru bulunamadı; öneri uygulanamaz.");
         await using (var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken))
         {
+            var previousState = $"{target.Status}|{target.CancellationPolicy}";
             target.Status = ExamQuestionStatus.Cancelled;
             target.CancellationPolicy = suggestion.Policy;
             suggestion.Status = CancellationSuggestionStatus.Approved;
             suggestion.DecidedAt = DateTime.UtcNow;
             suggestion.DecidedByUserId = currentUser.Get().Id;
+            await auditLog.WriteAsync(AuditActions.CancellationApproved, "CancellationSuggestion", suggestion.Id, previousState, $"{target.Status}|{target.CancellationPolicy}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
             await dbContext.SaveChangesAsync(cancellationToken);
             if (await dbContext.ExamResults.AnyAsync(item => item.ExamId == examId, cancellationToken)) await gradeService.CalculateAsync(examId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -47,6 +49,7 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
         suggestion.Status = CancellationSuggestionStatus.Rejected;
         suggestion.DecidedAt = DateTime.UtcNow;
         suggestion.DecidedByUserId = currentUser.Get().Id;
+        await auditLog.WriteAsync(AuditActions.CancellationRejected, "CancellationSuggestion", suggestion.Id, CancellationSuggestionStatus.Pending.ToString(), CancellationSuggestionStatus.Rejected.ToString(), null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         return await BuildResponseAsync(examId, cancellationToken);
     }

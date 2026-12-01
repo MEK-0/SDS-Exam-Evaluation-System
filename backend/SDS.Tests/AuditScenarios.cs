@@ -1,0 +1,264 @@
+// K29 kapsam testi için her controller eyleminin sentetik istek senaryosunu tanımlar.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using SDS.Api.Controllers;
+using SDS.Api.Models;
+using SDS.Application.Admin;
+using SDS.Application.AnswerKeys;
+using SDS.Application.Audit;
+using SDS.Application.Auth;
+using SDS.Application.Courses;
+using SDS.Application.Exams;
+using SDS.Application.Grades;
+using SDS.Application.LearningOutcomes;
+using SDS.Application.Matching;
+using SDS.Application.OpenEnded;
+using SDS.Application.Organization;
+using SDS.Application.OpticalTemplates;
+using SDS.Application.Security;
+using SDS.Domain.Entities;
+
+namespace SDS.Tests;
+
+internal static class AuditScenarios
+{
+    private const string Reason = "Sentetik istek gerekçesi";
+
+    public static readonly IReadOnlyDictionary<string, Func<AuditScenarioHost, Task>> All = new Dictionary<string, Func<AuditScenarioHost, Task>>
+    {
+        ["AuthController.Login"] = host =>
+        {
+            host.AsAnonymous();
+            return host.ActAsync(() => host.Controller<AuthController>().Login(new LoginRequest { Username = "bilinmeyen@sds.local", Password = "Yanlis.Parola1" }, default), requireOk: false);
+        },
+        ["AuthController.ForgotPassword"] = host =>
+        {
+            host.AsAnonymous();
+            return host.ActAsync(() => host.Controller<AuthController>().ForgotPassword(new ForgotPasswordRequest { Username = "bilinmeyen@sds.local" }, default));
+        },
+        ["AuthController.ChangePassword"] = async host =>
+        {
+            var userId = await host.AddUserWithPasswordAsync("Eski.Parola1");
+            host.AsUser(userId);
+            await host.ActAsync(() => host.Controller<AuthController>().ChangePassword(new ChangePasswordRequest { CurrentPassword = "Eski.Parola1", NewPassword = "Yeni.Parola2" }, default));
+        },
+        ["AdminController.CreateUser"] = host => host.ActAsync(() => host.Controller<AdminController>().CreateUser(new CreateManagedUserRequest { FirstName = "Yeni", LastName = "Kişi", Username = "yenikisi@sds.local", Role = UserRole.Instructor, DepartmentId = host.Fixture.OwnDepartmentId }, default)),
+        ["AdminController.UpdateUser"] = host => host.ActAsync(() => host.Controller<AdminController>().UpdateUser(host.Fixture.NewcomerId, new UpdateManagedUserRequest { FirstName = "Güncel", LastName = "Kişi", Username = "yeni1@sds.local", Role = UserRole.Instructor, DepartmentId = host.Fixture.OwnDepartmentId, IsActive = true }, default)),
+        ["AdminController.AssignCourse"] = host => host.ActAsync(() => host.Controller<AdminController>().AssignCourse(host.Fixture.SecondNewcomerId, host.Fixture.CourseId, default)),
+        ["AdminController.RemoveCourse"] = host => host.ActAsync(() => host.Controller<AdminController>().RemoveCourse(host.Fixture.NewcomerId, host.Fixture.CourseId, default)),
+        ["AdminController.ApprovePasswordReset"] = async host =>
+        {
+            var requestId = await AddResetRequestAsync(host);
+            await host.ActAsync(() => host.Controller<AdminController>().ApprovePasswordReset(requestId, default));
+        },
+        ["AdminController.RejectPasswordReset"] = async host =>
+        {
+            var requestId = await AddResetRequestAsync(host);
+            await host.ActAsync(() => host.Controller<AdminController>().RejectPasswordReset(requestId, default));
+        },
+        ["AdminController.UpdateGradingPolicy"] = host => host.ActAsync(() => host.Controller<AdminController>().UpdateGradingPolicy(new UpdateGradingPolicyRequest { AaMinimum = 90, BaMinimum = 85, BbMinimum = 80, CbMinimum = 70, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60 }, default)),
+        ["AdminController.UpdateOpticalSettings"] = async host =>
+        {
+            await host.Service<IOpticalTemplateService>().SetDefaultAsync(host.Fixture.TemplateId, default);
+            await host.ActAsync(() => host.Controller<AdminController>().UpdateOpticalSettings(new UpdateOpticalSystemSettingsRequest { StudentNumberStart = 0, StudentNumberLength = 9, BookletTypeStart = 9, BookletTypeLength = 1, AnswersStart = 10, AnswersLength = 25, EncodingName = "utf-8" }, default));
+        },
+        ["AuditController.Undo"] = async host =>
+        {
+            var students = await host.AddScoredExamAsync();
+            await host.Service<IGradeService>().UpdateAsync(host.Fixture.ExamId, students.StudentOne, new UpdateGradeRequest { AdjustedScore = 40, Reason = Reason }, default);
+            var entryId = await host.Context.AuditEntries.Where(item => item.Action == AuditActions.GradeAdjusted).Select(item => item.Id).SingleAsync();
+            await host.ActAsync(() => host.Controller<AuditController>().Undo(entryId, new UndoAuditEntryRequest { Reason = Reason }, default));
+        },
+        ["CoursesController.CreateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().CreateCourse(new CreateCourseRequest { Code = "YENI101", Name = "Yeni ders", AcademicYearId = host.Fixture.AcademicYearId, DepartmentId = host.Fixture.OwnDepartmentId }, default)),
+        ["CoursesController.UpdateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().UpdateCourse(host.Fixture.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Yeni ad", AcademicYearId = host.Fixture.AcademicYearId }, default)),
+        ["CoursesController.AssignInstructor"] = host => host.ActAsync(() => host.Controller<CoursesController>().AssignInstructor(host.Fixture.CourseId, new AssignInstructorRequest(host.Fixture.SecondNewcomerId), default)),
+        ["CoursesController.AddAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().AddAssistant(host.Fixture.CourseId, new AddAssistantRequest(host.Fixture.SecondNewcomerId), default)),
+        ["CoursesController.RemoveAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().RemoveAssistant(host.Fixture.CourseId, host.Fixture.NewcomerId, default)),
+        ["ExamsController.CreateExam"] = host => host.ActAsync(() => host.Controller<ExamsController>().CreateExam(host.Fixture.CourseId, new CreateExamRequest { ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateId = host.Fixture.TemplateId }, default)),
+        ["ExamsController.UploadFiles"] = host => host.ActAsync(() => host.Controller<ExamsController>().UploadFiles(host.Fixture.ExamId, new ExamFileUploadRequest
+        {
+            OpticalFile = AuditScenarioHost.TextFile("optik.txt", "100000001AABABABABABABABABABABABABA\n"),
+            ClassListFiles = [AuditScenarioHost.Workbook("sinif.xlsx", ["Öğrenci No", "Ad", "Soyad"], [AuditScenarioHost.ClassNumberOne, "Ali", "Kaya"])]
+        }, default)),
+        ["ExamsController.UploadOpenEndedClassList"] = async host =>
+        {
+            var examId = await host.AddOpenEndedExamAsync(false);
+            await host.ActAsync(() => host.Controller<ExamsController>().UploadOpenEndedClassList(examId, [AuditScenarioHost.Workbook("sinif.xlsx", ["Öğrenci No", "Ad", "Soyad"], [AuditScenarioHost.ClassNumberOne, "Ali", "Kaya"])], default));
+        },
+        ["ExamsController.RemoveFiles"] = host => host.ActAsync(() => host.Controller<ExamsController>().RemoveFiles(host.Fixture.ExamId, "optical", default)),
+        ["ExamsController.UpdateAnswerKey"] = host => host.ActAsync(() => host.Controller<ExamsController>().UpdateAnswerKey(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default)),
+        ["ExamsController.UpdateBooklets"] = host => host.ActAsync(() => host.Controller<ExamsController>().UpdateBooklets(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default)),
+        ["ExamsController.RunMatching"] = async host =>
+        {
+            await host.AddUnmatchedStudentsAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().RunMatching(host.Fixture.ExamId, default));
+        },
+        ["ExamsController.CreateManualMatch"] = async host =>
+        {
+            var students = await host.AddUnmatchedStudentsAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().CreateManualMatch(host.Fixture.ExamId, new ManualMatchRequest { ImportedStudentId = students.StudentTwo, OpticalExamRecordId = host.SimilarRecordId }, default));
+        },
+        ["ExamsController.MarkAbsent"] = async host =>
+        {
+            var students = await host.AddUnmatchedStudentsAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().MarkAbsent(host.Fixture.ExamId, new MarkAbsentRequest { ImportedStudentId = students.StudentThree }, default));
+        },
+        ["ExamsController.IgnoreOptical"] = async host =>
+        {
+            await host.AddUnmatchedStudentsAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().IgnoreOptical(host.Fixture.ExamId, new IgnoreOpticalRequest { OpticalExamRecordId = host.StrayRecordId }, default));
+        },
+        ["ExamsController.AcceptMatchSuggestion"] = async host =>
+        {
+            var students = await host.AddUnmatchedStudentsAsync();
+            await host.Service<IStudentMatchingService>().RunAsync(host.Fixture.ExamId, default);
+            await host.ActAsync(() => host.Controller<ExamsController>().AcceptMatchSuggestion(host.Fixture.ExamId, new AcceptSuggestionRequest { ImportedStudentId = students.StudentTwo, OpticalExamRecordId = host.SimilarRecordId }, default));
+        },
+        ["ExamsController.AcceptAbsentSuggestions"] = async host =>
+        {
+            await host.AddUnmatchedStudentsAsync();
+            await host.Service<IStudentMatchingService>().RunAsync(host.Fixture.ExamId, default);
+            await host.ActAsync(() => host.Controller<ExamsController>().AcceptAbsentSuggestions(host.Fixture.ExamId, default));
+        },
+        ["ExamsController.RemoveManualMatch"] = async host =>
+        {
+            var students = await host.AddUnmatchedStudentsAsync();
+            await host.Service<IStudentMatchingService>().CreateManualAsync(host.Fixture.ExamId, new ManualMatchRequest { ImportedStudentId = students.StudentTwo, OpticalExamRecordId = host.SimilarRecordId }, default);
+            var matchId = await host.Context.StudentMatches.Where(item => item.ImportedStudentId == students.StudentTwo).Select(item => item.Id).SingleAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().RemoveManualMatch(host.Fixture.ExamId, matchId, default));
+        },
+        ["ExamsController.ConfirmMatching"] = async host =>
+        {
+            await host.AddMatchedStudentsAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().ConfirmMatching(host.Fixture.ExamId, default));
+        },
+        ["ExamsController.CalculateGrades"] = async host =>
+        {
+            await host.AddMatchedStudentsAsync();
+            await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default);
+            await host.ActAsync(() => host.Controller<ExamsController>().CalculateGrades(host.Fixture.ExamId, default));
+        },
+        ["ExamsController.UpdateGrade"] = async host =>
+        {
+            var students = await host.AddScoredExamAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().UpdateGrade(host.Fixture.ExamId, students.StudentOne, new UpdateGradeRequest { AdjustedScore = 40, Reason = Reason }, default));
+        },
+        ["ExamsController.AddBonus"] = async host =>
+        {
+            var students = await host.AddScoredExamAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().AddBonus(host.Fixture.ExamId, new BonusRequest { ImportedStudentIds = [students.StudentOne], Amount = 5, IdempotencyKey = "bonus-k29", Reason = Reason }, default));
+        },
+        ["ExamsController.ImportProjectGrades"] = async host =>
+        {
+            await host.AddScoredExamAsync();
+            var file = AuditScenarioHost.Workbook("proje.xlsx", ["Öğrenci No", "Proje Notu"], [AuditScenarioHost.ClassNumberOne, "80"]);
+            await host.ActAsync(() => host.Controller<ExamsController>().ImportProjectGrades(host.Fixture.ExamId, file, default));
+        },
+        ["ExamsController.CreateLearningOutcome"] = host => host.ActAsync(() => host.Controller<ExamsController>().CreateLearningOutcome(host.Fixture.CourseId, new CreateLearningOutcomeRequest { Description = "Temel kavramları uygular" }, default)),
+        ["ExamsController.SaveBookletMappings"] = async host =>
+        {
+            await host.AddScoredExamAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().SaveBookletMappings(host.Fixture.ExamId, new SaveBookletQuestionMappingsRequest(), default));
+        },
+        ["ExamsController.ApproveCancellationSuggestion"] = async host =>
+        {
+            var suggestionId = await AddSuggestionAsync(host);
+            await host.ActAsync(() => host.Controller<ExamsController>().ApproveCancellationSuggestion(host.Fixture.ExamId, suggestionId, default));
+        },
+        ["ExamsController.RejectCancellationSuggestion"] = async host =>
+        {
+            var suggestionId = await AddSuggestionAsync(host);
+            await host.ActAsync(() => host.Controller<ExamsController>().RejectCancellationSuggestion(host.Fixture.ExamId, suggestionId, default));
+        },
+        ["ExamsController.ApplyReverseBookletMapping"] = async host =>
+        {
+            await host.AddScoredExamAsync();
+            await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB"), ("B", "BA")), default);
+            await host.ActAsync(() => host.Controller<ExamsController>().ApplyReverseBookletMapping(host.Fixture.ExamId, new ReverseBookletMappingRequest { BookletCode = "B" }, default));
+        },
+        ["ExamsController.SaveLearningOutcomeMappings"] = async host =>
+        {
+            await host.AddScoredExamAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().SaveLearningOutcomeMappings(host.Fixture.ExamId, new SaveLearningOutcomeMappingsRequest(), default));
+        },
+        ["ExamsController.CompleteExam"] = async host =>
+        {
+            await host.AddScoredExamAsync();
+            await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB"), ("B", "BA")), default);
+            await host.Service<IGradeService>().CalculateAsync(host.Fixture.ExamId, default);
+            var outcomes = host.Service<ILearningOutcomeService>();
+            var outcome = await outcomes.CreateOutcomeAsync(host.Fixture.CourseId, new CreateLearningOutcomeRequest { Description = "Temel kavramları uygular" }, default);
+            var reverse = await outcomes.ApplyReverseMappingAsync(host.Fixture.ExamId, new ReverseBookletMappingRequest { BookletCode = "B" }, default);
+            var request = new CompleteExamRequest
+            {
+                BookletMappings = new SaveBookletQuestionMappingsRequest { Mappings = reverse!.BookletMappings.Select(item => new BookletMappingInput { ReferenceBookletCode = item.ReferenceBookletCode, BookletCode = item.BookletCode, Items = item.Items.Select(mapping => new BookletQuestionMappingItem(mapping.ReferenceQuestionNumber, mapping.BookletQuestionNumber)).ToList() }).ToList() },
+                LearningOutcomeMappings = new SaveLearningOutcomeMappingsRequest { Mappings = [new LearningOutcomeQuestionMapInput { LearningOutcomeId = outcome!.Id, QuestionNumbers = [1, 2] }] }
+            };
+            await host.ActAsync(() => host.Controller<ExamsController>().CompleteExam(host.Fixture.ExamId, request, default));
+        },
+        ["ExamsController.SaveOpenEndedSettings"] = async host =>
+        {
+            var examId = await host.AddOpenEndedExamAsync(true);
+            await host.ActAsync(() => host.Controller<ExamsController>().SaveOpenEndedSettings(examId, new SaveOpenEndedSettingsRequest { QuestionCount = 3, MaximumScore = 100 }, default));
+        },
+        ["ExamsController.SaveOpenEndedGrade"] = async host =>
+        {
+            var examId = await host.AddOpenEndedExamAsync(true);
+            await host.Service<IOpenEndedService>().SaveSettingsAsync(examId, new SaveOpenEndedSettingsRequest { QuestionCount = 3, MaximumScore = 100 }, default);
+            var studentId = await host.Context.ImportedStudents.Where(item => item.ExamImport.ExamId == examId).Select(item => item.Id).SingleAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().SaveOpenEndedGrade(examId, studentId, new OpenEndedGradeRequest { RawScore = 75, Reason = Reason }, default));
+        },
+        ["ExamsController.ImportOpenEndedGrades"] = async host =>
+        {
+            var examId = await host.AddOpenEndedExamAsync(true);
+            await host.Service<IOpenEndedService>().SaveSettingsAsync(examId, new SaveOpenEndedSettingsRequest { QuestionCount = 3, MaximumScore = 100 }, default);
+            var file = AuditScenarioHost.Workbook("not.xlsx", ["Öğrenci No", "Sınav Notu"], [AuditScenarioHost.ClassNumberOne, "70"]);
+            await host.ActAsync(() => host.Controller<ExamsController>().ImportOpenEndedGrades(examId, file, default));
+        },
+        ["OpticalTemplatesController.Create"] = host => host.ActAsync(() => host.Controller<OpticalTemplatesController>().Create(TemplateRequest("Yeni şablon"), default)),
+        ["OpticalTemplatesController.Update"] = host => host.ActAsync(() => host.Controller<OpticalTemplatesController>().Update(host.Fixture.TemplateId, TemplateRequest("Güncel şablon"), default)),
+        ["OpticalTemplatesController.SetDefault"] = host => host.ActAsync(() => host.Controller<OpticalTemplatesController>().SetDefault(host.Fixture.TemplateId, default)),
+        ["OpticalTemplatesController.BindToExam"] = async host =>
+        {
+            var other = await host.Service<IOpticalTemplateService>().CreateAsync(TemplateRequest("Bağlanacak şablon"), default);
+            var import = await host.Context.ExamImports.SingleAsync(item => item.ExamId == host.Fixture.ExamId);
+            import.OpticalFileName = string.Empty;
+            await host.Context.SaveChangesAsync();
+            await host.ActAsync(() => host.Controller<OpticalTemplatesController>().BindToExam(host.Fixture.ExamId, new BindExamTemplateRequest { TemplateId = other.Id }, default));
+        },
+        ["OrganizationController.CreateAcademicYear"] = host => host.ActAsync(() => host.Controller<OrganizationController>().CreateAcademicYear(new CreateAcademicYearRequest { Name = "2027-2028", IsActive = false }, default)),
+        ["OrganizationController.CreateTerm"] = host => host.ActAsync(() => host.Controller<OrganizationController>().CreateTerm(new CreateTermRequest { AcademicYearId = host.Fixture.AcademicYearId, Season = TermSeason.Spring }, default)),
+        ["OrganizationController.ChangeTermStatus"] = host => host.ActAsync(() => host.Controller<OrganizationController>().ChangeTermStatus(host.Fixture.TermId, new ChangeTermStatusRequest { Status = TermStatus.Closed }, default)),
+        ["OrganizationController.CreateDepartment"] = host => host.ActAsync(() => host.Controller<OrganizationController>().CreateDepartment(host.Fixture.OwnFacultyId, new SaveDepartmentRequest { Name = "Yeni Bölüm" }, default)),
+        ["OrganizationController.RenameDepartment"] = host => host.ActAsync(() => host.Controller<OrganizationController>().RenameDepartment(host.Fixture.OtherDepartmentId, new SaveDepartmentRequest { Name = "Yeni Ad" }, default)),
+        ["OrganizationController.AssignDepartmentHead"] = host => host.ActAsync(() => host.Controller<OrganizationController>().AssignDepartmentHead(host.Fixture.OwnDepartmentId, new AssignRoleRequest { UserId = host.Fixture.NewcomerId }, default)),
+        ["OrganizationController.RemoveDepartmentHead"] = host => host.ActAsync(() => host.Controller<OrganizationController>().RemoveDepartmentHead(host.Fixture.OwnDepartmentId, host.Fixture.SecondOwnHeadId, default)),
+        ["OrganizationController.GrantDean"] = host => host.ActAsync(() => host.Controller<OrganizationController>().GrantDean(host.Fixture.OwnFacultyId, new AssignRoleRequest { UserId = host.Fixture.NewcomerId }, default)),
+        ["OrganizationController.RevokeDean"] = host => host.ActAsync(() => host.Controller<OrganizationController>().RevokeDean(host.Fixture.OwnFacultyId, host.Fixture.UserId(AccessRole.DeanWithoutStaff), default))
+    };
+
+    private static SaveOpticalTemplateRequest TemplateRequest(string name)
+    {
+        return new SaveOpticalTemplateRequest { Name = name, StudentNumberStart = 0, StudentNumberLength = 9, BookletTypeStart = 9, BookletTypeLength = 1, AnswersStart = 10, AnswersLength = 25 };
+    }
+
+    private static async Task<Guid> AddResetRequestAsync(AuditScenarioHost host)
+    {
+        var request = new PasswordResetRequest { Id = Guid.NewGuid(), UserId = host.Fixture.NewcomerId, Status = PasswordResetRequestStatus.Pending, RequestedAt = DateTime.UtcNow };
+        host.Context.PasswordResetRequests.Add(request);
+        await host.Context.SaveChangesAsync();
+        return request.Id;
+    }
+
+    private static async Task<Guid> AddSuggestionAsync(AuditScenarioHost host)
+    {
+        await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB"), ("B", "BA")), default);
+        var suggestion = new QuestionCancellationSuggestion { Id = Guid.NewGuid(), ExamId = host.Fixture.ExamId, SourceBookletCode = "A", SourceQuestionNumber = 1, TargetBookletCode = "B", TargetQuestionNumber = 1, Policy = QuestionCancellationPolicy.AwardFullPoints, Status = CancellationSuggestionStatus.Pending, CreatedAt = DateTime.UtcNow };
+        host.Context.QuestionCancellationSuggestions.Add(suggestion);
+        await host.Context.SaveChangesAsync();
+        return suggestion.Id;
+    }
+}

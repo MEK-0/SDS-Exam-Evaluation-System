@@ -40,6 +40,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         var term = await InstitutionDefaults.EnsureFallTermAsync(dbContext, request.AcademicYearId, cancellationToken);
         var course = new Course { Id = Guid.NewGuid(), Code = normalizedCode, Name = request.Name.Trim(), AcademicYearId = request.AcademicYearId, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         dbContext.Courses.Add(course);
+        await auditLog.WriteAsync(AuditActions.CourseCreated, "Course", course.Id, null, $"Code={course.Code}", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await dbContext.Entry(course).Reference(item => item.AcademicYear).LoadAsync(cancellationToken);
         await dbContext.Entry(course).Reference(item => item.Department).LoadAsync(cancellationToken);
@@ -53,6 +54,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         if (course is null || !await accessPolicy.CanCreateCourseAsync(course.DepartmentId, cancellationToken)) return null;
         var normalizedCode = request.Code.Trim().ToUpperInvariant();
         if (await dbContext.Courses.AnyAsync(item => item.Id != courseId && item.AcademicYearId == request.AcademicYearId && item.Code == normalizedCode, cancellationToken)) throw new InvalidOperationException("Bu akademik yılda aynı ders kodu zaten kullanılıyor.");
+        var previousCode = $"Code={course.Code}";
         course.Code = normalizedCode;
         course.Name = request.Name.Trim();
         if (course.AcademicYearId != request.AcademicYearId)
@@ -65,6 +67,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
             course.Term = term;
         }
         course.UpdatedAt = DateTime.UtcNow;
+        await auditLog.WriteAsync(AuditActions.CourseUpdated, "Course", course.Id, previousCode, $"Code={course.Code}", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return InfrastructureServiceSupport.ToResponse(course);
     }

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using SDS.Api.Models;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Common;
+using SDS.Application.Security;
 using SDS.Application.Exams;
 using SDS.Application.Imports;
 using SDS.Application.Matching;
@@ -42,6 +43,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("courses/{courseId:guid}/exams")]
+    [NotAuditedMutation("Sınav taslağı oluşturma not veya sonuç içermez; sınavın sonraki işlemleri (dosya, anahtar, hesap, tamamlama) denetlenir.")]
     public async Task<ActionResult<ApiResponse<ExamResponse>>> CreateExam(Guid courseId, CreateExamRequest request, CancellationToken cancellationToken)
     {
         var response = await examService.CreateExamAsync(courseId, request, cancellationToken);
@@ -56,6 +58,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/files")]
+    [AuditedMutation]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(20 * 1024 * 1024)]
     public async Task<ActionResult<ApiResponse<ImportPreviewResponse>>> UploadFiles(Guid examId, [FromForm] ExamFileUploadRequest request, CancellationToken cancellationToken)
@@ -72,6 +75,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/open-ended/class-list")]
+    [AuditedMutation]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<ApiResponse<ImportPreviewResponse>>> UploadOpenEndedClassList(Guid examId, [FromForm] List<IFormFile> classListFiles, CancellationToken cancellationToken)
     {
@@ -84,6 +88,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpDelete("exams/{examId:guid}/files")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<object>>> RemoveFiles(Guid examId, [FromQuery] string fileType, CancellationToken cancellationToken)
     {
         var removed = await importService.RemoveAsync(examId, fileType, Request.Query["fileName"].FirstOrDefault(), cancellationToken);
@@ -112,6 +117,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/answer-key")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<AnswerKeyResponse>>> UpdateAnswerKey(Guid examId, UpdateAnswerKeyRequest request, CancellationToken cancellationToken)
     {
         var response = await answerKeyService.UpdateAsync(examId, request, cancellationToken);
@@ -126,6 +132,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/booklets")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AnswerKeyBookletResponse>>>> UpdateBooklets(Guid examId, UpdateAnswerKeyRequest request, CancellationToken cancellationToken)
     {
         var response = await answerKeyService.UpdateAsync(examId, request, cancellationToken);
@@ -140,6 +147,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/matching/run")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<MatchingResponse>>> RunMatching(Guid examId, CancellationToken cancellationToken)
     {
         var response = await matchingService.RunAsync(examId, cancellationToken);
@@ -161,6 +169,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/matching/manual")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<MatchingResponse>>> CreateManualMatch(Guid examId, ManualMatchRequest request, CancellationToken cancellationToken)
     {
         var response = await matchingService.CreateManualAsync(examId, request, cancellationToken);
@@ -168,6 +177,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/matching/absent")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<MatchingResponse>>> MarkAbsent(Guid examId, MarkAbsentRequest request, CancellationToken cancellationToken)
     {
         var response = await matchingService.MarkAbsentAsync(examId, request, cancellationToken);
@@ -175,6 +185,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/matching/ignore-optical")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<MatchingResponse>>> IgnoreOptical(Guid examId, IgnoreOpticalRequest request, CancellationToken cancellationToken)
     {
         var response = await matchingService.IgnoreOpticalAsync(examId, request, cancellationToken);
@@ -182,6 +193,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/matching/suggestions/accept")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<MatchingResponse>>> AcceptMatchSuggestion(Guid examId, AcceptSuggestionRequest request, CancellationToken cancellationToken)
     {
         var response = await matchingService.AcceptSuggestionAsync(examId, request, cancellationToken);
@@ -189,6 +201,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/matching/suggestions/accept-absent")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<MatchingResponse>>> AcceptAbsentSuggestions(Guid examId, CancellationToken cancellationToken)
     {
         var response = await matchingService.AcceptAbsentSuggestionsAsync(examId, cancellationToken);
@@ -196,6 +209,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpDelete("exams/{examId:guid}/matching/manual/{matchId:guid}")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<MatchingResponse>>> RemoveManualMatch(Guid examId, Guid matchId, CancellationToken cancellationToken)
     {
         var response = await matchingService.RemoveManualAsync(examId, matchId, cancellationToken);
@@ -203,6 +217,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/matching/confirm")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<MatchingResponse>>> ConfirmMatching(Guid examId, CancellationToken cancellationToken)
     {
         var response = await matchingService.ConfirmAsync(examId, cancellationToken);
@@ -217,6 +232,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/grades/calculate")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<GradesResponse>>> CalculateGrades(Guid examId, CancellationToken cancellationToken)
     {
         var response = await gradeService.CalculateAsync(examId, cancellationToken);
@@ -231,6 +247,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/grades/{studentId:guid}")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<GradesResponse>>> UpdateGrade(Guid examId, Guid studentId, UpdateGradeRequest request, CancellationToken cancellationToken)
     {
         var response = await gradeService.UpdateAsync(examId, studentId, request, cancellationToken);
@@ -238,6 +255,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/grades/bonus")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<GradesResponse>>> AddBonus(Guid examId, BonusRequest request, CancellationToken cancellationToken)
     {
         var response = await gradeService.AddBonusAsync(examId, request, cancellationToken);
@@ -245,6 +263,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/grades/project-import")]
+    [AuditedMutation]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<ApiResponse<ProjectGradeImportResponse>>> ImportProjectGrades(Guid examId, IFormFile? file, CancellationToken cancellationToken)
     {
@@ -262,6 +281,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("courses/{courseId:guid}/learning-outcomes")]
+    [NotAuditedMutation("Ders için öğrenme çıktısı tanımı; not veya sonuç üretmez, sınav tamamlanırken eşleştirmeler sabitlenir.")]
     public async Task<ActionResult<ApiResponse<LearningOutcomeResponse>>> CreateLearningOutcome(Guid courseId, CreateLearningOutcomeRequest request, CancellationToken cancellationToken)
     {
         var response = await learningOutcomeService.CreateOutcomeAsync(courseId, request, cancellationToken);
@@ -276,6 +296,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/question-mappings")]
+    [NotAuditedMutation("Taslak aşamada kitapçık soru eşleştirmesi; notu değiştirmez, sınav tamamlamada denetlenen işlemle sabitlenir.")]
     public async Task<ActionResult<ApiResponse<LearningOutcomePageResponse>>> SaveBookletMappings(Guid examId, SaveBookletQuestionMappingsRequest request, CancellationToken cancellationToken)
     {
         var response = await learningOutcomeService.SaveBookletMappingsAsync(examId, request, cancellationToken);
@@ -290,6 +311,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/cancellation-suggestions/{suggestionId:guid}/approve")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<CancellationSuggestionsResponse>>> ApproveCancellationSuggestion(Guid examId, Guid suggestionId, CancellationToken cancellationToken)
     {
         var response = await cancellationSuggestionService.ApproveAsync(examId, suggestionId, cancellationToken);
@@ -297,6 +319,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/cancellation-suggestions/{suggestionId:guid}/reject")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<CancellationSuggestionsResponse>>> RejectCancellationSuggestion(Guid examId, Guid suggestionId, CancellationToken cancellationToken)
     {
         var response = await cancellationSuggestionService.RejectAsync(examId, suggestionId, cancellationToken);
@@ -304,6 +327,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/question-mappings/reverse")]
+    [NotAuditedMutation("Taslak aşamada ters kitapçık eşleştirmesi; notu değiştirmez, sınav tamamlamada denetlenen işlemle sabitlenir.")]
     public async Task<ActionResult<ApiResponse<LearningOutcomePageResponse>>> ApplyReverseBookletMapping(Guid examId, ReverseBookletMappingRequest request, CancellationToken cancellationToken)
     {
         var response = await learningOutcomeService.ApplyReverseMappingAsync(examId, request, cancellationToken);
@@ -311,6 +335,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/learning-outcome-mappings")]
+    [NotAuditedMutation("Taslak aşamada soru-çıktı eşleştirmesi; notu değiştirmez, sınav tamamlamada denetlenen işlemle sabitlenir.")]
     public async Task<ActionResult<ApiResponse<LearningOutcomePageResponse>>> SaveLearningOutcomeMappings(Guid examId, SaveLearningOutcomeMappingsRequest request, CancellationToken cancellationToken)
     {
         var response = await learningOutcomeService.SaveOutcomeMappingsAsync(examId, request, cancellationToken);
@@ -318,6 +343,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/complete")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<LearningOutcomePageResponse>>> CompleteExam(Guid examId, CompleteExamRequest request, CancellationToken cancellationToken)
     {
         var response = await learningOutcomeService.CompleteExamAsync(examId, request, cancellationToken);
@@ -332,6 +358,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/open-ended/settings")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<OpenEndedSettingsResponse>>> SaveOpenEndedSettings(Guid examId, SaveOpenEndedSettingsRequest request, CancellationToken cancellationToken)
     {
         var response = await openEndedService.SaveSettingsAsync(examId, request, cancellationToken);
@@ -339,6 +366,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPut("exams/{examId:guid}/open-ended/grades/{studentId:guid}")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<GradesResponse>>> SaveOpenEndedGrade(Guid examId, Guid studentId, OpenEndedGradeRequest request, CancellationToken cancellationToken)
     {
         var response = await openEndedService.SaveGradeAsync(examId, studentId, request, cancellationToken);
@@ -346,6 +374,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("exams/{examId:guid}/open-ended/grades/import")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<OpenEndedGradeImportResponse>>> ImportOpenEndedGrades(Guid examId, IFormFile? file, CancellationToken cancellationToken)
     {
         ValidateFile(file, ".xlsx", "Açık uçlu not dosyası");

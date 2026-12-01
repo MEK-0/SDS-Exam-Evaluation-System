@@ -21,6 +21,7 @@ public sealed class OpticalTemplatesController(IOpticalTemplateService templateS
     }
 
     [HttpPost("optical-templates")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<OpticalTemplateResponse>>> Create(SaveOpticalTemplateRequest request, CancellationToken cancellationToken)
     {
@@ -29,6 +30,7 @@ public sealed class OpticalTemplatesController(IOpticalTemplateService templateS
     }
 
     [HttpPut("optical-templates/{id:guid}")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<OpticalTemplateResponse>>> Update(Guid id, SaveOpticalTemplateRequest request, CancellationToken cancellationToken)
     {
@@ -39,6 +41,7 @@ public sealed class OpticalTemplatesController(IOpticalTemplateService templateS
     }
 
     [HttpPost("optical-templates/{id:guid}/default")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Dean)]
     public async Task<ActionResult<ApiResponse<OpticalTemplateResponse>>> SetDefault(Guid id, CancellationToken cancellationToken)
     {
@@ -49,6 +52,7 @@ public sealed class OpticalTemplatesController(IOpticalTemplateService templateS
     }
 
     [HttpPut("exams/{examId:guid}/optical-template")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<ExamResponse>>> BindToExam(Guid examId, BindExamTemplateRequest request, CancellationToken cancellationToken)
     {
         var response = await templateService.BindToExamAsync(examId, request.TemplateId!.Value, cancellationToken);

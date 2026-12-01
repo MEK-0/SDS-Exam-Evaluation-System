@@ -14,6 +14,7 @@ export interface AuthUser {
 }
 export type UserRole = 'Admin' | 'AdminInstructor' | 'Instructor';
 export interface ManagedUser { id: string; username: string; displayName: string; personnelNumber: string | null; role: UserRole; isActive: boolean; mustChangePassword: boolean; departmentId: string | null; }
+export interface UserRoleAssignment { id: string; role: string; facultyId: string | null; facultyName: string | null; departmentId: string | null; departmentName: string | null; }
 export interface ManagedCourse { id: string; code: string; name: string; isAssigned: boolean; }
 export interface CreateManagedUserResponse { user: ManagedUser; temporaryPassword: string; }
 export interface PasswordResetRequest { id: string; userId: string; displayName: string; username: string; status: 'Pending' | 'Approved' | 'Rejected'; requestedAt: string; processedAt: string | null; }
@@ -148,3 +149,24 @@ export interface SaveOpticalTemplateRequest {
   encodingMode: OpticalEncodingMode;
   isDefault: boolean;
 }
+
+export interface AuditEntry {
+  id: string;
+  createdAt: string;
+  actorUserId: string | null;
+  actorName: string | null;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  courseId: string | null;
+  courseCode: string | null;
+  courseName: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  reason: string | null;
+  reversesEntryId: string | null;
+  reversedByEntryId: string | null;
+  canUndo: boolean;
+}
+export interface AuditEntryPage { items: AuditEntry[]; page: number; pageSize: number; totalCount: number; }
+export interface AuditEntryFilters { page: number; pageSize: number; from?: string; to?: string; action?: string; actorUserId?: string; targetType?: string; courseId?: string; }

@@ -19,6 +19,7 @@ public sealed class CoursesController(ICourseService courseService) : Controller
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<CourseResponse>>>> GetCourses(CancellationToken cancellationToken) => Ok(ApiResponse<IReadOnlyCollection<CourseResponse>>.Ok(await courseService.GetCoursesAsync(cancellationToken)));
 
     [HttpPost("courses")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Management)]
     public async Task<ActionResult<ApiResponse<CourseResponse>>> CreateCourse(CreateCourseRequest request, CancellationToken cancellationToken) => Ok(ApiResponse<CourseResponse>.Ok(await courseService.CreateCourseAsync(request, cancellationToken)));
 
@@ -30,6 +31,7 @@ public sealed class CoursesController(ICourseService courseService) : Controller
     }
 
     [HttpPut("courses/{id:guid}")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Management)]
     public async Task<ActionResult<ApiResponse<CourseResponse>>> UpdateCourse(Guid id, UpdateCourseRequest request, CancellationToken cancellationToken)
     {
@@ -38,6 +40,7 @@ public sealed class CoursesController(ICourseService courseService) : Controller
     }
 
     [HttpPost("courses/{id:guid}/instructors")]
+    [AuditedMutation]
     [Authorize(Roles = RoleNames.Management)]
     public async Task<ActionResult<ApiResponse<object>>> AssignInstructor(Guid id, AssignInstructorRequest request, CancellationToken cancellationToken) => await courseService.AssignInstructorAsync(id, request, cancellationToken) ? Ok(ApiResponse<object>.Ok(new { }, "Eğitmen atandı.")) : NotFound(ApiResponse<object>.Fail("Ders veya eğitmen bulunamadı."));
 
@@ -60,6 +63,7 @@ public sealed class CoursesController(ICourseService courseService) : Controller
     }
 
     [HttpPost("courses/{courseId:guid}/assistants")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<object>>> AddAssistant(Guid courseId, AddAssistantRequest request, CancellationToken cancellationToken)
     {
         return await courseService.AddAssistantAsync(courseId, request, cancellationToken)
@@ -68,6 +72,7 @@ public sealed class CoursesController(ICourseService courseService) : Controller
     }
 
     [HttpDelete("courses/{courseId:guid}/assistants/{userId:guid}")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<object>>> RemoveAssistant(Guid courseId, Guid userId, CancellationToken cancellationToken)
     {
         return await courseService.RemoveAssistantAsync(courseId, userId, cancellationToken)

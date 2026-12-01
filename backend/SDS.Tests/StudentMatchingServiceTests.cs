@@ -114,7 +114,7 @@ public sealed class StudentMatchingServiceTests
     public async Task UnauthorizedUserCannotReadMatching()
     {
         await using var setup = await CreateSetupAsync([("001", "Ali", "Yılmaz")], []);
-        var unauthorizedService = new StudentMatchingService(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor), new AccessPolicy(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor)));
+        var unauthorizedService = new StudentMatchingService(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor), new AccessPolicy(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor)), new AuditLog(setup.Context, new TestCurrentUser(Guid.NewGuid(), UserRole.Instructor)));
         Assert.Null(await unauthorizedService.GetAsync(setup.ExamId, default));
     }
 
@@ -123,7 +123,7 @@ public sealed class StudentMatchingServiceTests
     {
         await using var setup = await CreateSetupAsync([("001", "Ali", "Yılmaz")], [("001", "A", true)]);
         await setup.Service.RunAsync(setup.ExamId, default);
-        var reloaded = await new StudentMatchingService(setup.Context, setup.CurrentUser, new AccessPolicy(setup.Context, setup.CurrentUser)).GetAsync(setup.ExamId, default);
+        var reloaded = await new StudentMatchingService(setup.Context, setup.CurrentUser, new AccessPolicy(setup.Context, setup.CurrentUser), new AuditLog(setup.Context, setup.CurrentUser)).GetAsync(setup.ExamId, default);
         Assert.Equal(1, reloaded!.Summary.ExactMatchCount);
     }
 
@@ -183,7 +183,7 @@ public sealed class StudentMatchingServiceTests
         context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
         var currentUser = new TestCurrentUser(userId ?? user.Id, UserRole.Instructor);
-        return new TestSetup(context, connection, exam.Id, new StudentMatchingService(context, currentUser, new AccessPolicy(context, currentUser)), currentUser);
+        return new TestSetup(context, connection, exam.Id, new StudentMatchingService(context, currentUser, new AccessPolicy(context, currentUser), new AuditLog(context, currentUser)), currentUser);
     }
 
     private sealed record TestSetup(SdsDbContext Context, SqliteConnection Connection, Guid ExamId, StudentMatchingService Service, TestCurrentUser CurrentUser) : IAsyncDisposable

@@ -13,6 +13,8 @@ public sealed class User
     public Guid? DepartmentId { get; set; }
     public bool MustChangePassword { get; set; }
     public bool IsActive { get; set; } = true;
+    public AuthSource AuthSource { get; set; } = AuthSource.Local;
+    public string? ExternalSubject { get; set; }
     public DateTime CreatedAt { get; set; }
     public Department? Department { get; set; }
     public ICollection<RoleAssignment> RoleAssignments { get; set; } = new List<RoleAssignment>();
@@ -24,4 +26,9 @@ public enum UserRole
     Admin,
     AdminInstructor,
     Instructor
+}
+
+public enum AuthSource
+{
+    Local
 }

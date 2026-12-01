@@ -1,4 +1,5 @@
 // Açık uçlu sınav ayarlarını ve öğrenci ham notlarını yönetir.
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using ClosedXML.Excel;
 using SDS.Application.Grades;
@@ -9,7 +10,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IGradeService gradeService) : IOpenEndedService
+public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IGradeService gradeService, IAuditLog auditLog) : IOpenEndedService
 {
     public async Task<OpenEndedSettingsResponse?> GetSettingsAsync(Guid examId, CancellationToken cancellationToken)
     {
@@ -34,6 +35,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy acces
         dbContext.ExamAnswerKeys.Add(key);
         var results = await dbContext.ExamResults.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         dbContext.ExamResults.RemoveRange(results);
+        await auditLog.WriteAsync(AuditActions.OpenEndedSettingsSaved, "Exam", examId, null, $"Questions={request.QuestionCount};Max={FormatScore(request.MaximumScore)}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new OpenEndedSettingsResponse(examId, key.QuestionCount, key.MaximumScore, key.UpdatedAt);
@@ -44,17 +46,21 @@ public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy acces
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         EnsureOpenEnded(exam);
+        var reason = RequireReason(request.Reason);
         var key = await dbContext.ExamAnswerKeys.AsNoTracking().SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken) ?? throw new InvalidOperationException("Önce açık uçlu sınav ayarlarını kaydedin.");
         var studentExists = await dbContext.ExamImports.Where(item => item.ExamId == examId).SelectMany(item => item.ImportedStudents).AnyAsync(item => item.Id == studentId, cancellationToken);
         if (!studentExists) throw new KeyNotFoundException("Öğrenci bulunamadı.");
         if (!request.IsAbsent && (!request.RawScore.HasValue || request.RawScore < 0 || request.RawScore > key.MaximumScore)) throw new ArgumentException($"Not 0 ile {key.MaximumScore:0.##} arasında olmalıdır.");
         var result = await dbContext.ExamResults.SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == studentId, cancellationToken);
         if (result is null) { result = new ExamResult { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = studentId }; dbContext.ExamResults.Add(result); }
+        var previousValue = result.Status == GradeStatus.Absent ? "Absent" : result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : null;
         result.Status = request.IsAbsent ? GradeStatus.Absent : GradeStatus.Graded;
         result.RawScore = request.IsAbsent ? null : request.RawScore;
         result.AdjustedScore = request.IsAbsent ? null : request.RawScore;
         result.CalculatedAt = DateTime.UtcNow;
         result.UpdatedAt = DateTime.UtcNow;
+        var newValue = request.IsAbsent ? "Absent" : FormatScore(request.RawScore!.Value);
+        await auditLog.WriteAsync(AuditActions.OpenEndedGradeSaved, "ExamResult", result.Id, previousValue, newValue, reason, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         return await gradeService.GetAsync(examId, cancellationToken);
     }
@@ -88,6 +94,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy acces
             result.CalculatedAt = DateTime.UtcNow;
             result.UpdatedAt = DateTime.UtcNow;
         }
+        await auditLog.WriteAsync(AuditActions.OpenEndedGradesImported, "Exam", examId, null, $"Students={validRows.Count}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var grades = await gradeService.GetAsync(examId, cancellationToken);
@@ -103,6 +110,16 @@ public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy acces
             : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
         return allowed ? exam : null;
     }
+
+    private static string RequireReason(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Açık uçlu not girişi için gerekçe girilmelidir.");
+        var trimmed = reason.Trim();
+        if (trimmed.Length > 1000) throw new ArgumentException("Gerekçe en fazla 1000 karakter olabilir.");
+        return trimmed;
+    }
+
+    private static string FormatScore(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
     private static void EnsureOpenEnded(Exam exam)
     {

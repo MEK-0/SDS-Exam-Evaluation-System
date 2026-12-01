@@ -7,7 +7,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy accessPolicy) : IAnswerKeyService
+public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog) : IAnswerKeyService
 {
     public async Task<AnswerKeyResponse?> GetAsync(Guid examId, CancellationToken cancellationToken)
     {
@@ -28,6 +28,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existing = await dbContext.ExamAnswerKeys.Include(item => item.Booklets).ThenInclude(item => item.Questions).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var snapshot = await TakeSnapshotAsync(examId, existing, cancellationToken);
+        var previousStatus = existing?.Status.ToString();
         if (existing is not null)
         {
             var oldMappings = await dbContext.BookletQuestionMappings.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
@@ -41,6 +42,8 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         var restoredMappings = RestoreMappings(examId, answerKey, snapshot);
         var droppedLinks = RestoreOutcomeLinks(examId, answerKey, snapshot);
         await SyncCancellationSuggestionsAsync(examId, answerKey, snapshot, restoredMappings, cancellationToken);
+        var auditAction = answerKey.Status == AnswerKeyStatus.Validated ? AuditActions.AnswerKeyValidated : AuditActions.AnswerKeySaved;
+        await auditLog.WriteAsync(auditAction, "Exam", examId, previousStatus, answerKey.Status.ToString(), null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToResponse(answerKey, await LoadSuggestionsAsync(examId, cancellationToken), droppedLinks);

@@ -133,7 +133,10 @@ public sealed class RoleModelTests
         var other = await setup.AddUserAsync("other", dean: true);
         var admin = setup.Admin(actor.Id);
 
-        var updated = await admin.UpdateUserAsync(other.Id, UpdateUser(other, UserRole.Instructor), default);
+        var demotion = UpdateUser(other, UserRole.Instructor);
+        demotion.RevokedAssignmentIds = await setup.Context.RoleAssignments.Where(item => item.UserId == other.Id).Select(item => item.Id).ToListAsync();
+        demotion.Reason = "Görev değişikliği";
+        var updated = await admin.UpdateUserAsync(other.Id, demotion, default);
 
         Assert.Equal(RoleNames.Instructor, updated!.Role);
         Assert.Empty(await setup.Context.RoleAssignments.Where(item => item.UserId == other.Id).ToListAsync());

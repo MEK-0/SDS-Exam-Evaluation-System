@@ -8,7 +8,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IOpticalFileParser opticalFileParser, IClassListParser classListParser) : IStudentDataImportService
+public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IOpticalFileParser opticalFileParser, IClassListParser classListParser, IAuditLog auditLog) : IStudentDataImportService
 {
     public async Task<ImportPreviewResponse> ImportAsync(Guid examId, Stream opticalFile, string opticalFileName, IReadOnlyCollection<ClassListFileInput> classListFiles, CancellationToken cancellationToken)
     {
@@ -62,6 +62,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
         import.OpticalExamRecords = opticalResult.Records.Select(item => new OpticalExamRecord { Id = Guid.NewGuid(), ExamImportId = import.Id, LineNumber = item.LineNumber, StudentNumber = item.StudentNumber, StudentName = item.StudentName, BookletType = item.BookletType, Answers = item.Answers, IsValid = item.IsValid, IsAnswerKey = item.IsAnswerKey, ExamTypeValue = item.ExamTypeValue, ErrorMessage = item.ErrorMessage }).ToList();
         import.ValidationIssues = issues.Select(item => new ImportValidationIssue { Id = Guid.NewGuid(), ExamImportId = import.Id, Source = item.Source, RowNumber = item.RowNumber, Message = item.Message }).ToList();
         dbContext.ExamImports.Add(import);
+        await auditLog.WriteAsync(AuditActions.FilesImported, "Exam", examId, null, $"OpticalRecords={import.TotalOpticalRecordCount};Students={classListStudents.Count};Issues={issues.Count}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToResponse(import, opticalResult.Records, classListStudents, issues);
@@ -95,6 +96,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
         import.ValidationIssues = issues.Select(issue => new ImportValidationIssue { Id = Guid.NewGuid(), ExamImportId = import.Id, Source = issue.Source, RowNumber = issue.RowNumber, Message = issue.Message }).ToList();
         dbContext.ExamImports.Add(import);
         exam.MatchingCalculated = false; exam.MatchingConfirmed = false; exam.MatchingUpdatedAt = DateTime.UtcNow;
+        await auditLog.WriteAsync(AuditActions.ClassListImported, "Exam", examId, null, $"Students={uniqueStudents.Count};Issues={issues.Count}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToResponse(import, [], uniqueStudents, issues);
@@ -128,6 +130,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
             dbContext.ImportedStudents.RemoveRange(removedStudents);
             import.ClassListFileName = targetName is null ? string.Empty : string.Join(", ", names.Where(name => !string.Equals(name, targetName, StringComparison.Ordinal)));
         }
+        await auditLog.WriteAsync(AuditActions.FilesRemoved, "Exam", examId, fileType.ToLowerInvariant(), null, null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }

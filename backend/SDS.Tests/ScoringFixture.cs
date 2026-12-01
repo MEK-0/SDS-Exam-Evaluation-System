@@ -42,11 +42,11 @@ internal sealed class ScoringFixture : IAsyncDisposable
     public Guid OutsiderId { get; }
     public ICurrentUser Instructor => new FixtureUser(UserId, UserRole.Instructor);
     public ICurrentUser Outsider => new FixtureUser(OutsiderId, UserRole.Instructor);
-    public GradeService Grades => new(Context, Instructor, new AccessPolicy(Context, Instructor));
-    public AnswerKeyService AnswerKeys => new(Context, new AccessPolicy(Context, Instructor));
-    public LearningOutcomeService Outcomes => new(Context, new AccessPolicy(Context, Instructor));
+    public GradeService Grades => new(Context, Instructor, new AccessPolicy(Context, Instructor), new AuditLog(Context, Instructor));
+    public AnswerKeyService AnswerKeys => new(Context, new AccessPolicy(Context, Instructor), new AuditLog(Context, Instructor));
+    public LearningOutcomeService Outcomes => new(Context, new AccessPolicy(Context, Instructor), new AuditLog(Context, Instructor));
     public AnalysisService Analysis => new(Context, new AccessPolicy(Context, Instructor));
-    public CancellationSuggestionService Suggestions => new(Context, Instructor, new AccessPolicy(Context, Instructor), Grades);
+    public CancellationSuggestionService Suggestions => new(Context, Instructor, new AccessPolicy(Context, Instructor), Grades, new AuditLog(Context, Instructor));
 
     public static async Task<ScoringFixture> CreateAsync()
     {

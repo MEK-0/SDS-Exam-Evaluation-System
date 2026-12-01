@@ -34,7 +34,7 @@ public sealed class MultiClassListImportTests
         context.AddRange(user, year, course, exam);
         context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();
-        var service = new StudentDataImportService(context, new AccessPolicy(context, new TestCurrentUser(user.Id)), new OpticalFileParser(), new ClassListParser());
+        var service = new StudentDataImportService(context, new AccessPolicy(context, new TestCurrentUser(user.Id)), new OpticalFileParser(), new ClassListParser(), new AuditLog(context, new TestCurrentUser(user.Id)));
         var result = await ImportAsync(service, exam.Id);
         Assert.Equal(2, result.StudentCount);
         Assert.Contains(result.ClassListFileNames, name => name == "Sinif_Listesi_A.xlsx");

@@ -50,6 +50,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
     using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<MigrationGuard>().ApplyAsync(default);
     await scope.ServiceProvider.GetRequiredService<DevelopmentSeeder>().SeedAsync(default);
 }
 else

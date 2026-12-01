@@ -54,11 +54,11 @@ beforeEach(() => {
 });
 
 describe('AdminPage', () => {
-  it('K19_ManagementSeesFiveTabsInOrder', async () => {
+  it('K19_ManagementSeesSixTabsInOrder', async () => {
     renderPage();
     const list = screen.getByRole('tablist', { name: 'Yönetim sekmeleri' });
     const labels = Array.from(list.querySelectorAll('[role="tab"]')).map(tab => tab.textContent);
-    expect(labels).toEqual(['Şifre Sıfırlama', 'Kullanıcı İşlemleri', 'Notlandırma Yönetmeliği', 'Optik Form Ayarları', 'Bölümler ve Dönemler']);
+    expect(labels).toEqual(['Şifre Sıfırlama', 'Kullanıcı İşlemleri', 'Notlandırma Yönetmeliği', 'Optik Form Ayarları', 'Bölümler ve Dönemler', 'Denetim Kaydı']);
     expect(await screen.findByText('Bu filtrede talep bulunamadı.')).toBeInTheDocument();
   });
 
@@ -83,7 +83,7 @@ describe('AdminPage', () => {
     renderPage();
     const list = screen.getByRole('tablist', { name: 'Yönetim sekmeleri' });
     const labels = Array.from(list.querySelectorAll('[role="tab"]')).map(tab => tab.textContent);
-    expect(labels).toEqual(['Şifre Sıfırlama', 'Kullanıcı İşlemleri']);
+    expect(labels).toEqual(['Şifre Sıfırlama', 'Kullanıcı İşlemleri', 'Denetim Kaydı']);
     expect(await screen.findByText('Bu filtrede talep bulunamadı.')).toBeInTheDocument();
   });
 

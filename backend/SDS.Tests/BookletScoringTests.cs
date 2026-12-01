@@ -285,11 +285,11 @@ public sealed class BookletScoringTests
         await using var fixture = await ScoringFixture.CreateAsync();
         await SetUpPendingSuggestionAsync(fixture);
         var suggestion = (await fixture.Suggestions.GetAsync(fixture.ExamId, default))!.Items.Single();
-        var outsiderSuggestions = new CancellationSuggestionService(fixture.Context, fixture.Outsider, new AccessPolicy(fixture.Context, fixture.Outsider), new GradeService(fixture.Context, fixture.Outsider, new AccessPolicy(fixture.Context, fixture.Outsider)));
+        var outsiderSuggestions = new CancellationSuggestionService(fixture.Context, fixture.Outsider, new AccessPolicy(fixture.Context, fixture.Outsider), new GradeService(fixture.Context, fixture.Outsider, new AccessPolicy(fixture.Context, fixture.Outsider), new AuditLog(fixture.Context, fixture.Outsider)), new AuditLog(fixture.Context, fixture.Outsider));
         Assert.Null(await outsiderSuggestions.GetAsync(fixture.ExamId, default));
         Assert.Null(await outsiderSuggestions.ApproveAsync(fixture.ExamId, suggestion.Id, default));
         Assert.Null(await outsiderSuggestions.RejectAsync(fixture.ExamId, suggestion.Id, default));
-        var outsiderOutcomes = new LearningOutcomeService(fixture.Context, new AccessPolicy(fixture.Context, fixture.Outsider));
+        var outsiderOutcomes = new LearningOutcomeService(fixture.Context, new AccessPolicy(fixture.Context, fixture.Outsider), new AuditLog(fixture.Context, fixture.Outsider));
         Assert.Null(await outsiderOutcomes.ApplyReverseMappingAsync(fixture.ExamId, new ReverseBookletMappingRequest { BookletCode = "B" }, default));
         Assert.Equal(CancellationSuggestionStatus.Pending, await fixture.Context.QuestionCancellationSuggestions.Select(item => item.Status).SingleAsync());
     }

@@ -38,6 +38,24 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<PasswordResetRequest> PasswordResetRequests => Set<PasswordResetRequest>();
     public DbSet<GradingPolicy> GradingPolicies => Set<GradingPolicy>();
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnsureAuditEntriesAreAppendOnly();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        EnsureAuditEntriesAreAppendOnly();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void EnsureAuditEntriesAreAppendOnly()
+    {
+        var changed = ChangeTracker.Entries<AuditEntry>().Any(item => item.State is EntityState.Modified or EntityState.Deleted);
+        if (changed) throw new InvalidOperationException("Denetim kayıtları değiştirilemez veya silinemez.");
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>
@@ -51,6 +69,8 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.PersonnelNumber).HasMaxLength(32);
             entity.HasIndex(item => item.PersonnelNumber).IsUnique().HasFilter("\"PersonnelNumber\" IS NOT NULL");
             entity.Property(item => item.PasswordHash).IsRequired();
+            entity.Property(item => item.AuthSource).HasConversion<string>().HasMaxLength(32).HasDefaultValue(AuthSource.Local).IsRequired();
+            entity.Property(item => item.ExternalSubject).HasMaxLength(256);
             entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(item => item.DepartmentId);
         });
@@ -86,6 +106,9 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasKey(item => item.Id);
             entity.HasIndex(item => new { item.TargetType, item.TargetId });
             entity.HasIndex(item => item.CreatedAt);
+            entity.HasIndex(item => new { item.FacultyId, item.CreatedAt });
+            entity.HasIndex(item => new { item.CourseId, item.CreatedAt });
+            entity.HasIndex(item => item.ReversesEntryId).IsUnique().HasFilter("\"ReversesEntryId\" IS NOT NULL");
             entity.Property(item => item.Action).HasMaxLength(64).IsRequired();
             entity.Property(item => item.TargetType).HasMaxLength(64).IsRequired();
             entity.Property(item => item.Reason).HasMaxLength(1000);
@@ -263,6 +286,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.PreviousScore).HasPrecision(8, 2);
             entity.Property(item => item.NewScore).HasPrecision(8, 2);
             entity.Property(item => item.IdempotencyKey).HasMaxLength(128);
+            entity.Property(item => item.Reason).HasMaxLength(1000).IsRequired();
             entity.HasOne(item => item.ExamResult).WithMany(item => item.Adjustments).HasForeignKey(item => item.ExamResultId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.User).WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Restrict);
         });
