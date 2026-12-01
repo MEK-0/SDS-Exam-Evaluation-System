@@ -1,6 +1,7 @@
 /* GradeEditingPage için ham, 100'lük ve nihai not sütunlarını ile bekleyen iptal önerisi uyarısını doğrular. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as examApi from '../../services/examApi';
@@ -48,11 +49,11 @@ function response(pending: number, rows: GradeRow[]): GradesResponse {
   };
 }
 
-function renderPage() {
+function renderPage(search = '') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/course/c1/exam/final/grades?examId=e1']}>
+      <MemoryRouter initialEntries={['/course/c1/exam/final/grades?examId=e1' + search]}>
         <Routes>
           <Route path="/course/:courseId/exam/:examType/grades" element={<GradeEditingPage />} />
         </Routes>
@@ -97,5 +98,61 @@ describe('GradeEditingPage', () => {
     renderPage();
     await screen.findByText('Ali Veli');
     expect(screen.queryByText(/bekleyen soru iptal önerisi/)).not.toBeInTheDocument();
+  });
+  it('T2_Y2_21_GradeEditRequiresReasonBeforeSending', async () => {
+    getGrades.mockResolvedValue(response(0, [row({})]));
+    vi.mocked(examApi.updateGrade).mockResolvedValue(response(0, [row({ adjustedScore: 90 })]));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Ali Veli');
+    const input = screen.getByDisplayValue('100');
+    await user.clear(input);
+    await user.type(input, '90');
+    await user.tab();
+    expect(await screen.findByText(/Gerekçeye öğrenci adı veya numarası yazmayın/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Gerekçe'), '   ');
+    await user.click(within(screen.getByRole('dialog', { name: 'Not Değişikliği Gerekçesi' })).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Not değişikliği için gerekçe girilmelidir.')).toBeInTheDocument();
+    expect(examApi.updateGrade).not.toHaveBeenCalled();
+    await user.clear(screen.getByLabelText('Gerekçe'));
+    await user.type(screen.getByLabelText('Gerekçe'), 'Kağıt yeniden okundu');
+    await user.click(within(screen.getByRole('dialog', { name: 'Not Değişikliği Gerekçesi' })).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(examApi.updateGrade).toHaveBeenCalledWith('e1', 's1', 90, 'Kağıt yeniden okundu'));
+  });
+
+  it('T2_Y3_22_BonusRequiresReason', async () => {
+    getGrades.mockResolvedValue(response(0, [row({})]));
+    vi.mocked(examApi.addBonus).mockResolvedValue(response(0, [row({})]));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Ali Veli');
+    await user.click(screen.getAllByRole('checkbox')[1]);
+    await user.click(screen.getByRole('button', { name: 'Bonus Ekle' }));
+    await user.type(screen.getByPlaceholderText('Bonus puanı'), '5');
+    await user.click(screen.getByRole('button', { name: 'Bonusu Uygula' }));
+    expect(await screen.findByText('Not değişikliği için gerekçe girilmelidir.')).toBeInTheDocument();
+    expect(examApi.addBonus).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Gerekçe'), 'Ek çalışma');
+    await user.click(screen.getByRole('button', { name: 'Bonusu Uygula' }));
+    await waitFor(() => expect(examApi.addBonus).toHaveBeenCalledWith('e1', ['s1'], 5, expect.any(String), 'Ek çalışma'));
+  });
+
+  it('T2_Y2_21_OpenEndedGradeEditRequiresReason', async () => {
+    getGrades.mockResolvedValue(response(0, [row({})]));
+    vi.mocked(examApi.saveOpenEndedGrade).mockResolvedValue(response(0, [row({ rawScore: 80 })]));
+    const user = userEvent.setup();
+    renderPage('&mode=open-ended');
+    await screen.findByText('Ali Veli');
+    const input = screen.getByDisplayValue('100');
+    await user.clear(input);
+    await user.type(input, '80');
+    await user.tab();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Not Değişikliği Gerekçesi' }));
+    await user.click(dialog.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Not değişikliği için gerekçe girilmelidir.')).toBeInTheDocument();
+    expect(examApi.saveOpenEndedGrade).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Gerekçe'), 'Puan düzeltmesi');
+    await user.click(dialog.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(examApi.saveOpenEndedGrade).toHaveBeenCalledWith('e1', 's1', 80, false, 'Puan düzeltmesi'));
   });
 });
