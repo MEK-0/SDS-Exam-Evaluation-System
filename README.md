@@ -119,6 +119,14 @@ dotnet ef migrations add MigrationName --project SDS.Infrastructure --startup-pr
 dotnet ef database update --project SDS.Infrastructure --startup-project SDS.Api
 ```
 
+### Migration öncesi otomatik yedek
+
+Veritabanında uygulanmış migration varken yeni (bekleyen) bir migration bulunursa API, uygulamadan önce `pg_dump` ile yedek alır. Yedek alınamazsa migration uygulanmaz ve açılış hata vererek durur. Boş veritabanında yedek alınmaz.
+
+- `pg_dump` PostgreSQL istemci araçlarıyla gelir (ör. `brew install libpq` ya da `postgresql-client-16`) ve API'yi çalıştıran makinede kurulu olmalıdır.
+- `Backup:Directory` (varsayılan `backups/`) yedek klasörünü, `Backup:PgDumpPath` (varsayılan `pg_dump`) çalıştırılabilir dosya yolunu belirler. Ortam değişkeni olarak `Backup__Directory` ve `Backup__PgDumpPath` kullanılır.
+- Parola komut satırına değil `PGPASSWORD` ortam değişkenine konur; `backups/` git'e girmez.
+
 Seed kullanıcılarının kullanıcı adları ve parolaları yalnızca yerel `.env` yapılandırmasından okunur. Parolalar kaynak kodda veya README içinde tutulmaz.
 
 ## Proje mimarisi
