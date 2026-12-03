@@ -58,6 +58,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
         var result = await dbContext.ExamResults.SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == studentId, cancellationToken);
         var isCompleted = exam.Status == ExamStatus.Completed;
         if (isCompleted && (result is null || result.Status != GradeStatus.Graded || request.IsAbsent)) throw new InvalidOperationException("Tamamlanmış sınavda yalnız notlandırılmış öğrencinin notu gerekçeli olarak düzeltilebilir; yeni not girişi yapılamaz ve sınava girmeme durumu değiştirilemez.");
+        if (result is not null && IsUnchanged(result, request)) return await gradeService.GetAsync(examId, cancellationToken);
         if (result is null) { result = new ExamResult { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = studentId }; dbContext.ExamResults.Add(result); }
         var previousScore = result.AdjustedScore ?? result.RawScore ?? 0;
         var previousValue = result.Status == GradeStatus.Absent ? "Absent" : result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : null;
@@ -109,6 +110,13 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
         await transaction.CommitAsync(cancellationToken);
         var grades = await gradeService.GetAsync(examId, cancellationToken);
         return grades is null ? null : new OpenEndedGradeImportResponse(grades, validRows.Count, issues);
+    }
+
+    private static bool IsUnchanged(ExamResult result, OpenEndedGradeRequest request)
+    {
+        return request.IsAbsent
+            ? result.Status == GradeStatus.Absent
+            : result.Status == GradeStatus.Graded && result.AdjustedScore == request.RawScore;
     }
 
     private void AddCorrection(Guid examResultId, decimal previousScore, decimal newScore, string reason)

@@ -151,6 +151,22 @@ public sealed class CompletedExamWriteLockTests
         Assert.Equal(95m, result.FinalizedScore);
     }
 
+    [Fact]
+    public async Task KK7_Y2_30_ResavingCorrectedOpenEndedGradeWritesNothing()
+    {
+        await using var exams = await LockedExams.CreateAsync();
+        await exams.OpenEnded.SaveGradeAsync(exams.OpenExamId, exams.OpenStudentId, new OpenEndedGradeRequest { RawScore = 95, Reason = "Okuma hatası düzeltmesi" }, default);
+        var audits = await exams.Setup.Context.AuditEntries.CountAsync();
+        var before = await exams.SnapshotAsync();
+
+        var response = await exams.OpenEnded.SaveGradeAsync(exams.OpenExamId, exams.OpenStudentId, new OpenEndedGradeRequest { RawScore = 95, Reason = "Tekrar kayıt" }, default);
+
+        Assert.NotNull(response);
+        exams.Setup.Context.ChangeTracker.Clear();
+        Assert.Equal(before, await exams.SnapshotAsync());
+        Assert.Equal(audits, await exams.Setup.Context.AuditEntries.CountAsync());
+    }
+
     [Theory]
     [InlineData(AuditActions.MatchCreated)]
     [InlineData(AuditActions.CancellationRejected)]

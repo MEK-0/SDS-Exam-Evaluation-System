@@ -180,6 +180,27 @@ describe('GradeEditingPage', () => {
     expect(dialog.getByText(/Düzeltme sabitlenmiş sonucu değiştirir/)).toBeInTheDocument();
   });
 
+  it.each([true, false])('KK7_Y2_30_CorrectedOpenEndedRowIsNotSentAgain_finalized_%s', async isFinalized => {
+    getGrades.mockResolvedValue({ ...response(0, [row({ rawScore: 85, adjustedScore: 95, scaledScore: null })]), isFinalized, finalizedAt: isFinalized ? '2026-02-01T00:00:00Z' : null });
+    const user = userEvent.setup();
+    renderPage('&mode=open-ended');
+    await screen.findByText('Ali Veli');
+    await user.click(screen.getByDisplayValue('95'));
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(screen.queryByRole('dialog', { name: 'Not Değişikliği Gerekçesi' })).not.toBeInTheDocument();
+    expect(examApi.saveOpenEndedGrade).not.toHaveBeenCalled();
+  });
+
+  it('Y2_21_SaveSkipsRowsWithoutAScore', async () => {
+    getGrades.mockResolvedValue(response(0, [row({ status: 'Absent', rawScore: null, adjustedScore: null, scaledScore: null })]));
+    const user = userEvent.setup();
+    renderPage('&mode=open-ended');
+    await screen.findByText('Ali Veli');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(screen.queryByRole('dialog', { name: 'Not Değişikliği Gerekçesi' })).not.toBeInTheDocument();
+  });
+
   it('KK7_Y2_30_DraftExamShowsNoFinalizedNotice', async () => {
     getGrades.mockResolvedValue(response(0, [row({})]));
     renderPage();

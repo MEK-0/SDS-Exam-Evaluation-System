@@ -83,9 +83,11 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var result = await dbContext.ExamResults.Include(item => item.Exam).SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == importedStudentId, cancellationToken);
         if (result is null) throw new KeyNotFoundException("Öğrenci notu bulunamadı.");
         if (result.Status == GradeStatus.Absent) throw new InvalidOperationException("Sınava girmeyen öğrencinin notu düzenlenemez.");
+        var next = decimal.Round(request.AdjustedScore, 2, MidpointRounding.AwayFromZero);
+        if (result.AdjustedScore == next) return await GetAsync(examId, cancellationToken);
         var previous = result.AdjustedScore ?? result.RawScore ?? 0;
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        result.AdjustedScore = decimal.Round(request.AdjustedScore, 2, MidpointRounding.AwayFromZero);
+        result.AdjustedScore = next;
         result.UpdatedAt = DateTime.UtcNow;
         await SyncFinalizedAsync(result, cancellationToken);
         var adjustment = new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.ManualOverride, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, Reason = reason, CreatedAt = DateTime.UtcNow };

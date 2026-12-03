@@ -62,10 +62,11 @@ export function GradeEditingPage() {
   if (gradesQuery.isError || !grades) return <Card className="p-6"><p className="text-sm text-red-700">Notlar alınamadı: {error instanceof Error ? error.message : 'Sınav verileri bulunamadı.'}</p></Card>;
 
   const collectChange = (row: GradeRow): ScoreChange | null => {
-    const value = Number(String(draftScores[row.importedStudentId] ?? '').replace(',', '.'));
+    const draft = (draftScores[row.importedStudentId] ?? '').trim();
+    if (draft === '') return null;
+    const value = Number(draft.replace(',', '.'));
     if (!Number.isFinite(value) || value < 0) return null;
-    if (openEnded) return row.rawScore !== value ? { studentId: row.importedStudentId, value } : null;
-    if (value > 100) return null;
+    if (!openEnded && value > 100) return null;
     return row.adjustedScore !== value ? { studentId: row.importedStudentId, value } : null;
   };
   const requestSave = (targetRows: GradeRow[]) => {

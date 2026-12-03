@@ -91,6 +91,38 @@ public sealed class AuditTrailTests
     }
 
     [Fact]
+    public async Task Y3_22_UnchangedGradeWritesNoAdjustmentOrAuditEntry()
+    {
+        await using var host = await AuditScenarioHost.CreateAsync();
+        var students = await host.AddScoredExamAsync();
+        var audits = await host.Context.AuditEntries.CountAsync();
+
+        var response = await host.Service<IGradeService>().UpdateAsync(host.Fixture.ExamId, students.StudentOne, new UpdateGradeRequest { AdjustedScore = 100, Reason = Reason }, default);
+
+        Assert.False(response!.Rows.Single(item => item.ImportedStudentId == students.StudentOne).IsManuallyAdjusted);
+        Assert.Equal(0, await host.Context.GradeAdjustments.CountAsync());
+        Assert.Equal(audits, await host.Context.AuditEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task Y2_21_UnchangedDraftOpenEndedGradeWritesNoAuditEntry()
+    {
+        await using var host = await AuditScenarioHost.CreateAsync();
+        var examId = await host.AddOpenEndedExamAsync(true);
+        var open = host.Service<IOpenEndedService>();
+        await open.SaveSettingsAsync(examId, new SaveOpenEndedSettingsRequest { QuestionCount = 3, MaximumScore = 100 }, default);
+        var studentId = await host.Context.ImportedStudents.Where(item => item.ExamImport.ExamId == examId).Select(item => item.Id).SingleAsync();
+        await open.SaveGradeAsync(examId, studentId, new OpenEndedGradeRequest { RawScore = 80, Reason = Reason }, default);
+        await host.Service<IGradeService>().AddBonusAsync(examId, new BonusRequest { ImportedStudentIds = [studentId], Amount = 5, IdempotencyKey = "taslak-bonus", Reason = Reason }, default);
+
+        await open.SaveGradeAsync(examId, studentId, new OpenEndedGradeRequest { RawScore = 85, Reason = Reason }, default);
+        await open.SaveGradeAsync(examId, studentId, new OpenEndedGradeRequest { IsAbsent = true, Reason = Reason }, default);
+        await open.SaveGradeAsync(examId, studentId, new OpenEndedGradeRequest { IsAbsent = true, Reason = Reason }, default);
+
+        Assert.Equal(2, await host.Context.AuditEntries.CountAsync(item => item.Action == AuditActions.OpenEndedGradeSaved));
+    }
+
+    [Fact]
     public async Task Y6_5_AuditEntryContainsNoStudentPersonalData()
     {
         await using var host = await AuditScenarioHost.CreateAsync();
