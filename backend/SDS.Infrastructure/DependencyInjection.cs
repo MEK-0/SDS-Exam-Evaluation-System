@@ -11,6 +11,7 @@ using SDS.Application.Imports;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Matching;
 using SDS.Application.Grades;
+using SDS.Application.GradingPolicies;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.Analysis;
 using SDS.Application.OpenEnded;
@@ -51,6 +52,8 @@ public static class DependencyInjection
         services.AddScoped<ILearningOutcomeService, LearningOutcomeService>();
         services.AddScoped<IAnalysisService, AnalysisService>();
         services.AddScoped<IOpenEndedService, OpenEndedService>();
+        services.AddScoped<IGradingPolicyReader, GradingPolicyReader>();
+        services.AddScoped<TermResultFreezer>();
         services.AddScoped<ITermAnalysisService, TermAnalysisService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IOpticalTemplateService, OpticalTemplateService>();

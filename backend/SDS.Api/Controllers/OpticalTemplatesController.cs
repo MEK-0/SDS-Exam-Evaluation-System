@@ -51,6 +51,26 @@ public sealed class OpticalTemplatesController(IOpticalTemplateService templateS
             : Ok(ApiResponse<OpticalTemplateResponse>.Ok(response, "Varsayılan optik şablon güncellendi."));
     }
 
+    [HttpGet("optical-templates/{id:guid}/versions")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<OpticalTemplateVersionResponse>>>> GetVersions(Guid id, CancellationToken cancellationToken)
+    {
+        var response = await templateService.GetVersionsAsync(id, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<IReadOnlyCollection<OpticalTemplateVersionResponse>>.Fail("Optik şablon bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<IReadOnlyCollection<OpticalTemplateVersionResponse>>.Ok(response));
+    }
+
+    [HttpPost("optical-templates/{id:guid}/copy")]
+    [AuditedMutation]
+    [Authorize(Roles = RoleNames.Dean)]
+    public async Task<ActionResult<ApiResponse<OpticalTemplateResponse>>> Copy(Guid id, CopyOpticalTemplateRequest request, CancellationToken cancellationToken)
+    {
+        var response = await templateService.CopyAsync(id, request, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<OpticalTemplateResponse>.Fail("Optik şablon bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<OpticalTemplateResponse>.Ok(response, "Optik şablon fakülteniz için kopyalandı."));
+    }
+
     [HttpPut("exams/{examId:guid}/optical-template")]
     [AuditedMutation]
     public async Task<ActionResult<ApiResponse<ExamResponse>>> BindToExam(Guid examId, BindExamTemplateRequest request, CancellationToken cancellationToken)

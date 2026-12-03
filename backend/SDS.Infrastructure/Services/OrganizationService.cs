@@ -7,8 +7,10 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : IOrganizationService
+public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog, TermResultFreezer? termResultFreezer = null) : IOrganizationService
 {
+    private readonly TermResultFreezer freezer = termResultFreezer ?? new TermResultFreezer(dbContext);
+
     public async Task<OrganizationResponse> GetOrganizationAsync(CancellationToken cancellationToken)
     {
         var scope = await accessPolicy.GetManagementScopeAsync(cancellationToken);
@@ -88,9 +90,22 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
         if (term is null) return null;
         if (!IsAllowedTransition(term.Status, request.Status)) throw new InvalidOperationException($"Dönem durumu {StatusName(term.Status)} iken {StatusName(request.Status)} durumuna geçirilemez.");
         var previous = term.Status;
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         term.Status = request.Status;
-        await auditLog.WriteAsync(AuditActions.TermStatusChanged, "Term", term.Id, previous.ToString(), term.Status.ToString(), null, cancellationToken);
+        string? auditNote = null;
+        if (request.Status is TermStatus.Closed or TermStatus.Archived)
+        {
+            var frozenCourses = await freezer.FreezeAsync(term.Id, cancellationToken);
+            if (frozenCourses > 0) auditNote = $"Dönem sonuçları sabitlendi ({frozenCourses} ders).";
+        }
+        else if (previous == TermStatus.Closed && request.Status == TermStatus.Open)
+        {
+            await freezer.ReleaseAsync(term.Id, cancellationToken);
+            auditNote = "Dönem yeniden açıldı; sabitlenmiş dönem sonuçları kaldırıldı.";
+        }
+        await auditLog.WriteAsync(AuditActions.TermStatusChanged, "Term", term.Id, previous.ToString(), term.Status.ToString(), auditNote, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return new TermNode(term.Id, term.AcademicYearId, term.AcademicYear.Name, term.Season, term.Status);
     }
 

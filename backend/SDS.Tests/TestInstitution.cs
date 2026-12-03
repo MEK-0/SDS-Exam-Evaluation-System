@@ -1,5 +1,6 @@
 // Testlerde ders kurulumu için fakülte, bölüm ve dönem kayıtlarını ekler.
 using System;
+using System.Linq;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
 
@@ -16,6 +17,18 @@ internal static class TestInstitution
         context.Add(department);
         context.Add(term);
         return (department, term);
+    }
+
+    public static void AddPolicy(SdsDbContext context, Guid facultyId, Guid termId, decimal aa, decimal ba, decimal bb, decimal cb, decimal cc, decimal dc, decimal midterm = 40, decimal final = 60, MakeUpPolicy makeUpPolicy = MakeUpPolicy.ReplacesFinal)
+    {
+        var versionNo = context.GradingPolicyVersions.Count(item => item.FacultyId == facultyId) + 1;
+        context.Add(new GradingPolicyVersion { Id = Guid.NewGuid(), FacultyId = facultyId, VersionNo = versionNo, EffectiveTermId = termId, AaMinimum = aa, BaMinimum = ba, BbMinimum = bb, CbMinimum = cb, CcMinimum = cc, DcMinimum = dc, MidtermWeight = midterm, FinalWeight = final, MakeUpWeight = final, MakeUpPolicy = makeUpPolicy, Reason = "Test kuralı", CreatedAt = DateTime.UtcNow });
+    }
+
+    public static void AddPolicyForFirstTerm(SdsDbContext context, decimal aa, decimal ba, decimal bb, decimal cb, decimal cc, decimal dc, decimal midterm = 40, decimal final = 60, MakeUpPolicy makeUpPolicy = MakeUpPolicy.ReplacesFinal)
+    {
+        var course = context.Courses.Select(item => new { item.TermId, item.Department.FacultyId }).First();
+        AddPolicy(context, course.FacultyId, course.TermId, aa, ba, bb, cb, cc, dc, midterm, final, makeUpPolicy);
     }
 
     public static void AddDean(SdsDbContext context, User user, Department department)

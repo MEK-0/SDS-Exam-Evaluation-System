@@ -74,7 +74,8 @@ public sealed class AdminGradingPolicyTests
             DcMinimum = 50,
             MidtermWeight = 40,
             FinalWeight = 60,
-            MakeUpWeight = 60
+            MakeUpWeight = 60,
+            Reason = "Test gerekçesi"
         };
     }
 

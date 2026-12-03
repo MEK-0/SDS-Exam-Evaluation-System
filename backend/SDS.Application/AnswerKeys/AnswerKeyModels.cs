@@ -37,6 +37,7 @@ public sealed class BookletQuestionRequest
     public QuestionCancellationPolicy? CancellationPolicy { get; set; }
 }
 
+public sealed record AnswerKeyVersionResponse(Guid Id, int VersionNo, AnswerKeyStatus Status, decimal MaximumScore, int QuestionCount, DateTime CreatedAt, Guid? CreatedByUserId, string CreatedByName, bool IsCurrent);
 public sealed record AnswerKeyResponse(Guid Id, Guid ExamId, decimal MaximumScore, int QuestionCount, bool DynamicScoring, bool AllowMultipleAnswers, CancelledQuestionPolicy CancelledQuestionPolicy, AnswerKeyStatus Status, DateTime UpdatedAt, bool IsComplete, IReadOnlyCollection<AnswerKeyQuestionResponse> Questions, IReadOnlyCollection<AnswerKeyBookletResponse> Booklets, IReadOnlyCollection<string> ValidationIssues, IReadOnlyCollection<CancellationSuggestionResponse> CancellationSuggestions, int PendingCancellationSuggestionCount, int DroppedOutcomeLinkCount = 0);
 public sealed record AnswerKeyQuestionResponse(Guid Id, int CanonicalQuestionNumber, decimal Points, ExamQuestionStatus Status, QuestionScoreSource Source);
 public sealed record AnswerKeyBookletResponse(Guid Id, string BookletCode, int QuestionCount, IReadOnlyCollection<BookletQuestionResponse> Questions);
@@ -48,6 +49,7 @@ public interface IAnswerKeyService
 {
     Task<AnswerKeyResponse?> GetAsync(Guid examId, CancellationToken cancellationToken);
     Task<AnswerKeyResponse?> UpdateAsync(Guid examId, UpdateAnswerKeyRequest request, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<AnswerKeyVersionResponse>?> GetVersionsAsync(Guid examId, CancellationToken cancellationToken);
 }
 
 public interface ICancellationSuggestionService

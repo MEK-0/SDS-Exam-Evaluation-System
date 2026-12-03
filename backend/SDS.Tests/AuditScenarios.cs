@@ -59,9 +59,10 @@ internal static class AuditScenarios
             var requestId = await AddResetRequestAsync(host);
             await host.ActAsync(() => host.Controller<AdminController>().RejectPasswordReset(requestId, default));
         },
-        ["AdminController.UpdateGradingPolicy"] = host => host.ActAsync(() => host.Controller<AdminController>().UpdateGradingPolicy(new UpdateGradingPolicyRequest { AaMinimum = 90, BaMinimum = 85, BbMinimum = 80, CbMinimum = 70, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60 }, default)),
+        ["AdminController.UpdateGradingPolicy"] = host => host.ActAsync(() => host.Controller<AdminController>().UpdateGradingPolicy(new UpdateGradingPolicyRequest { AaMinimum = 90, BaMinimum = 85, BbMinimum = 80, CbMinimum = 70, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, Reason = Reason }, default)),
         ["AdminController.UpdateOpticalSettings"] = async host =>
         {
+            await AssignTemplateToOwnFacultyAsync(host);
             await host.Service<IOpticalTemplateService>().SetDefaultAsync(host.Fixture.TemplateId, default);
             await host.ActAsync(() => host.Controller<AdminController>().UpdateOpticalSettings(new UpdateOpticalSystemSettingsRequest { StudentNumberStart = 0, StudentNumberLength = 9, BookletTypeStart = 9, BookletTypeLength = 1, AnswersStart = 10, AnswersLength = 25, EncodingName = "utf-8" }, default));
         },
@@ -219,7 +220,12 @@ internal static class AuditScenarios
             await host.ActAsync(() => host.Controller<ExamsController>().ImportOpenEndedGrades(examId, file, default));
         },
         ["OpticalTemplatesController.Create"] = host => host.ActAsync(() => host.Controller<OpticalTemplatesController>().Create(TemplateRequest("Yeni şablon"), default)),
-        ["OpticalTemplatesController.Update"] = host => host.ActAsync(() => host.Controller<OpticalTemplatesController>().Update(host.Fixture.TemplateId, TemplateRequest("Güncel şablon"), default)),
+        ["OpticalTemplatesController.Update"] = async host =>
+        {
+            await AssignTemplateToOwnFacultyAsync(host);
+            await host.ActAsync(() => host.Controller<OpticalTemplatesController>().Update(host.Fixture.TemplateId, TemplateRequest("Güncel şablon"), default));
+        },
+        ["OpticalTemplatesController.Copy"] = host => host.ActAsync(() => host.Controller<OpticalTemplatesController>().Copy(host.Fixture.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
         ["OpticalTemplatesController.SetDefault"] = host => host.ActAsync(() => host.Controller<OpticalTemplatesController>().SetDefault(host.Fixture.TemplateId, default)),
         ["OpticalTemplatesController.BindToExam"] = async host =>
         {
@@ -239,6 +245,13 @@ internal static class AuditScenarios
         ["OrganizationController.GrantDean"] = host => host.ActAsync(() => host.Controller<OrganizationController>().GrantDean(host.Fixture.OwnFacultyId, new AssignRoleRequest { UserId = host.Fixture.NewcomerId }, default)),
         ["OrganizationController.RevokeDean"] = host => host.ActAsync(() => host.Controller<OrganizationController>().RevokeDean(host.Fixture.OwnFacultyId, host.Fixture.UserId(AccessRole.DeanWithoutStaff), default))
     };
+
+    private static async Task AssignTemplateToOwnFacultyAsync(AuditScenarioHost host)
+    {
+        var template = await host.Context.OpticalTemplates.SingleAsync(item => item.Id == host.Fixture.TemplateId);
+        template.FacultyId = host.Fixture.OwnFacultyId;
+        await host.Context.SaveChangesAsync();
+    }
 
     private static SaveOpticalTemplateRequest TemplateRequest(string name)
     {

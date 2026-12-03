@@ -177,7 +177,7 @@ public sealed class Kk0MainFlowTests
             var course = new Course { Id = Guid.NewGuid(), Code = "KK0101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
             context.AddRange(teacher, outsider, year, course);
             context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = teacher.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
-            context.GradingPolicies.Add(new GradingPolicy { Id = Guid.NewGuid(), AaMinimum = 90, BaMinimum = 85, BbMinimum = 80, CbMinimum = 70, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, UpdatedAt = DateTime.UtcNow });
+            TestInstitution.AddPolicy(context, department.FacultyId, term.Id, 90, 85, 80, 70, 60, 50);
             await context.SaveChangesAsync();
             await new OpticalTemplateSeeder(context).SeedAsync(default);
             var template = await context.OpticalTemplates.AsNoTracking().SingleAsync(item => item.Name == SampleLayoutName);

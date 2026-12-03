@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
+using SDS.Infrastructure.Services;
 
 namespace SDS.Infrastructure.Seeding;
 
@@ -51,7 +52,10 @@ public sealed class DevelopmentSeeder(SdsDbContext dbContext, IConfiguration con
         await EnsureStaffAsync(secondCourse.Id, adminInstructor.Id, CourseStaffKind.Responsible, admin.Id, cancellationToken);
         await EnsureStaffAsync(firstCourse.Id, assistant.Id, CourseStaffKind.Assistant, instructor.Id, cancellationToken);
         if (!await dbContext.Exams.AnyAsync(item => item.CourseId == firstCourse.Id && item.ExamType == ExamType.Midterm, cancellationToken)) dbContext.Exams.Add(new Exam { Id = Guid.NewGuid(), OpticalTemplateVersionId = developmentVersionId, CourseId = firstCourse.Id, ExamType = ExamType.Midterm, EvaluationType = EvaluationType.MultipleChoice, Status = ExamStatus.Draft, CreatedAt = DateTime.UtcNow });
-        if (!await dbContext.GradingPolicies.AnyAsync(cancellationToken)) dbContext.GradingPolicies.Add(new GradingPolicy { Id = Guid.NewGuid(), AaMinimum = 88, BaMinimum = 80, BbMinimum = 73, CbMinimum = 66, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, UpdatedAt = DateTime.UtcNow });
+        if ((await new GradingPolicyReader(dbContext).GetVersionsAsync(department.FacultyId, cancellationToken)).Count == 0)
+        {
+            dbContext.GradingPolicyVersions.Add(new GradingPolicyVersion { Id = Guid.NewGuid(), FacultyId = department.FacultyId, VersionNo = 1, EffectiveTermId = term.Id, AaMinimum = 88, BaMinimum = 80, BbMinimum = 73, CbMinimum = 66, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, MakeUpPolicy = MakeUpPolicy.ReplacesFinal, Reason = "Geliştirme başlangıç kuralı", CreatedAt = DateTime.UtcNow });
+        }
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 

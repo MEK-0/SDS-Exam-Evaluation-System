@@ -62,7 +62,11 @@ public sealed class AdminController(IAdminService adminService) : ControllerBase
 
     [HttpGet("grading-policy")]
     [Authorize(Roles = RoleNames.Dean)]
-    public async Task<ActionResult<ApiResponse<GradingPolicyResponse>>> GetGradingPolicy(CancellationToken cancellationToken) => Ok(ApiResponse<GradingPolicyResponse>.Ok(await adminService.GetGradingPolicyAsync(cancellationToken)));
+    public async Task<ActionResult<ApiResponse<GradingPolicyResponse>>> GetGradingPolicy([FromQuery] Guid? facultyId, [FromQuery] Guid? termId, CancellationToken cancellationToken) => Ok(ApiResponse<GradingPolicyResponse>.Ok(await adminService.GetGradingPolicyAsync(facultyId, termId, cancellationToken)));
+
+    [HttpGet("grading-policy/versions")]
+    [Authorize(Roles = RoleNames.Dean)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<GradingPolicyResponse>>>> GetGradingPolicyVersions([FromQuery] Guid? facultyId, CancellationToken cancellationToken) => Ok(ApiResponse<IReadOnlyCollection<GradingPolicyResponse>>.Ok(await adminService.GetGradingPolicyVersionsAsync(facultyId, cancellationToken)));
 
     [HttpPut("grading-policy")]
     [AuditedMutation]

@@ -1,10 +1,8 @@
 // Infrastructure servislerinin ortak entity dönüşümlerini sunar.
-using Microsoft.EntityFrameworkCore;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Grades;
 using SDS.Domain.Entities;
-using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
@@ -20,12 +18,6 @@ internal static class InfrastructureServiceSupport
         return completed.Contains(ExamType.Midterm) && (completed.Contains(ExamType.Final) || completed.Contains(ExamType.MakeUp));
     }
 
-    public static async Task<GradeThresholds> LoadThresholdsAsync(SdsDbContext dbContext, CancellationToken cancellationToken)
-    {
-        var policy = await dbContext.GradingPolicies.AsNoTracking().OrderByDescending(item => item.UpdatedAt).FirstOrDefaultAsync(cancellationToken);
-        if (policy is null) return GradeThresholds.SeedDefault;
-        return new GradeThresholds(policy.AaMinimum, policy.BaMinimum, policy.BbMinimum, policy.CbMinimum, policy.CcMinimum, policy.DcMinimum);
-    }
     public static ExamResponse ToResponse(Exam exam) => ToResponse(exam, exam.OpticalTemplateVersion);
 
     public static ExamResponse ToResponse(Exam exam, OpticalTemplateVersion version)

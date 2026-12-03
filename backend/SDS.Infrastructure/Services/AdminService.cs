@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Admin;
+using SDS.Application.GradingPolicies;
 using SDS.Application.OpticalTemplates;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
@@ -12,9 +13,10 @@ using SDS.Infrastructure.Seeding;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : IAdminService
+public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog, IGradingPolicyReader? policyReader = null) : IAdminService
 {
     private readonly PasswordHasher<User> passwordHasher = new();
+    private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
 
     public async Task<IReadOnlyCollection<ManagedUserResponse>> GetUsersAsync(string? search, CancellationToken cancellationToken)
     {
@@ -216,22 +218,69 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         return ToResetResponse(request);
     }
 
-    public async Task<GradingPolicyResponse> GetGradingPolicyAsync(CancellationToken cancellationToken)
+    public Task<GradingPolicyResponse> GetGradingPolicyAsync(CancellationToken cancellationToken) => GetGradingPolicyAsync(null, null, cancellationToken);
+
+    public async Task<GradingPolicyResponse> GetGradingPolicyAsync(Guid? facultyId, Guid? termId, CancellationToken cancellationToken)
     {
         await EnsureDeanAsync(cancellationToken);
-        var policy = await GetOrCreatePolicyAsync(cancellationToken);
-        return ToPolicyResponse(policy);
+        var resolvedFacultyId = await ResolveDeanFacultyAsync(facultyId, cancellationToken);
+        var effectiveTermId = termId ?? await FindDefaultTermIdAsync(cancellationToken);
+        var snapshot = effectiveTermId.HasValue
+            ? await policies.GetForTermAsync(resolvedFacultyId, effectiveTermId.Value, cancellationToken)
+            : GradingPolicySnapshot.Default(resolvedFacultyId);
+        return await ToPolicyResponseAsync(snapshot, cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<GradingPolicyResponse>> GetGradingPolicyVersionsAsync(Guid? facultyId, CancellationToken cancellationToken)
+    {
+        await EnsureDeanAsync(cancellationToken);
+        var resolvedFacultyId = await ResolveDeanFacultyAsync(facultyId, cancellationToken);
+        var versions = await policies.GetVersionsAsync(resolvedFacultyId, cancellationToken);
+        var responses = new List<GradingPolicyResponse>();
+        foreach (var version in versions) responses.Add(await ToPolicyResponseAsync(version, cancellationToken));
+        return responses;
     }
 
     public async Task<GradingPolicyResponse> UpdateGradingPolicyAsync(UpdateGradingPolicyRequest request, CancellationToken cancellationToken)
     {
         var actor = await EnsureDeanAsync(cancellationToken);
+        var facultyId = await ResolveDeanFacultyAsync(request.FacultyId, cancellationToken);
         ValidatePolicy(request);
-        var policy = await GetOrCreatePolicyAsync(cancellationToken);
-        policy.AaMinimum = request.AaMinimum; policy.BaMinimum = request.BaMinimum; policy.BbMinimum = request.BbMinimum; policy.CbMinimum = request.CbMinimum; policy.CcMinimum = request.CcMinimum; policy.DcMinimum = request.DcMinimum; policy.MidtermWeight = request.MidtermWeight; policy.FinalWeight = request.FinalWeight; policy.MakeUpWeight = request.MakeUpWeight; policy.UpdatedAt = DateTime.UtcNow; policy.UpdatedByUserId = actor.Id;
-        await auditLog.WriteAsync(AuditActions.GradingPolicyChanged, "GradingPolicy", policy.Id, null, $"Aa={policy.AaMinimum};Ba={policy.BaMinimum};Bb={policy.BbMinimum};Cb={policy.CbMinimum};Cc={policy.CcMinimum};Dc={policy.DcMinimum}", null, cancellationToken);
+        var reason = RequirePolicyReason(request.Reason);
+        if (!Enum.IsDefined(request.MakeUpPolicy)) throw new ArgumentException("Geçersiz bütünleme politikası.");
+        var effectiveTermId = request.EffectiveTermId ?? await FindDefaultTermIdAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Not kuralı sürümünün yürürlüğe girebileceği açık bir dönem yok.");
+        await EnsureTermsOpenFromAsync(effectiveTermId, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var previous = (await policies.GetVersionsAsync(facultyId, cancellationToken)).FirstOrDefault();
+        var version = new GradingPolicyVersion
+        {
+            Id = Guid.NewGuid(),
+            FacultyId = facultyId,
+            VersionNo = (previous?.VersionNo ?? 0) + 1,
+            EffectiveTermId = effectiveTermId,
+            AaMinimum = request.AaMinimum,
+            BaMinimum = request.BaMinimum,
+            BbMinimum = request.BbMinimum,
+            CbMinimum = request.CbMinimum,
+            CcMinimum = request.CcMinimum,
+            DcMinimum = request.DcMinimum,
+            MidtermWeight = request.MidtermWeight,
+            FinalWeight = request.FinalWeight,
+            MakeUpWeight = request.MakeUpWeight,
+            MakeUpPolicy = request.MakeUpPolicy,
+            Reason = reason,
+            CreatedAt = DateTime.UtcNow,
+            CreatedByUserId = actor.Id
+        };
+        dbContext.GradingPolicyVersions.Add(version);
+        var oldValue = previous is null ? null : DescribePolicy(previous.VersionNo, previous.Thresholds.Aa, previous.Thresholds.Ba, previous.Thresholds.Bb, previous.Thresholds.Cb, previous.Thresholds.Cc, previous.Thresholds.Dc, previous.MidtermWeight, previous.FinalWeight, previous.MakeUpPolicy);
+        var newValue = DescribePolicy(version.VersionNo, version.AaMinimum, version.BaMinimum, version.BbMinimum, version.CbMinimum, version.CcMinimum, version.DcMinimum, version.MidtermWeight, version.FinalWeight, version.MakeUpPolicy);
+        await auditLog.WriteAsync(AuditActions.GradingPolicyChanged, "GradingPolicyVersion", version.Id, oldValue, newValue, reason, cancellationToken, new AuditContext(FacultyId: facultyId));
         await dbContext.SaveChangesAsync(cancellationToken);
-        return ToPolicyResponse(policy);
+        await transaction.CommitAsync(cancellationToken);
+        var snapshot = (await policies.GetVersionsAsync(facultyId, cancellationToken)).Single(item => item.VersionId == version.Id);
+        return await ToPolicyResponseAsync(snapshot, cancellationToken);
     }
 
     public async Task<OpticalSystemSettingsResponse> GetOpticalSettingsAsync(CancellationToken cancellationToken)
@@ -347,14 +396,62 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         }
     }
 
-    private async Task<GradingPolicy> GetOrCreatePolicyAsync(CancellationToken cancellationToken)
+    private async Task<Guid> ResolveDeanFacultyAsync(Guid? facultyId, CancellationToken cancellationToken)
     {
-        var policy = await dbContext.GradingPolicies.SingleOrDefaultAsync(cancellationToken);
-        if (policy is not null) return policy;
-        policy = new GradingPolicy { Id = Guid.NewGuid(), AaMinimum = 88, BaMinimum = 80, BbMinimum = 73, CbMinimum = 66, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, UpdatedAt = DateTime.UtcNow };
-        dbContext.GradingPolicies.Add(policy);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return policy;
+        var scope = await accessPolicy.GetManagementScopeAsync(cancellationToken);
+        var deanFaculties = scope.DeanFacultyIds.ToList();
+        if (facultyId.HasValue)
+        {
+            if (!deanFaculties.Contains(facultyId.Value)) throw new UnauthorizedAccessException("Bu fakültenin not kuralını yönetme yetkiniz yok.");
+            return facultyId.Value;
+        }
+        if (deanFaculties.Count == 0) throw new UnauthorizedAccessException("Bu işlem için Dekanlık yetkisi gerekir.");
+        if (deanFaculties.Count > 1) throw new ArgumentException("Birden fazla fakültede Dekanlık yetkiniz var; not kuralı için fakülteyi belirtin.");
+        return deanFaculties[0];
+    }
+
+    private async Task<Guid?> FindDefaultTermIdAsync(CancellationToken cancellationToken)
+    {
+        var terms = await dbContext.Terms.AsNoTracking().Include(item => item.AcademicYear).ToListAsync(cancellationToken);
+        var open = terms.Where(item => item.Status == TermStatus.Open).OrderBy(item => item.AcademicYear.Name, StringComparer.Ordinal).ThenBy(item => item.Season).FirstOrDefault();
+        return open?.Id;
+    }
+
+    private async Task EnsureTermsOpenFromAsync(Guid effectiveTermId, CancellationToken cancellationToken)
+    {
+        var terms = await dbContext.Terms.AsNoTracking().Include(item => item.AcademicYear).ToListAsync(cancellationToken);
+        var effective = terms.SingleOrDefault(item => item.Id == effectiveTermId) ?? throw new KeyNotFoundException("Yürürlük dönemi bulunamadı.");
+        var effectiveKey = TermOrdering.Key(effective);
+        var blocked = terms.Where(item => TermOrdering.Compare(TermOrdering.Key(item), effectiveKey) >= 0 && item.Status != TermStatus.Open).ToList();
+        if (blocked.Count > 0) throw new InvalidOperationException("Seçilen yürürlük dönemi ya da sonrasındaki bir dönem kapalı veya arşivlenmiş olduğundan not kuralı sürümü eklenemez. Kapalı ve arşivlenmiş dönemlerin sonuçları değiştirilemez.");
+    }
+
+    private static string RequirePolicyReason(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Not kuralı sürümü için gerekçe girilmelidir.");
+        var trimmed = reason.Trim();
+        if (trimmed.Length > 1000) throw new ArgumentException("Gerekçe en fazla 1000 karakter olabilir.");
+        return trimmed;
+    }
+
+    private static string DescribePolicy(int versionNo, decimal aa, decimal ba, decimal bb, decimal cb, decimal cc, decimal dc, decimal midterm, decimal final, MakeUpPolicy makeUp)
+    {
+        return $"Sürüm={versionNo};Aa={aa};Ba={ba};Bb={bb};Cb={cb};Cc={cc};Dc={dc};Vize={midterm};Final={final};Bütünleme={makeUp}";
+    }
+
+    private async Task<GradingPolicyResponse> ToPolicyResponseAsync(GradingPolicySnapshot item, CancellationToken cancellationToken)
+    {
+        var facultyName = await dbContext.Faculties.AsNoTracking().Where(faculty => faculty.Id == item.FacultyId).Select(faculty => faculty.Name).SingleOrDefaultAsync(cancellationToken) ?? string.Empty;
+        var termName = string.Empty;
+        if (item.EffectiveTermId.HasValue)
+        {
+            var term = await dbContext.Terms.AsNoTracking().Include(value => value.AcademicYear).SingleAsync(value => value.Id == item.EffectiveTermId.Value, cancellationToken);
+            termName = $"{term.AcademicYear.Name} {(term.Season == TermSeason.Fall ? "Güz" : "Bahar")}";
+        }
+        var creatorName = string.Empty;
+        if (item.CreatedByUserId.HasValue) creatorName = await dbContext.Users.AsNoTracking().Where(user => user.Id == item.CreatedByUserId.Value).Select(user => user.DisplayName).SingleOrDefaultAsync(cancellationToken) ?? string.Empty;
+        var thresholds = item.Thresholds;
+        return new GradingPolicyResponse(item.VersionId ?? Guid.Empty, thresholds.Aa, thresholds.Ba, thresholds.Bb, thresholds.Cb, thresholds.Cc, thresholds.Dc, item.MidtermWeight, item.FinalWeight, item.MakeUpWeight, item.CreatedAt ?? DateTime.MinValue, item.FacultyId, facultyName, item.VersionNo, item.EffectiveTermId, termName, item.MakeUpPolicy, item.Reason, creatorName);
     }
 
     private async Task<OpticalTemplate> GetDefaultOpticalTemplateAsync(CancellationToken cancellationToken)
@@ -375,6 +472,5 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
     private static string CreateTemporaryPassword() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(18)).Replace("+", "A").Replace("/", "b").Replace("=", "9");
     private static ManagedUserResponse ToUserResponse(User user, string legacyRole) => new(user.Id, user.Username, user.DisplayName, user.PersonnelNumber, legacyRole, user.IsActive, user.MustChangePassword, user.DepartmentId);
     private static PasswordResetRequestResponse ToResetResponse(PasswordResetRequest item) => new(item.Id, item.UserId, item.User.DisplayName, item.User.Username, item.Status.ToString(), item.RequestedAt, item.ProcessedAt);
-    private static GradingPolicyResponse ToPolicyResponse(GradingPolicy item) => new(item.Id, item.AaMinimum, item.BaMinimum, item.BbMinimum, item.CbMinimum, item.CcMinimum, item.DcMinimum, item.MidtermWeight, item.FinalWeight, item.MakeUpWeight, item.UpdatedAt);
     private static OpticalSystemSettingsResponse ToOpticalResponse(Guid templateId, OpticalTemplateVersion item) => new(templateId, item.StudentNumberStart, item.StudentNumberLength, item.StudentNameStart, item.StudentNameLength, item.BookletTypeStart, item.BookletTypeLength, item.ExamTypeStart, item.ExamTypeLength, item.AnswersStart, item.AnswersLength, OpticalEncodingNames.ToName(item.EncodingMode), item.CreatedAt);
 }
