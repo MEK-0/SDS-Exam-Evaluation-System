@@ -3,8 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CopyOpticalTemplateRequest, SaveOpticalTemplateRequest } from '../types/api';
 import { bindExamTemplate, copyOpticalTemplate, createOpticalTemplate, getOpticalTemplates, getOpticalTemplateVersions, setDefaultOpticalTemplate, updateOpticalTemplate } from '../services/opticalTemplateApi';
 
-export function useOpticalTemplates() {
-  return useQuery({ queryKey: ['optical-templates'], queryFn: getOpticalTemplates, retry: false });
+export function useOpticalTemplates(courseId?: string) {
+  return useQuery({
+    queryKey: courseId ? ['optical-templates', 'course', courseId] : ['optical-templates'],
+    queryFn: () => getOpticalTemplates(courseId),
+    retry: false,
+  });
 }
 
 export function useBindExamTemplate(examId: string) {

@@ -14,10 +14,14 @@ namespace SDS.Api.Controllers;
 public sealed class OpticalTemplatesController(IOpticalTemplateService templateService) : ControllerBase
 {
     [HttpGet("optical-templates")]
-    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<OpticalTemplateResponse>>>> GetAll(CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<OpticalTemplateResponse>>>> GetAll([FromQuery] Guid? courseId, CancellationToken cancellationToken)
     {
-        var response = await templateService.GetAllAsync(cancellationToken);
-        return Ok(ApiResponse<IReadOnlyCollection<OpticalTemplateResponse>>.Ok(response));
+        var response = courseId.HasValue
+            ? await templateService.GetForCourseAsync(courseId.Value, cancellationToken)
+            : await templateService.GetAllAsync(cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<IReadOnlyCollection<OpticalTemplateResponse>>.Fail("Ders bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<IReadOnlyCollection<OpticalTemplateResponse>>.Ok(response));
     }
 
     [HttpPost("optical-templates")]

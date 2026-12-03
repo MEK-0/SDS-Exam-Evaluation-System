@@ -12,11 +12,22 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
 {
     public async Task<IReadOnlyCollection<OpticalTemplateResponse>> GetAllAsync(CancellationToken cancellationToken)
     {
-        var visibleFaculties = await GetVisibleFacultyIdsAsync(cancellationToken);
+        return await ListAsync(await GetVisibleFacultyIdsAsync(cancellationToken), cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<OpticalTemplateResponse>?> GetForCourseAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        var facultyId = await dbContext.Courses.AsNoTracking().Where(item => item.Id == courseId).Select(item => (Guid?)item.Department.FacultyId).SingleOrDefaultAsync(cancellationToken);
+        return facultyId is null ? null : await ListAsync([facultyId.Value], cancellationToken);
+    }
+
+    private async Task<IReadOnlyCollection<OpticalTemplateResponse>> ListAsync(IReadOnlyCollection<Guid> facultyIds, CancellationToken cancellationToken)
+    {
         var templates = await dbContext.OpticalTemplates
             .AsNoTracking()
             .Include(item => item.Versions)
-            .Where(item => item.FacultyId == null || visibleFaculties.Contains(item.FacultyId.Value))
+            .Where(item => item.FacultyId == null || facultyIds.Contains(item.FacultyId.Value))
             .OrderByDescending(item => item.IsDefault)
             .ThenBy(item => item.Name)
             .ToListAsync(cancellationToken);

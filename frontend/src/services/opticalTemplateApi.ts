@@ -2,8 +2,8 @@
 import { apiClient } from './apiClient';
 import type { ApiResponse, CopyOpticalTemplateRequest, Exam, OpticalTemplate, OpticalTemplateVersion, SaveOpticalTemplateRequest } from '../types/api';
 
-export async function getOpticalTemplates(): Promise<OpticalTemplate[]> {
-  const response = await apiClient.get<ApiResponse<OpticalTemplate[]>>('/optical-templates');
+export async function getOpticalTemplates(courseId?: string): Promise<OpticalTemplate[]> {
+  const response = await apiClient.get<ApiResponse<OpticalTemplate[]>>('/optical-templates', { params: courseId ? { courseId } : undefined });
   if (!response.data.data) throw new Error(response.data.message ?? 'Optik form şablonları alınamadı.');
   return response.data.data;
 }

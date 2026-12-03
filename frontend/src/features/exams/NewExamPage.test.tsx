@@ -125,6 +125,12 @@ describe('NewExamPage optik şablon seçimi', () => {
     expect(JSON.stringify(args)).not.toContain('studentNumberStart');
   });
 
+  it('T2_05_AC6_TemplatePickerRequestsOnlyCourseTemplates', async () => {
+    renderPage();
+    await picker();
+    expect(getOpticalTemplates).toHaveBeenCalledWith('c1');
+  });
+
   it('KK4_K11_DefaultTemplatePreselectedWhenExamHasNoBinding', async () => {
     renderPage();
     const select = await picker();
