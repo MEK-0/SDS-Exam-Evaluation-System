@@ -1,9 +1,9 @@
 /* Optik form şablonlarını listeleme ve sınava bağlama API çağrılarını sunar. */
 import { apiClient } from './apiClient';
-import type { ApiResponse, Exam, OpticalTemplate, SaveOpticalTemplateRequest } from '../types/api';
+import type { ApiResponse, CopyOpticalTemplateRequest, Exam, OpticalTemplate, OpticalTemplateVersion, SaveOpticalTemplateRequest } from '../types/api';
 
-export async function getOpticalTemplates(): Promise<OpticalTemplate[]> {
-  const response = await apiClient.get<ApiResponse<OpticalTemplate[]>>('/optical-templates');
+export async function getOpticalTemplates(courseId?: string): Promise<OpticalTemplate[]> {
+  const response = await apiClient.get<ApiResponse<OpticalTemplate[]>>('/optical-templates', { params: courseId ? { courseId } : undefined });
   if (!response.data.data) throw new Error(response.data.message ?? 'Optik form şablonları alınamadı.');
   return response.data.data;
 }
@@ -29,5 +29,23 @@ export async function updateOpticalTemplate(id: string, input: SaveOpticalTempla
 export async function setDefaultOpticalTemplate(id: string): Promise<OpticalTemplate> {
   const response = await apiClient.post<ApiResponse<OpticalTemplate>>(`/optical-templates/${id}/default`);
   if (!response.data.data) throw new Error(response.data.message ?? 'Varsayılan optik form güncellenemedi.');
+  return response.data.data;
+}
+
+export async function clearDefaultOpticalTemplate(id: string): Promise<OpticalTemplate> {
+  const response = await apiClient.delete<ApiResponse<OpticalTemplate>>(`/optical-templates/${id}/default`);
+  if (!response.data.data) throw new Error(response.data.message ?? 'Sistem varsayılanına dönülemedi.');
+  return response.data.data;
+}
+
+export async function copyOpticalTemplate(id: string, input: CopyOpticalTemplateRequest): Promise<OpticalTemplate> {
+  const response = await apiClient.post<ApiResponse<OpticalTemplate>>(`/optical-templates/${id}/copy`, input);
+  if (!response.data.data) throw new Error(response.data.message ?? 'Optik form şablonu kopyalanamadı.');
+  return response.data.data;
+}
+
+export async function getOpticalTemplateVersions(id: string): Promise<OpticalTemplateVersion[]> {
+  const response = await apiClient.get<ApiResponse<OpticalTemplateVersion[]>>(`/optical-templates/${id}/versions`);
+  if (!response.data.data) throw new Error(response.data.message ?? 'Sürüm geçmişi alınamadı.');
   return response.data.data;
 }

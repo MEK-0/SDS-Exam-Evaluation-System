@@ -456,10 +456,14 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
 
     private async Task<OpticalTemplate> GetDefaultOpticalTemplateAsync(CancellationToken cancellationToken)
     {
+        var deanFaculties = (await accessPolicy.GetManagementScopeAsync(cancellationToken)).DeanFacultyIds.ToList();
+        Guid? facultyId = deanFaculties.Count == 1 ? deanFaculties[0] : null;
         return await dbContext.OpticalTemplates
             .AsNoTracking()
             .Include(item => item.Versions)
-            .SingleOrDefaultAsync(item => item.IsDefault, cancellationToken)
+            .Where(item => item.IsDefault && (item.FacultyId == null || item.FacultyId == facultyId))
+            .OrderBy(item => item.FacultyId == null)
+            .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Varsayılan optik şablon tanımlı değil. Önce bir optik şablonu varsayılan yapın.");
     }
 

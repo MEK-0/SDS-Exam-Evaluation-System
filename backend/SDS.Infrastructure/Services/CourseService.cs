@@ -54,6 +54,10 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         if (course is null || !await accessPolicy.CanCreateCourseAsync(course.DepartmentId, cancellationToken)) return null;
         var normalizedCode = request.Code.Trim().ToUpperInvariant();
         if (await dbContext.Courses.AnyAsync(item => item.Id != courseId && item.AcademicYearId == request.AcademicYearId && item.Code == normalizedCode, cancellationToken)) throw new InvalidOperationException("Bu akademik yılda aynı ders kodu zaten kullanılıyor.");
+        if (course.AcademicYearId != request.AcademicYearId && course.Term.Status == TermStatus.Archived)
+        {
+            throw new InvalidOperationException("Arşivlenmiş dönemdeki ders başka bir döneme veya akademik yıla taşınamaz.");
+        }
         var previousCode = $"Code={course.Code}";
         course.Code = normalizedCode;
         course.Name = request.Name.Trim();

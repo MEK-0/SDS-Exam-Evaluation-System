@@ -41,7 +41,7 @@ describe('opticalLayout', () => {
     const version: OpticalTemplateVersion = {
       id: 'v', versionNo: 1, studentNumberStart: 0, studentNumberLength: 9, studentNameStart: 21, studentNameLength: 20,
       bookletTypeStart: 20, bookletTypeLength: 1, examTypeStart: 18, examTypeLength: 1, answersStart: 42, answersLength: 25,
-      blankMarkChar: ' ', doubleMarkChar: '*', encodingMode: 'Auto', createdAt: '2026-01-01T00:00:00Z',
+      blankMarkChar: ' ', doubleMarkChar: '*', encodingMode: 'Auto', createdAt: '2026-01-01T00:00:00Z', createdByUserId: null, createdByName: '',
     };
     const draft = draftFromVersion(version);
     expect(draft.studentNumber).toEqual({ start: '1', end: '9' });

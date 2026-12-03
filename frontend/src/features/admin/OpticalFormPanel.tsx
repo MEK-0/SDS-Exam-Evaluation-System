@@ -1,15 +1,18 @@
-// Optik Form Ayarları sekmesi: kayıtlı formlar, yeni form düzeni, 1 tabanlı alan kartları ve canlı önizleme.
+// Optik Form Ayarları sekmesi: kayıtlı formlar, yeni form düzeni, alan kartları, canlı önizleme, kopyalama ve sürüm geçmişi.
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Copy, Plus } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState, LoadingState } from '../../components/ui/State';
-import { useCreateOpticalTemplate, useOpticalTemplates, useSetDefaultOpticalTemplate, useUpdateOpticalTemplate } from '../../hooks/useOpticalTemplates';
+import { useClearDefaultOpticalTemplate, useCreateOpticalTemplate, useOpticalTemplates, useSetDefaultOpticalTemplate, useUpdateOpticalTemplate } from '../../hooks/useOpticalTemplates';
 import type { OpticalEncodingMode, OpticalTemplate } from '../../types/api';
+import { CopyTemplateDialog } from './CopyTemplateDialog';
 import { ErrorText } from './ErrorText';
+import { OpticalTemplateHistory } from './OpticalTemplateHistory';
+import { useManagedFaculties } from './useManagedFaculties';
 import { buildPreview, draftFromTemplate, emptyDraft, ENCODING_OPTIONS, FIELD_DEFINITIONS, requestFromDraft, SAMPLE_LINE, validateLayout } from './opticalLayout';
 import type { FieldKey, LayoutDraft } from './opticalLayout';
 
@@ -49,6 +52,7 @@ export function OpticalFormPanel() {
               >
                 {item.name}
                 {item.isDefault ? <Badge tone="success">aktif</Badge> : null}
+                {item.isSystem ? <Badge>sistem</Badge> : null}
               </button>
             );
           })}
@@ -70,6 +74,7 @@ export function OpticalFormPanel() {
           onSaved={id => { setCreating(false); setSelectedId(id); }}
         />
       ) : null}
+      {!creating && selected ? <OpticalTemplateHistory templateId={selected.id} currentVersionNo={selected.currentVersion.versionNo} /> : null}
     </div>
   );
 }
@@ -85,9 +90,16 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
   const [encodingMode, setEncodingMode] = useState<OpticalEncodingMode>(source?.currentVersion.encodingMode ?? 'Auto');
   const [makeDefault, setMakeDefault] = useState(false);
   const [line, setLine] = useState(SAMPLE_LINE);
+  const [copying, setCopying] = useState(false);
+  const [pickedFacultyId, setPickedFacultyId] = useState('');
+  const { managedIds, faculties } = useManagedFaculties();
+  const newFacultyId = faculties.length > 1 ? pickedFacultyId || faculties[0].id : undefined;
+  const outsideScope = Boolean(template?.facultyId && managedIds && !managedIds.includes(template.facultyId));
+  const readOnly = Boolean(template?.isSystem) || outsideScope;
   const create = useCreateOpticalTemplate();
   const update = useUpdateOpticalTemplate(template?.id ?? '');
   const setDefault = useSetDefaultOpticalTemplate();
+  const clearDefault = useClearDefaultOpticalTemplate();
 
   const errors = validateLayout(draft);
   if (name.trim() === '') errors.push('Form adı zorunludur.');
@@ -96,7 +108,7 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
   if (blankMarkChar.length === 1 && blankMarkChar === doubleMarkChar) errors.push('Boş ve çift işaret karakterleri farklı olmalıdır.');
   const preview = buildPreview(draft, line);
   const saving = create.isPending || update.isPending;
-  const mutationError = create.error ?? update.error ?? setDefault.error;
+  const mutationError = create.error ?? update.error ?? setDefault.error ?? clearDefault.error;
 
   function changeField(key: FieldKey, part: 'start' | 'end', value: string) {
     setDraft({ ...draft, [key]: { ...draft[key], [part]: value } });
@@ -106,18 +118,21 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
     const settings = { name, blankMarkChar, doubleMarkChar, encodingMode, isDefault: template ? template.isDefault : makeDefault };
     const request = requestFromDraft(draft, settings);
     if (template) update.mutate(request, { onSuccess: saved => onSaved(saved.id) });
-    else create.mutate(request, { onSuccess: saved => onSaved(saved.id) });
+    else create.mutate({ ...request, facultyId: newFacultyId }, { onSuccess: saved => onSaved(saved.id) });
   }
 
   return (
     <div className="grid gap-5">
       <Card className="p-5">
         <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
-          <Input label="Form adı" value={name} onChange={event => setName(event.target.value)} placeholder="Örn. Selçuk Standart Optik Form" required />
+          <Input label="Form adı" value={name} disabled={readOnly} onChange={event => setName(event.target.value)} placeholder="Örn. Selçuk Standart Optik Form" required />
           <div className="flex flex-wrap items-center gap-3">
             {template?.isDefault ? <Badge tone="success">Aktif form</Badge> : null}
-            {template && !template.isDefault ? (
+            {template && !template.isDefault && !readOnly ? (
               <Button variant="secondary" onClick={() => setDefault.mutate(template.id)} disabled={setDefault.isPending}>Varsayılan yap</Button>
+            ) : null}
+            {template?.isDefault && !readOnly ? (
+              <Button variant="secondary" onClick={() => clearDefault.mutate(template.id)} disabled={clearDefault.isPending}>Sistem varsayılanına dön</Button>
             ) : null}
             {!template ? (
               <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -125,11 +140,22 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
                 Kaydedince aktif yap
               </label>
             ) : null}
-            <Button onClick={save} disabled={errors.length > 0 || saving}>{saving ? 'Kaydediliyor...' : 'Kaydet'}</Button>
+            {template ? <Button variant="secondary" onClick={() => setCopying(true)}><Copy size={16} />Kopyala</Button> : null}
+            {!readOnly ? <Button onClick={save} disabled={errors.length > 0 || saving}>{saving ? 'Kaydediliyor...' : 'Kaydet'}</Button> : null}
           </div>
         </div>
-        {template ? <p className="mt-3 text-sm text-slate-500">Bu değişiklik yeni sürüm olarak kaydedilir; mevcut sınavlar eski sürümle kalır.</p> : null}
-        {errors.length > 0 ? (
+        {!template && faculties.length > 1 ? (
+          <div className="mt-4">
+            <Select label="Fakülte" value={newFacultyId} onChange={event => setPickedFacultyId(event.target.value)}>
+              {faculties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </Select>
+          </div>
+        ) : null}
+        {template && !template.isSystem && template.facultyName ? <p className="mt-3 text-sm text-slate-500">Fakülte: {template.facultyName}</p> : null}
+        {template?.isSystem ? <p className="mt-3 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">Sistem varsayılanı şablonlar değiştirilemez. Değiştirmek için şablonu fakültenize kopyalayın.</p> : null}
+        {outsideScope ? <p className="mt-3 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">Bu şablon başka bir fakülteye ait; yalnız okunabilir.</p> : null}
+        {template && !readOnly ? <p className="mt-3 text-sm text-slate-500">Bu değişiklik yeni sürüm olarak kaydedilir; mevcut sınavlar eski sürümle kalır.</p> : null}
+        {!readOnly && errors.length > 0 ? (
           <ul className="mt-3 grid gap-1 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700" role="alert">
             {errors.map(message => <li key={message}>{message}</li>)}
           </ul>
@@ -150,6 +176,7 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
       </Card>
 
       <Card className="p-5">
+        <fieldset disabled={readOnly} className="min-w-0">
         <h3 className="text-lg font-semibold text-ink">Alanlar</h3>
         <p className="mt-1 text-sm text-slate-500">Sütun numaraları 1&apos;den başlar; başlangıç ve bitiş dahildir. Tek sütunlu alanlarda bitişi boş bırakın.</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -178,7 +205,16 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
           </Select>
         </div>
         <p className="mt-2 text-xs text-slate-500">Boş işaret varsayılanı boşluk, çift işaret varsayılanı * karakteridir. Otomatik kodlama önce UTF-8, olmazsa Windows-1254 dener.</p>
+        </fieldset>
       </Card>
+      {copying && template ? (
+        <CopyTemplateDialog
+          template={template}
+          faculties={faculties}
+          onCopied={id => { setCopying(false); onSaved(id); }}
+          onClose={() => setCopying(false)}
+        />
+      ) : null}
     </div>
   );
 }

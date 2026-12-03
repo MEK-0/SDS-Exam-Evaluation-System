@@ -226,7 +226,17 @@ internal static class AuditScenarios
             await host.ActAsync(() => host.Controller<OpticalTemplatesController>().Update(host.Fixture.TemplateId, TemplateRequest("Güncel şablon"), default));
         },
         ["OpticalTemplatesController.Copy"] = host => host.ActAsync(() => host.Controller<OpticalTemplatesController>().Copy(host.Fixture.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
-        ["OpticalTemplatesController.SetDefault"] = host => host.ActAsync(() => host.Controller<OpticalTemplatesController>().SetDefault(host.Fixture.TemplateId, default)),
+        ["OpticalTemplatesController.SetDefault"] = async host =>
+        {
+            await AssignTemplateToOwnFacultyAsync(host);
+            await host.ActAsync(() => host.Controller<OpticalTemplatesController>().SetDefault(host.Fixture.TemplateId, default));
+        },
+        ["OpticalTemplatesController.ClearDefault"] = async host =>
+        {
+            await AssignTemplateToOwnFacultyAsync(host);
+            await host.Service<IOpticalTemplateService>().SetDefaultAsync(host.Fixture.TemplateId, default);
+            await host.ActAsync(() => host.Controller<OpticalTemplatesController>().ClearDefault(host.Fixture.TemplateId, default));
+        },
         ["OpticalTemplatesController.BindToExam"] = async host =>
         {
             var other = await host.Service<IOpticalTemplateService>().CreateAsync(TemplateRequest("Bağlanacak şablon"), default);

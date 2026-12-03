@@ -40,7 +40,7 @@ function version(versionNo: number): OpticalTemplateVersion {
 }
 
 function template(id: string, name: string, isDefault: boolean, versionNo: number): OpticalTemplate {
-  return { id, name, isDefault, versionCount: versionNo, currentVersion: version(versionNo), createdAt: '2026-01-01T00:00:00Z' };
+  return { id, name, isDefault, versionCount: versionNo, currentVersion: version(versionNo), createdAt: '2026-01-01T00:00:00Z', facultyId: null, facultyName: '', isSystem: true };
 }
 
 function exam(templateId: string, templateName: string, versionNo: number): Exam {
@@ -123,6 +123,12 @@ describe('NewExamPage optik şablon seçimi', () => {
     expect(Array.isArray(args[2])).toBe(true);
     expect((args[2] as unknown[]).every(item => item instanceof File)).toBe(true);
     expect(JSON.stringify(args)).not.toContain('studentNumberStart');
+  });
+
+  it('T2_05_AC6_TemplatePickerRequestsOnlyCourseTemplates', async () => {
+    renderPage();
+    await picker();
+    expect(getOpticalTemplates).toHaveBeenCalledWith('c1');
   });
 
   it('KK4_K11_DefaultTemplatePreselectedWhenExamHasNoBinding', async () => {

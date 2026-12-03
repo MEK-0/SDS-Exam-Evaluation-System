@@ -14,6 +14,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
     private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
 
     private const string ReplacedMarker = "Replaced";
+    private const string ChangedMatchMessage = "Eşleştirme kararı sonradan değiştirildiği için geri alınamaz.";
 
     public async Task<AuditEntryPageResponse> GetAsync(AuditEntryQuery query, CancellationToken cancellationToken)
     {
@@ -79,6 +80,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         var undoAction = entry.Action switch
         {
             AuditActions.GradeAdjusted => await UndoGradeAdjustmentAsync(entry, reason, actorId, cancellationToken),
+            AuditActions.BonusApplied => await UndoBonusAsync(entry, reason, actorId, cancellationToken),
             AuditActions.MatchCreated or AuditActions.MatchAbsent or AuditActions.MatchOpticalIgnored => await UndoMatchDecisionAsync(entry, actorId, cancellationToken),
             _ => await UndoCancellationDecisionAsync(entry, cancellationToken)
         };
@@ -102,6 +104,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
     private static bool IsUndoable(AuditEntry entry)
     {
         if (entry.CourseId is null || !AuditActions.Undoable.Contains(entry.Action)) return false;
+        if (entry.Action == AuditActions.BonusApplied) return entry.TargetType == AuditTargetTypes.GradeBonus;
         var isMatchDecision = entry.Action is AuditActions.MatchCreated or AuditActions.MatchAbsent or AuditActions.MatchOpticalIgnored;
         return !(isMatchDecision && entry.OldValue == ReplacedMarker);
     }
@@ -136,13 +139,96 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         return new UndoWrite(AuditActions.UndoGradeAdjustment, "GradeAdjustment", inverse.Id, Format(current), Format(inverse.NewScore));
     }
 
+    private async Task<UndoWrite> UndoBonusAsync(AuditEntry entry, string reason, Guid actorId, CancellationToken cancellationToken)
+    {
+        if (entry.TargetType != AuditTargetTypes.GradeBonus) throw new InvalidOperationException("Bu bonus kaydı hangi notları kapsadığını göstermediği için geri alınamaz.");
+        var members = await LoadBonusMembersAsync(entry, cancellationToken);
+        var memberIds = members.Select(item => item.Id).ToHashSet();
+        var resultIds = members.Select(item => item.ExamResultId).ToList();
+        var results = await dbContext.ExamResults
+            .Include(item => item.Exam)
+            .Include(item => item.Adjustments)
+            .Where(item => resultIds.Contains(item.Id))
+            .ToListAsync(cancellationToken);
+        if (results.Any(item => item.Exam.CourseId != entry.CourseId)) throw new InvalidOperationException("Bonus kaydı bu dersle eşleşmiyor.");
+        var neutralizedIds = await ManualOverrideState.GetNeutralizedIdsAsync(dbContext, results, cancellationToken);
+        var planned = new List<(ExamResult Result, GradeAdjustment Member, decimal Restored)>();
+        foreach (var result in results)
+        {
+            var member = members.Single(item => item.ExamResultId == result.Id);
+            if (result.Adjustments.Any(item => !memberIds.Contains(item.Id) && item.CreatedAt >= member.CreatedAt)) throw new InvalidOperationException("Bu bonustan sonra aynı notlardan biri için yeni bir düzeltme yapıldığı için geri alınamaz.");
+            if (result.Status != GradeStatus.Graded) throw new InvalidOperationException("Sınava girmeyen öğrenci bulunduğu için bonus geri alınamaz.");
+            planned.Add((result, member, await ResolveScoreWithoutBonusAsync(entry, result, member, memberIds, neutralizedIds, cancellationToken)));
+        }
+
+        foreach (var (result, member, restored) in planned)
+        {
+            var current = result.AdjustedScore ?? result.RawScore ?? 0;
+            result.AdjustedScore = restored;
+            result.UpdatedAt = DateTime.UtcNow;
+            await ResultFinalizer.SyncAsync(result, policies, cancellationToken);
+            dbContext.GradeAdjustments.Add(new GradeAdjustment
+            {
+                Id = Guid.NewGuid(),
+                ExamResultId = result.Id,
+                UserId = actorId,
+                Type = GradeAdjustmentType.Bonus,
+                Amount = -member.Amount,
+                PreviousScore = current,
+                NewScore = restored,
+                Reason = reason,
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+        return new UndoWrite(AuditActions.UndoGradeBonus, AuditTargetTypes.GradeBonus, entry.TargetId, entry.NewValue, null);
+    }
+
+    private async Task<List<GradeAdjustment>> LoadBonusMembersAsync(AuditEntry entry, CancellationToken cancellationToken)
+    {
+        var representative = await dbContext.GradeAdjustments.AsNoTracking().SingleOrDefaultAsync(item => item.Id == entry.TargetId && item.Type == GradeAdjustmentType.Bonus, cancellationToken);
+        if (representative?.IdempotencyKey is null) throw new InvalidOperationException("Geri alınacak bonus kaydı artık bulunamıyor.");
+        var prefix = representative.IdempotencyKey[..^representative.ExamResultId.ToString().Length];
+        var candidates = await dbContext.GradeAdjustments
+            .Where(item => item.Type == GradeAdjustmentType.Bonus && item.IdempotencyKey != null && item.IdempotencyKey.StartsWith(prefix))
+            .ToListAsync(cancellationToken);
+        return candidates.Where(item => item.IdempotencyKey == prefix + item.ExamResultId).ToList();
+    }
+
+    private async Task<decimal> ResolveScoreWithoutBonusAsync(
+        AuditEntry entry,
+        ExamResult result,
+        GradeAdjustment member,
+        IReadOnlySet<Guid> memberIds,
+        IReadOnlySet<Guid> neutralizedIds,
+        CancellationToken cancellationToken)
+    {
+        var isRecalculable = result.Exam.EvaluationType == EvaluationType.MultipleChoice
+            && result.ScaledScore.HasValue
+            && !ManualOverrideState.HasActiveOverride(result, neutralizedIds);
+        if (isRecalculable)
+        {
+            var otherBonus = result.Adjustments.Where(item => item.Type == GradeAdjustmentType.Bonus && !memberIds.Contains(item.Id)).Sum(item => item.Amount);
+            return decimal.Round(Math.Clamp(result.ScaledScore!.Value + otherBonus, 0, 100), 2, MidpointRounding.AwayFromZero);
+        }
+
+        var wasRegraded = result.AdjustedScore != member.NewScore || await dbContext.AuditEntries.AnyAsync(
+            item => item.CreatedAt >= entry.CreatedAt
+                && (item.Action == AuditActions.OpenEndedGradeSaved && item.TargetId == result.Id
+                    || item.Action == AuditActions.OpenEndedGradesImported && item.TargetId == result.ExamId),
+            cancellationToken);
+        if (wasRegraded) throw new InvalidOperationException("Notlardan biri bonustan sonra değiştiği için bonus geri alınamaz.");
+        return member.PreviousScore;
+    }
+
     private async Task<UndoWrite> UndoMatchDecisionAsync(AuditEntry entry, Guid actorId, CancellationToken cancellationToken)
     {
         if (entry.OldValue == ReplacedMarker) throw new InvalidOperationException("Bu karar mevcut bir eşleştirmenin yerine geçtiği için geri alınamaz; eşleştirmeyi elle düzeltin.");
         var match = await dbContext.StudentMatches.Include(item => item.Exam).SingleOrDefaultAsync(item => item.Id == entry.TargetId && item.MatchType == StudentMatchType.Manual, cancellationToken)
-            ?? throw new InvalidOperationException("Eşleştirme kararı sonradan değiştirildiği için geri alınamaz.");
+            ?? throw new InvalidOperationException(ChangedMatchMessage);
         if (match.Exam.CourseId != entry.CourseId) throw new InvalidOperationException("Eşleştirme kaydı bu dersle eşleşmiyor.");
         if (match.Exam.Status == ExamStatus.Completed) throw new InvalidOperationException("Tamamlanmış sınavda eşleştirme kararı geri alınamaz.");
+        var hasLaterDecision = await dbContext.AuditEntries.AnyAsync(item => item.TargetType == "StudentMatch" && item.TargetId == match.Id && item.Id != entry.Id && item.CreatedAt >= entry.CreatedAt, cancellationToken);
+        if (hasLaterDecision || !IsUnchangedSince(entry, match)) throw new InvalidOperationException(ChangedMatchMessage);
         dbContext.StudentMatchAudits.Add(new StudentMatchAudit
         {
             Id = Guid.NewGuid(),
@@ -157,6 +243,15 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         match.Exam.MatchingConfirmed = false;
         match.Exam.MatchingUpdatedAt = DateTime.UtcNow;
         return new UndoWrite(AuditActions.UndoMatchDecision, "StudentMatch", match.Id, entry.NewValue, null);
+    }
+
+    private static bool IsUnchangedSince(AuditEntry entry, StudentMatch match)
+    {
+        var expectedStatus = entry.Action == AuditActions.MatchCreated ? StudentMatchStatus.Matched : StudentMatchStatus.Absent;
+        var parts = new List<string>();
+        if (match.ImportedStudentId.HasValue) parts.Add($"StudentId={match.ImportedStudentId}");
+        if (match.OpticalExamRecordId.HasValue) parts.Add($"OpticalRecordId={match.OpticalExamRecordId}");
+        return match.Status == expectedStatus && entry.NewValue == string.Join(';', parts);
     }
 
     private async Task<UndoWrite> UndoCancellationDecisionAsync(AuditEntry entry, CancellationToken cancellationToken)

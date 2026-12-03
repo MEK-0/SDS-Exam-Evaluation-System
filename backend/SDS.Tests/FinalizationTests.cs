@@ -206,7 +206,7 @@ public sealed class FinalizationTests
         var examId = await setup.AddOpenEndedExamAsync();
         var access = new SDS.Infrastructure.Services.AccessPolicy(setup.Context, setup.Dean);
         var audit = new SDS.Infrastructure.Services.AuditLog(setup.Context, setup.Dean);
-        var openEnded = new SDS.Infrastructure.Services.OpenEndedService(setup.Context, access, setup.Grades, audit);
+        var openEnded = new SDS.Infrastructure.Services.OpenEndedService(setup.Context, setup.Dean, access, setup.Grades, audit);
         await openEnded.SaveSettingsAsync(examId, new SDS.Application.OpenEnded.SaveOpenEndedSettingsRequest { QuestionCount = 2, MaximumScore = 100 }, default);
         var openEndedKey = await setup.Context.ExamAnswerKeys.SingleAsync(item => item.ExamId == examId);
         setup.Context.ExamBooklets.Add(new ExamBooklet { Id = Guid.NewGuid(), ExamAnswerKeyId = openEndedKey.Id, BookletCode = "A", QuestionCount = 2 });
@@ -228,6 +228,25 @@ public sealed class FinalizationTests
         var corrected = await setup.Context.ExamResults.AsNoTracking().SingleAsync(item => item.ExamId == examId);
         Assert.Equal(95m, corrected.FinalizedScore);
         Assert.Equal("AA", corrected.FinalizedLetterGrade);
+    }
+
+    [Fact]
+    public async Task KK7_Y6_12_TermReportIsFrozenOnlyWhenReadFromStoredResults()
+    {
+        await using var setup = await TermPolicyFixture.CreateAsync();
+        await setup.CompleteExamAsync(setup.CourseId, ExamType.Midterm, ("111111111", 90m));
+        await setup.CompleteExamAsync(setup.CourseId, ExamType.Final, ("111111111", 90m));
+        Assert.False((await setup.TermReport.GetAsync(setup.CourseId, default))!.IsFrozen);
+
+        await setup.SetTermStatusAsync(setup.TermId, TermStatus.Closed);
+        Assert.False((await setup.TermReport.GetAsync(setup.CourseId, default))!.IsFrozen);
+
+        await setup.SetTermStatusAsync(setup.TermId, TermStatus.Open);
+        await setup.Organization.ChangeTermStatusAsync(setup.TermId, new ChangeTermStatusRequest { Status = TermStatus.Closed }, default);
+        Assert.True((await setup.TermReport.GetAsync(setup.CourseId, default))!.IsFrozen);
+
+        await setup.Organization.ChangeTermStatusAsync(setup.TermId, new ChangeTermStatusRequest { Status = TermStatus.Open }, default);
+        Assert.False((await setup.TermReport.GetAsync(setup.CourseId, default))!.IsFrozen);
     }
 
     private static (string? Letter, decimal? Weighted) Row(SDS.Application.TermAnalysis.TermAnalysisResponse? report)

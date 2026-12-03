@@ -1,6 +1,6 @@
 /* Optik Form Ayarları sekmesinde hata, yeni form ve varsayılan yapma davranışlarını doğrular. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../../services/opticalTemplateApi';
@@ -13,6 +13,9 @@ vi.mock('../../services/opticalTemplateApi', () => ({
   createOpticalTemplate: vi.fn(),
   updateOpticalTemplate: vi.fn(),
   setDefaultOpticalTemplate: vi.fn(),
+  clearDefaultOpticalTemplate: vi.fn(),
+  copyOpticalTemplate: vi.fn(),
+  getOpticalTemplateVersions: vi.fn(),
 }));
 
 const getTemplates = vi.mocked(api.getOpticalTemplates);
@@ -27,6 +30,9 @@ function template(id: string, name: string, isDefault: boolean, answersStart: nu
     isDefault,
     versionCount: 1,
     createdAt: '2026-01-01T00:00:00Z',
+    facultyId: 'f1',
+    facultyName: 'Teknoloji Fakültesi',
+    isSystem: false,
     currentVersion: {
       id: `${id}-v1`,
       versionNo: 1,
@@ -44,6 +50,8 @@ function template(id: string, name: string, isDefault: boolean, answersStart: nu
       doubleMarkChar: '*',
       encodingMode: 'Auto',
       createdAt: '2026-01-01T00:00:00Z',
+      createdByUserId: null,
+      createdByName: '',
     },
   };
 }
@@ -63,6 +71,7 @@ beforeEach(() => {
     template('t1', 'Selçuk Standart Optik Form', true, 41, 30),
     template('t2', 'Örnek dosya düzeni', false, 41, 30),
   ]);
+  vi.mocked(api.getOpticalTemplateVersions).mockResolvedValue([]);
 });
 
 describe('OpticalFormPanel', () => {
@@ -140,5 +149,59 @@ describe('OpticalFormPanel', () => {
     await user.type(input, '211100011F');
     expect(screen.getByLabelText('Öğrenci No okunan değer')).toHaveTextContent('211100011');
     expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+  });
+
+  it('T2_Y6_11_SystemTemplateIsReadOnlyAndCanBeCopied', async () => {
+    const user = userEvent.setup();
+    const system = { ...template('s1', 'Sistem Formu', true, 41, 30), facultyId: null, facultyName: '', isSystem: true };
+    getTemplates.mockResolvedValue([system]);
+    vi.mocked(api.copyOpticalTemplate).mockResolvedValue(template('t9', 'Fakülte Kopyası', false, 41, 30));
+    renderPanel();
+    await screen.findByRole('button', { name: /Sistem Formu/ });
+    expect(screen.queryByRole('button', { name: 'Kaydet' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Form adı')).toBeDisabled();
+    expect(screen.getAllByLabelText('Başlangıç')[0]).toBeDisabled();
+    expect(screen.getByText(/Sistem varsayılanı şablonlar değiştirilemez/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Kopyala' }));
+    await user.type(screen.getByLabelText('Kopya adı (isteğe bağlı)'), 'Fakülte Kopyası');
+    await user.click(screen.getByRole('button', { name: 'Kopyayı Oluştur' }));
+    await waitFor(() => expect(api.copyOpticalTemplate).toHaveBeenCalledWith('s1', { name: 'Fakülte Kopyası', facultyId: undefined }));
+  });
+
+  it('K36_SystemTemplateHidesSetDefaultButton', async () => {
+    getTemplates.mockResolvedValue([{ ...template('s1', 'Sistem Formu', false, 41, 30), facultyId: null, facultyName: '', isSystem: true }]);
+    renderPanel();
+    await screen.findByRole('button', { name: /Sistem Formu/ });
+    expect(screen.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Varsayılan yap' })).not.toBeInTheDocument();
+  });
+
+  it('K36_OwnDefaultCanReturnToSystemDefault', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.clearDefaultOpticalTemplate).mockResolvedValue(template('t1', 'Selçuk Standart Optik Form', false, 41, 30));
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Sistem varsayılanına dön' }));
+    await waitFor(() => expect(api.clearDefaultOpticalTemplate).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.clearDefaultOpticalTemplate).mock.calls[0][0]).toBe('t1');
+    await user.click(screen.getByRole('button', { name: /Örnek dosya düzeni/ }));
+    expect(screen.queryByRole('button', { name: 'Sistem varsayılanına dön' })).not.toBeInTheDocument();
+  });
+
+  it('K36_SystemDefaultHidesReturnButton', async () => {
+    getTemplates.mockResolvedValue([{ ...template('s1', 'Sistem Formu', true, 41, 30), facultyId: null, facultyName: '', isSystem: true }]);
+    renderPanel();
+    await screen.findByRole('button', { name: /Sistem Formu/ });
+    expect(screen.queryByRole('button', { name: 'Sistem varsayılanına dön' })).not.toBeInTheDocument();
+  });
+
+  it('T2_Y6_11_ShowsTemplateVersionHistory', async () => {
+    const current = template('t1', 'Selçuk Standart Optik Form', true, 41, 30).currentVersion;
+    vi.mocked(api.getOpticalTemplateVersions).mockResolvedValue([{ ...current, createdByName: 'Dekan Kullanıcı' }]);
+    renderPanel();
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByText('Dekan Kullanıcı')).toBeInTheDocument();
+    expect(table.getByText('Güncel')).toBeInTheDocument();
+    expect(table.getByText('42–71')).toBeInTheDocument();
+    expect(api.getOpticalTemplateVersions).toHaveBeenCalledWith('t1');
   });
 });

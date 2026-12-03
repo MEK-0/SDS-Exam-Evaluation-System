@@ -33,6 +33,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var existing = await dbContext.ExamResults.Include(item => item.Adjustments).Where(item => item.ExamId == examId).ToDictionaryAsync(item => item.ImportedStudentId, cancellationToken);
         var matches = data.Matches.Where(item => item.ImportedStudentId.HasValue).ToDictionary(item => item.ImportedStudentId!.Value);
         var booklets = data.AnswerKey!.Booklets.ToDictionary(item => item.BookletCode, StringComparer.OrdinalIgnoreCase);
+        var neutralizedIds = await ManualOverrideState.GetNeutralizedIdsAsync(dbContext, existing.Values, cancellationToken);
         foreach (var student in data.Students)
         {
             matches.TryGetValue(student.Id, out var match);
@@ -56,7 +57,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
                 var scaledScore = decimal.Round(rawScore * 100m / data.AnswerKey!.MaximumScore, 2, MidpointRounding.AwayFromZero);
                 result.RawScore = rawScore;
                 result.ScaledScore = scaledScore;
-                var isManuallyAdjusted = result.Adjustments.Any(item => item.Type == GradeAdjustmentType.ManualOverride);
+                var isManuallyAdjusted = ManualOverrideState.HasActiveOverride(result, neutralizedIds);
                 if (!isManuallyAdjusted || result.AdjustedScore is null)
                 {
                     var bonus = result.Adjustments.Where(item => item.Type == GradeAdjustmentType.Bonus).Sum(item => item.Amount);
@@ -82,9 +83,11 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var result = await dbContext.ExamResults.Include(item => item.Exam).SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == importedStudentId, cancellationToken);
         if (result is null) throw new KeyNotFoundException("Öğrenci notu bulunamadı.");
         if (result.Status == GradeStatus.Absent) throw new InvalidOperationException("Sınava girmeyen öğrencinin notu düzenlenemez.");
+        var next = decimal.Round(request.AdjustedScore, 2, MidpointRounding.AwayFromZero);
+        if (result.AdjustedScore == next) return await GetAsync(examId, cancellationToken);
         var previous = result.AdjustedScore ?? result.RawScore ?? 0;
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        result.AdjustedScore = decimal.Round(request.AdjustedScore, 2, MidpointRounding.AwayFromZero);
+        result.AdjustedScore = next;
         result.UpdatedAt = DateTime.UtcNow;
         await SyncFinalizedAsync(result, cancellationToken);
         var adjustment = new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.ManualOverride, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, Reason = reason, CreatedAt = DateTime.UtcNow };
@@ -109,6 +112,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         if (await dbContext.GradeAdjustments.AnyAsync(item => item.IdempotencyKey == request.IdempotencyKey || item.IdempotencyKey != null && item.IdempotencyKey.StartsWith(operationPrefix), cancellationToken)) return await GetAsync(examId, cancellationToken);
         var results = await dbContext.ExamResults.Where(item => resultIds.Contains(item.Id)).ToListAsync(cancellationToken);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        Guid? representativeId = null;
         foreach (var result in results)
         {
             var previous = result.AdjustedScore ?? result.RawScore ?? 0;
@@ -116,9 +120,11 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
             result.AdjustedScore = decimal.Round(next, 2, MidpointRounding.AwayFromZero);
             result.UpdatedAt = DateTime.UtcNow;
             await SyncFinalizedAsync(result, cancellationToken);
-            dbContext.GradeAdjustments.Add(new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.Bonus, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, IdempotencyKey = $"{operationPrefix}{result.Id}", Reason = reason, CreatedAt = DateTime.UtcNow });
+            var adjustment = new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.Bonus, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, IdempotencyKey = $"{operationPrefix}{result.Id}", Reason = reason, CreatedAt = DateTime.UtcNow };
+            dbContext.GradeAdjustments.Add(adjustment);
+            representativeId ??= adjustment.Id;
         }
-        await auditLog.WriteAsync(AuditActions.BonusApplied, "Exam", examId, null, $"Amount={FormatScore(request.Amount)};Students={results.Count}", reason, cancellationToken, new AuditContext(CourseId: data.Exam.CourseId));
+        await auditLog.WriteAsync(AuditActions.BonusApplied, AuditTargetTypes.GradeBonus, representativeId, null, $"Amount={FormatScore(request.Amount)};Students={results.Count}", reason, cancellationToken, new AuditContext(CourseId: data.Exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
@@ -128,6 +134,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var data = await LoadAsync(examId, true, cancellationToken);
         if (data is null) return null;
+        InfrastructureServiceSupport.EnsureNotCompleted(data.Exam, "Tamamlanmış sınava proje notu içe aktarılamaz. Not değişikliği gerekiyorsa gerekçeli not düzeltmesi kullanın.");
         var rows = ParseProjectGrades(content, fileName);
         var students = data.Students.ToDictionary(item => item.StudentNumber, StringComparer.Ordinal);
         var issues = new List<string>();
@@ -171,7 +178,8 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var pendingCount = await dbContext.QuestionCancellationSuggestions.CountAsync(item => item.ExamId == examId && item.Status == CancellationSuggestionStatus.Pending, cancellationToken);
         var maximumScore = await dbContext.ExamAnswerKeys.Where(item => item.ExamId == examId).Select(item => (decimal?)item.MaximumScore).SingleOrDefaultAsync(cancellationToken) ?? 100m;
         var thresholds = (await policies.GetForCourseAsync(exam.CourseId, cancellationToken)).Thresholds;
-        return new GradeData(exam, students, results, projectGrades, calculatedAt, pendingCount, maximumScore, thresholds);
+        var neutralizedIds = await ManualOverrideState.GetNeutralizedIdsAsync(dbContext, results, cancellationToken);
+        return new GradeData(exam, students, results, projectGrades, calculatedAt, pendingCount, maximumScore, thresholds, neutralizedIds);
     }
 
     private async Task<CalculationData?> LoadCalculationDataAsync(Guid examId, CancellationToken cancellationToken)
@@ -252,9 +260,9 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         if (score is < 0 or > 100) throw new ArgumentException("Düzeltilmiş puan 0 ile 100 arasında olmalıdır.");
     }
 
-    private static GradesResponse ToResponse(GradeData data) => ToResponse(data.Results, data.Students, data.ProjectGrades, data.CalculatedAt, data.PendingSuggestionCount, data.MaximumScore, data.Thresholds, data.Exam.Status == ExamStatus.Completed);
+    private static GradesResponse ToResponse(GradeData data) => ToResponse(data.Results, data.Students, data.ProjectGrades, data.CalculatedAt, data.PendingSuggestionCount, data.MaximumScore, data.Thresholds, data.Exam.Status == ExamStatus.Completed, data.NeutralizedAdjustmentIds);
 
-    private static GradesResponse ToResponse(IReadOnlyCollection<ExamResult> results, IReadOnlyCollection<ImportedStudent> students, IReadOnlyCollection<ProjectGradeImport> projectGrades, DateTime? calculatedAt, int pendingSuggestionCount, decimal maximumScore, GradeThresholds thresholds, bool isCompleted)
+    private static GradesResponse ToResponse(IReadOnlyCollection<ExamResult> results, IReadOnlyCollection<ImportedStudent> students, IReadOnlyCollection<ProjectGradeImport> projectGrades, DateTime? calculatedAt, int pendingSuggestionCount, decimal maximumScore, GradeThresholds thresholds, bool isCompleted, IReadOnlySet<Guid> neutralizedIds)
     {
         var resultMap = results.ToDictionary(item => item.ImportedStudentId);
         var projectMap = projectGrades.ToDictionary(item => item.ImportedStudentId);
@@ -265,7 +273,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
             projectMap.TryGetValue(student.Id, out var project);
             var score = status == GradeStatus.Graded ? result?.ReportedScore ?? result?.RawScore : null;
             var letter = result?.FinalizedAt != null ? result.FinalizedLetterGrade : GradeLetterCalculator.Calculate(score, thresholds);
-            return new GradeRowResponse(result?.Id ?? Guid.Empty, student.Id, student.StudentNumber, $@"{student.FirstName} {student.LastName}".Trim(), result?.RawScore, result?.ReportedScore, result?.Adjustments.Sum(item => item.Amount) ?? 0, project?.ProjectScore, status, result?.UpdatedAt ?? DateTime.MinValue, letter, result?.ScaledScore, result?.Adjustments.Any(item => item.Type == GradeAdjustmentType.ManualOverride) ?? false);
+            return new GradeRowResponse(result?.Id ?? Guid.Empty, student.Id, student.StudentNumber, $@"{student.FirstName} {student.LastName}".Trim(), result?.RawScore, result?.ReportedScore, result?.Adjustments.Sum(item => item.Amount) ?? 0, project?.ProjectScore, status, result?.UpdatedAt ?? DateTime.MinValue, letter, result?.ScaledScore, result is not null && ManualOverrideState.HasActiveOverride(result, neutralizedIds));
         }).OrderBy(item => item.StudentNumber, StringComparer.Ordinal).ToList();
         var scores = rows.Where(item => item.Status == GradeStatus.Graded && item.AdjustedScore.HasValue).Select(item => item.AdjustedScore!.Value).OrderBy(item => item).ToList();
         decimal? average = scores.Count == 0 ? null : scores.Average();
@@ -311,7 +319,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
 
     private static string Normalize(string value) => value.Trim().ToLowerInvariant().Replace(" ", string.Empty).Replace("_", string.Empty).Replace("-", string.Empty);
     private Guid GetUserId() => currentUser.Get().Id ?? throw new InvalidOperationException("Oturum kullanıcısı bulunamadı.");
-    private sealed record GradeData(Exam Exam, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<ExamResult> Results, IReadOnlyCollection<ProjectGradeImport> ProjectGrades, DateTime? CalculatedAt, int PendingSuggestionCount, decimal MaximumScore, GradeThresholds Thresholds);
+    private sealed record GradeData(Exam Exam, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<ExamResult> Results, IReadOnlyCollection<ProjectGradeImport> ProjectGrades, DateTime? CalculatedAt, int PendingSuggestionCount, decimal MaximumScore, GradeThresholds Thresholds, IReadOnlySet<Guid> NeutralizedAdjustmentIds);
     private sealed record CalculationData(Exam Exam, ExamAnswerKey? AnswerKey, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<StudentMatch> Matches);
     private sealed record ProjectRow(string Number, decimal? Score, int RowNumber);
 }

@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { LoadingState } from '../../components/ui/State';
 import { StepIndicator } from '../../components/ui/StepIndicator';
-import { useAnswerKey, useDecideCancellationSuggestion, useOpticalRecords, useUpdateAnswerKey } from '../../hooks/useExams';
+import { useAnswerKey, useDecideCancellationSuggestion, useExam, useOpticalRecords, useUpdateAnswerKey } from '../../hooks/useExams';
 import type { AnswerKey, QuestionCancellationPolicy } from '../../types/api';
 import { AnswerKeyBookletCard } from './AnswerKeyBookletCard';
 import {
@@ -22,6 +22,7 @@ import {
   resizePoints,
   type BookletState,
 } from './answerKeyState';
+import { AnswerKeyVersionHistory } from './AnswerKeyVersionHistory';
 import { CancellationSuggestionsPanel } from './CancellationSuggestionsPanel';
 import { wizardSteps } from './wizardSteps';
 
@@ -34,6 +35,7 @@ export function AnswerKeyPage() {
   const opticalRecordsQuery = useOpticalRecords(examId);
   const updateMutation = useUpdateAnswerKey(examId);
   const decideMutation = useDecideCancellationSuggestion(examId);
+  const examQuery = useExam(examId);
   const [maximumScore, setMaximumScore] = useState('100');
   const [questionCount, setQuestionCount] = useState('25');
   const [bookletCount, setBookletCount] = useState('2');
@@ -77,7 +79,8 @@ export function AnswerKeyPage() {
   const count = Number(questionCount);
   const countValid = Number.isInteger(count) && count > 0;
   const pointsError = !dynamicScoring && maximumScoreValid && countValid ? manualPointsError(manualPoints, parsedMaximumScore) : null;
-  const canSave = maximumScoreValid && countValid && pointsError === null && !updateMutation.isPending;
+  const completed = examQuery.data?.status === 'Completed';
+  const canSave = !completed && maximumScoreValid && countValid && pointsError === null && !updateMutation.isPending;
   const savedKey = updateMutation.data ?? answerKeyQuery.data;
   const droppedLinkCount = updateMutation.data?.droppedOutcomeLinkCount ?? 0;
   const validationMessage = updateMutation.error instanceof Error ? updateMutation.error.message : 'Cevap anahtarı kaydedilemedi.';
@@ -156,6 +159,7 @@ export function AnswerKeyPage() {
   return (
     <div className="grid gap-7">
       <StepIndicator steps={wizardSteps} currentStep={2} />
+      {completed && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Sınav tamamlandığı için cevap anahtarı değiştirilemez ve kaydedilemez. Düzeltme gerekiyorsa Not Düzenleme adımında gerekçeli not düzeltmesi kullanın.</p>}
       <Card className="p-5 sm:p-8">
         <div className="grid gap-4 border-b border-slate-200 pb-5 md:grid-cols-[1fr_1fr_1.6fr]">
           <NumberField label="Maksimum Puan" value={maximumScore} onChange={setMaximumScore} step="any" error={maximumScoreValid ? undefined : 'Maksimum puan sıfırdan büyük bir sayı olmalıdır.'} />
@@ -209,6 +213,7 @@ export function AnswerKeyPage() {
           </div>
         </div>
       </Card>
+      <AnswerKeyVersionHistory examId={examId} />
     </div>
   );
 }

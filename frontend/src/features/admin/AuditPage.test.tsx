@@ -62,6 +62,19 @@ describe('AuditPage', () => {
     expect(screen.getAllByRole('button', { name: 'Geri Al' })).toHaveLength(1);
   });
 
+  it('T2_Y6_16_BonusEntryHasTurkishLabelsAndCanBeUndone', async () => {
+    getEntries.mockResolvedValue(page([
+      entry({ action: 'BonusApplied', targetType: 'GradeBonus', oldValue: null, newValue: 'Amount=5;Students=2' }),
+      entry({ id: 'a2', action: 'GradeBonusUndone', targetType: 'GradeBonus', canUndo: false }),
+    ]));
+    renderAudit();
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByText('Bonus uygulandı')).toBeInTheDocument();
+    expect(table.getByText('Bonus geri alındı')).toBeInTheDocument();
+    expect(table.getAllByText('Bonus işlemi')).toHaveLength(2);
+    expect(table.getAllByRole('button', { name: 'Geri Al' })).toHaveLength(1);
+  });
+
   it('T2_Y2_9_AuditShowsEmptyAndErrorWithRetry', async () => {
     getEntries.mockResolvedValueOnce(page([]));
     const view = renderAudit();

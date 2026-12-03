@@ -1,11 +1,11 @@
 /* AnswerKeyPage için kitapçık sıra numaralandırması ve düzenlenebilir maksimum puan davranışlarını doğrular. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as examApi from '../../services/examApi';
-import type { AnswerKey, AnswerKeyBooklet } from '../../types/api';
+import type { AnswerKey, AnswerKeyBooklet, Exam } from '../../types/api';
 import { AnswerKeyPage } from './AnswerKeyPage';
 
 vi.mock('../../services/examApi', () => ({
@@ -13,6 +13,8 @@ vi.mock('../../services/examApi', () => ({
   getOpticalRecords: vi.fn(),
   updateAnswerKey: vi.fn(),
   decideCancellationSuggestion: vi.fn(),
+  getExam: vi.fn(),
+  getAnswerKeyVersions: vi.fn(),
 }));
 
 const getAnswerKey = vi.mocked(examApi.getAnswerKey);
@@ -57,6 +59,21 @@ const answerKey: AnswerKey = {
   droppedOutcomeLinkCount: 0,
 };
 
+function exam(status: Exam['status']): Exam {
+  return {
+    id: 'e1',
+    courseId: 'c1',
+    examType: 'Final',
+    evaluationType: 'MultipleChoice',
+    status,
+    createdAt: '2026-01-01T00:00:00Z',
+    opticalTemplateId: 't1',
+    opticalTemplateName: 'Şablon',
+    opticalTemplateVersionId: 'v1',
+    opticalTemplateVersionNo: 1,
+  };
+}
+
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
@@ -75,6 +92,8 @@ beforeEach(() => {
   getAnswerKey.mockResolvedValue(answerKey);
   getOpticalRecords.mockResolvedValue([]);
   updateAnswerKey.mockResolvedValue(answerKey);
+  vi.mocked(examApi.getExam).mockResolvedValue(exam('Draft'));
+  vi.mocked(examApi.getAnswerKeyVersions).mockResolvedValue([]);
 });
 
 describe('AnswerKeyPage', () => {
@@ -200,5 +219,31 @@ describe('AnswerKeyPage', () => {
     await waitFor(() => expect(decideCancellationSuggestion).toHaveBeenCalledWith('e1', 's1', 'approve'));
     await user.click(screen.getAllByRole('button', { name: 'Reddet' })[1]);
     await waitFor(() => expect(decideCancellationSuggestion).toHaveBeenCalledWith('e1', 's2', 'reject'));
+  });
+});
+
+describe('AnswerKeyPage sürümleme', () => {
+  it('T2_Y6_9_VersionHistoryListsVersionsAndMarksCurrent', async () => {
+    vi.mocked(examApi.getAnswerKeyVersions).mockResolvedValue([
+      { id: 'v2', versionNo: 2, status: 'Validated', maximumScore: 100, questionCount: 4, createdAt: '2026-02-01T00:00:00Z', createdByUserId: 'u1', createdByName: 'Dr. Öğretim', isCurrent: true },
+      { id: 'v1', versionNo: 1, status: 'Draft', maximumScore: 100, questionCount: 4, createdAt: '2026-01-01T00:00:00Z', createdByUserId: null, createdByName: '', isCurrent: false },
+    ]);
+    renderPage();
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByText('Dr. Öğretim')).toBeInTheDocument();
+    expect(table.getAllByText('Güncel')).toHaveLength(1);
+    expect(table.getByText('Taslak')).toBeInTheDocument();
+  });
+
+  it('T2_Y6_9_VersionHistoryShowsEmptyState', async () => {
+    renderPage();
+    expect(await screen.findByText('Sürüm yok.')).toBeInTheDocument();
+  });
+
+  it('KK7_Y6_9_CompletedExamDisablesSaveAndExplains', async () => {
+    vi.mocked(examApi.getExam).mockResolvedValue(exam('Completed'));
+    renderPage();
+    expect(await screen.findByText(/Sınav tamamlandığı için cevap anahtarı değiştirilemez/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
   });
 });

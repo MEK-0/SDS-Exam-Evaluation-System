@@ -162,8 +162,9 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Name).HasMaxLength(160).IsRequired();
             entity.HasIndex(item => item.Name).IsUnique();
-            entity.HasIndex(item => item.IsDefault).IsUnique().HasFilter("\"IsDefault\" = TRUE");
+            entity.HasIndex(item => item.IsDefault).IsUnique().HasFilter("\"IsDefault\" = TRUE AND \"FacultyId\" IS NULL");
             entity.HasIndex(item => item.FacultyId);
+            entity.HasIndex(item => item.FacultyId, "IX_OpticalTemplates_FacultyId_Default").IsUnique().HasFilter("\"IsDefault\" = TRUE AND \"FacultyId\" IS NOT NULL");
             entity.HasOne<Faculty>().WithMany().HasForeignKey(item => item.FacultyId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<OpticalTemplateVersion>(entity =>

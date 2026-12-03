@@ -20,6 +20,7 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedMessage);
         var suggestion = await LoadPendingSuggestionAsync(examId, suggestionId, cancellationToken);
         var target = await dbContext.BookletQuestions
             .Include(item => item.ExamQuestion)
@@ -45,6 +46,7 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedMessage);
         var suggestion = await LoadPendingSuggestionAsync(examId, suggestionId, cancellationToken);
         suggestion.Status = CancellationSuggestionStatus.Rejected;
         suggestion.DecidedAt = DateTime.UtcNow;
@@ -53,6 +55,8 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
         await dbContext.SaveChangesAsync(cancellationToken);
         return await BuildResponseAsync(examId, cancellationToken);
     }
+
+    private const string CompletedMessage = "Tamamlanmış sınavda iptal önerisi için karar verilemez. Not değişikliği gerekiyorsa gerekçeli not düzeltmesi kullanın.";
 
     private async Task<QuestionCancellationSuggestion> LoadPendingSuggestionAsync(Guid examId, Guid suggestionId, CancellationToken cancellationToken)
     {

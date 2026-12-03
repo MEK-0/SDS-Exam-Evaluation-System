@@ -1,17 +1,21 @@
 /* Yönetim paneli için notlandırma politikası ve şifre sıfırlama taleplerini TanStack Query ile sunar. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { approveResetRequest, getGradingPolicy, getResetRequests, getUserRoleAssignments, rejectResetRequest, updateGradingPolicy, updateManagedUser } from '../services/adminApi';
+import { approveResetRequest, getGradingPolicy, getGradingPolicyVersions, getResetRequests, getUserRoleAssignments, rejectResetRequest, updateGradingPolicy, updateManagedUser } from '../services/adminApi';
 import type { UpdateManagedUserInput } from '../services/adminApi';
-import type { GradingPolicy } from '../types/api';
+import type { UpdateGradingPolicyInput } from '../types/api';
 
-export function useGradingPolicy() {
-  return useQuery({ queryKey: ['grading-policy'], queryFn: getGradingPolicy, retry: false });
+export function useGradingPolicy(facultyId?: string) {
+  return useQuery({ queryKey: ['grading-policy', facultyId ?? null, 'current'], queryFn: () => getGradingPolicy(facultyId), retry: false });
+}
+
+export function useGradingPolicyVersions(facultyId?: string) {
+  return useQuery({ queryKey: ['grading-policy', facultyId ?? null, 'versions'], queryFn: () => getGradingPolicyVersions(facultyId), retry: false });
 }
 
 export function useUpdateGradingPolicy() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: Omit<GradingPolicy, 'id' | 'updatedAt'>) => updateGradingPolicy(input),
+    mutationFn: (input: UpdateGradingPolicyInput) => updateGradingPolicy(input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['grading-policy'] }),
   });
 }

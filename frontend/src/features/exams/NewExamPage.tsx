@@ -28,7 +28,7 @@ export function NewExamPage() {
   const preview = uploadMutation.data ?? previewQuery.data;
   const hasSavedImport = Boolean(!editingFiles && preview && (preview.opticalFileName || preview.classListFileNames.length > 0));
   const examQuery = useExam(examId);
-  const templatesQuery = useOpticalTemplates();
+  const templatesQuery = useOpticalTemplates(courseId);
   const bindMutation = useBindExamTemplate(examId);
   const templates = templatesQuery.data ?? [];
   const defaultTemplate = templates.find(item => item.isDefault);
