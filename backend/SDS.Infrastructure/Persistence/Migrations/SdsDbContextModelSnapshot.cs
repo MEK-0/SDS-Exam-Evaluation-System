@@ -920,10 +920,14 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("IsDefault")
                         .IsUnique()
-                        .HasFilter("\"IsDefault\" = TRUE");
+                        .HasFilter("\"IsDefault\" = TRUE AND \"FacultyId\" IS NULL");
 
                     b.HasIndex("Name")
                         .IsUnique();
+
+                    b.HasIndex(new[] { "FacultyId" }, "IX_OpticalTemplates_FacultyId_Default")
+                        .IsUnique()
+                        .HasFilter("\"IsDefault\" = TRUE AND \"FacultyId\" IS NOT NULL");
 
                     b.ToTable("OpticalTemplates");
                 });
