@@ -109,4 +109,11 @@ describe('AdminPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Dekanlığı Al' }));
     expect(await screen.findByText('Fakültenin son Dekanlığı kaldırılamaz.')).toBeInTheDocument();
   });
+
+  it('Y2_10_ManagementReachesBolognaImportFromPanel', async () => {
+    authStore.setSession('token', head());
+    renderPage();
+    expect(screen.getByRole('link', { name: 'Bologna İçe Aktarma' })).toHaveAttribute('href', '/yonetim/bologna');
+    expect(await screen.findByText('Bu filtrede talep bulunamadı.')).toBeInTheDocument();
+  });
 });
