@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SDS.Infrastructure.Persistence;
 using SDS.Application.Auth;
 using SDS.Application.Security;
+using SDS.Application.Bologna;
 using SDS.Application.Catalog;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
@@ -44,6 +45,10 @@ public static class DependencyInjection
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IExamService, ExamService>();
         services.AddScoped<ICatalogService, CatalogService>();
+        var bolognaOptions = ReadBolognaOptions(configuration);
+        services.AddSingleton(bolognaOptions);
+        services.AddSingleton<ILiveBolognaSource>(_ => new LiveBolognaSource(LiveBolognaSource.CreateHandler(), bolognaOptions));
+        services.AddScoped<IBolognaImportService, BolognaImportService>();
         services.AddScoped<IOpticalFileParser, OpticalFileParser>();
         services.AddScoped<IClassListParser, ClassListParser>();
         services.AddScoped<IStudentDataImportService, StudentDataImportService>();
@@ -67,5 +72,17 @@ public static class DependencyInjection
         services.AddScoped<DatabaseInitializer>();
         services.AddScoped<DevelopmentSeeder>();
         return services;
+    }
+
+    private static BolognaOptions ReadBolognaOptions(IConfiguration configuration)
+    {
+        var options = new BolognaOptions();
+        options.BaseUrl = configuration["Bologna:BaseUrl"] ?? options.BaseUrl;
+        options.ProgramId = configuration["Bologna:ProgramId"] ?? options.ProgramId;
+        options.DepartmentName = configuration["Bologna:DepartmentName"] ?? options.DepartmentName;
+        options.SnapshotPath = configuration["Bologna:SnapshotPath"];
+        if (int.TryParse(configuration["Bologna:DelayMilliseconds"], out var delay) && delay >= 0) options.DelayMilliseconds = delay;
+        if (int.TryParse(configuration["Bologna:TimeoutSeconds"], out var timeout) && timeout > 0) options.TimeoutSeconds = timeout;
+        return options;
     }
 }

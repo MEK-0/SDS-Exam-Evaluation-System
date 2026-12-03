@@ -16,6 +16,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SDS.Application.AnswerKeys;
+using SDS.Application.Bologna;
 using SDS.Application.Grades;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
@@ -119,7 +120,8 @@ internal sealed class AuditScenarioHost : IAsyncDisposable
             ["ConnectionStrings:SdsDatabase"] = "Host=test",
             ["Jwt:Key"] = "test-anahtari-test-anahtari-test-anahtari-1234",
             ["Jwt:Issuer"] = "sds-test",
-            ["Jwt:Audience"] = "sds-test"
+            ["Jwt:Audience"] = "sds-test",
+            ["Bologna:DepartmentName"] = SDS.Infrastructure.Seeding.InstitutionDefaults.DepartmentName
         }).Build();
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
@@ -128,6 +130,8 @@ internal sealed class AuditScenarioHost : IAsyncDisposable
         services.RemoveAll<DbContextOptions<SdsDbContext>>();
         services.RemoveAll<DbContextOptions>();
         services.AddSingleton(fixture.Context);
+        services.RemoveAll<ILiveBolognaSource>();
+        services.AddSingleton<ILiveBolognaSource>(new FakeLiveBolognaSource { Catalog = await BolognaFixtures.CatalogAsync("v1.json") });
         var user = new SwitchableUser();
         services.AddSingleton<ICurrentUser>(user);
         var host = new AuditScenarioHost(fixture, interceptor, user, services.BuildServiceProvider());

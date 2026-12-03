@@ -10,6 +10,7 @@ using SDS.Application.Admin;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Audit;
 using SDS.Application.Auth;
+using SDS.Application.Bologna;
 using SDS.Application.Catalog;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
@@ -73,6 +74,13 @@ internal static class AuditScenarios
             await host.Service<IGradeService>().UpdateAsync(host.Fixture.ExamId, students.StudentOne, new UpdateGradeRequest { AdjustedScore = 40, Reason = Reason }, default);
             var entryId = await host.Context.AuditEntries.Where(item => item.Action == AuditActions.GradeAdjusted).Select(item => item.Id).SingleAsync();
             await host.ActAsync(() => host.Controller<AuditController>().Undo(entryId, new UndoAuditEntryRequest { Reason = Reason }, default));
+        },
+        ["BolognaController.PreviewFromBologna"] = host => host.ActAsync(() => host.Controller<BolognaController>().PreviewFromBologna(host.Fixture.OwnDepartmentId, default)),
+        ["BolognaController.PreviewFromFile"] = host => host.ActAsync(() => host.Controller<BolognaController>().PreviewFromFile(host.Fixture.OwnDepartmentId, AuditScenarioHost.TextFile("v1.json", BolognaFixtures.Read("v1.json")), default)),
+        ["BolognaController.Apply"] = async host =>
+        {
+            var preview = await host.Service<IBolognaImportService>().PreviewFromBolognaAsync(host.Fixture.OwnDepartmentId, default);
+            await host.ActAsync(() => host.Controller<BolognaController>().Apply(host.Fixture.OwnDepartmentId, new ApplyBolognaRequest { PreviewId = preview.PreviewId, CourseCodes = ["3301151"] }, default));
         },
         ["CatalogController.ChangeOutcomeSet"] = async host =>
         {

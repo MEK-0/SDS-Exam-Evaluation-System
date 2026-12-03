@@ -1,0 +1,49 @@
+{
+  "retrievedAt": "2026-11-01",
+  "department": "Varsayılan Bölüm",
+  "courses": [
+    {
+      "code": "3301151",
+      "name": "MATEMATİK-1",
+      "semester": 1,
+      "term": "Güz",
+      "ects": 7,
+      "type": "Zorunlu",
+      "coordinatorUsername": "misal.isikci@sds.local",
+      "bolognaDetailId": "90001",
+      "learningOutcomes": [
+        { "code": "D.Ö.Ç.1", "description": "Temel sayı kümelerini tanımlayabilme" },
+        { "code": "D.Ö.Ç.2", "description": "Fonksiyonların limitlerini hesaplayıp yorumlayabilme" },
+        { "code": "D.Ö.Ç.4", "description": "Türev kurallarını uygulayabilme" }
+      ]
+    },
+    {
+      "code": "3301853",
+      "name": "STAJ-2",
+      "semester": 8,
+      "term": "Bahar",
+      "ects": 5,
+      "type": "Zorunlu",
+      "coordinatorUsername": "kurgu.ornekoglu@sds.local",
+      "bolognaDetailId": "90003",
+      "learningOutcomes": []
+    },
+    {
+      "code": "3301900",
+      "name": "VERİ YAPILARI",
+      "semester": 3,
+      "term": "Güz",
+      "ects": 4,
+      "type": "Seçmeli",
+      "coordinatorUsername": "misal.isikci@sds.local",
+      "bolognaDetailId": "90004",
+      "learningOutcomes": [
+        { "code": "D.Ö.Ç.1", "description": "Temel veri yapılarını karşılaştırabilme" }
+      ]
+    }
+  ],
+  "instructors": [
+    { "username": "kurgu.ornekoglu@sds.local", "fullName": "Kurgu Örnekoğlu" },
+    { "username": "misal.isikci@sds.local", "fullName": "Misal Işıkçı" }
+  ]
+}

@@ -34,6 +34,8 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<CatalogCourse> CatalogCourses => Set<CatalogCourse>();
     public DbSet<LearningOutcomeSetVersion> LearningOutcomeSetVersions => Set<LearningOutcomeSetVersion>();
     public DbSet<LearningOutcome> LearningOutcomes => Set<LearningOutcome>();
+    public DbSet<BolognaSnapshot> BolognaSnapshots => Set<BolognaSnapshot>();
+    public DbSet<BolognaPreview> BolognaPreviews => Set<BolognaPreview>();
     public DbSet<QuestionLearningOutcome> QuestionLearningOutcomes => Set<QuestionLearningOutcome>();
     public DbSet<BookletQuestionMapping> BookletQuestionMappings => Set<BookletQuestionMapping>();
     public DbSet<QuestionCancellationSuggestion> QuestionCancellationSuggestions => Set<QuestionCancellationSuggestion>();
@@ -353,6 +355,22 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.Code).HasMaxLength(32).IsRequired();
             entity.Property(item => item.Description).HasMaxLength(2000).IsRequired();
             entity.HasOne(item => item.SetVersion).WithMany(item => item.Outcomes).HasForeignKey(item => item.SetVersionId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<BolognaSnapshot>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.DepartmentId, item.CreatedAt });
+            entity.Property(item => item.Content).IsRequired();
+            entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<BolognaPreview>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.DepartmentId, item.CreatedAt });
+            entity.Property(item => item.Source).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Content).IsRequired();
+            entity.Property(item => item.CatalogFingerprint).HasMaxLength(64).IsRequired();
+            entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<QuestionLearningOutcome>(entity =>
         {

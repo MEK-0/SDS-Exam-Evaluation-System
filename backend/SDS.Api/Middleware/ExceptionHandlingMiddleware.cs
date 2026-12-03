@@ -1,5 +1,6 @@
 // Uygulama hatalarını ortak Türkçe API yanıtına dönüştürür.
 using System.Text.Json;
+using SDS.Application.Bologna;
 using SDS.Application.Common;
 
 namespace SDS.Api.Middleware;
@@ -15,7 +16,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
             context.Response.StatusCode = exception switch { UnauthorizedAccessException => StatusCodes.Status403Forbidden, KeyNotFoundException => StatusCodes.Status404NotFound, InvalidOperationException => StatusCodes.Status409Conflict, ArgumentException => StatusCodes.Status400BadRequest, _ => StatusCodes.Status500InternalServerError };
             context.Response.ContentType = "application/json";
             var message = context.Response.StatusCode == StatusCodes.Status500InternalServerError ? "Beklenmeyen bir sunucu hatası oluştu." : exception.Message;
-            await context.Response.WriteAsync(JsonSerializer.Serialize(ApiResponse<object>.Fail(message)));
+            await context.Response.WriteAsync(JsonSerializer.Serialize(ApiResponse<object>.Fail(message, (exception as ImportValidationException)?.Errors.ToArray()), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         }
     }
 }

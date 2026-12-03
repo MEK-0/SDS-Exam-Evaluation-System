@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Xunit;
 using System.Reflection;
 using SDS.Application.AnswerKeys;
+using SDS.Application.Bologna;
 using SDS.Application.Catalog;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
@@ -20,6 +21,7 @@ using SDS.Application.OpticalTemplates;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Importing;
+using SDS.Infrastructure.Seeding;
 using SDS.Infrastructure.Services;
 
 namespace SDS.Tests;
@@ -62,6 +64,9 @@ public sealed class AccessMatrixTests
         }),
         Probe.Of("CatalogService", "Ders çıktı seti", ReadCourse, (f, r) => Rig.Catalog(f, r).GetOutcomeSetAsync(f.CourseId, default)),
         Probe.Of("CatalogService", "Yazma", ManageStaff, (f, r) => Rig.Catalog(f, r).ChangeOutcomeSetAsync(f.CourseId, new ChangeOutcomeSetRequest { VersionId = Guid.NewGuid(), Confirm = true }, default)),
+        Probe.Of("BolognaImportService", "Canlı önizleme", ManagementOnlyScope, (f, r) => Rig.Bologna(f, r).PreviewFromBolognaAsync(f.OwnDepartmentId, default)),
+        Probe.Of("BolognaImportService", "Dosya önizleme", ManagementOnlyScope, (f, r) => Rig.Bologna(f, r).PreviewFromFileAsync(f.OwnDepartmentId, BolognaFixtures.Open("v1.json"), "v1.json", default)),
+        Probe.Of("BolognaImportService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Bologna(f, r).ApplyAsync(f.OwnDepartmentId, new ApplyBolognaRequest { PreviewId = Guid.NewGuid(), CourseCodes = ["3301151"] }, default)),
         Probe.Of("OpenEndedService", "Okuma", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetSettingsAsync(f.ExamId, default)),
         Probe.Of("OpenEndedService", "Yazma", EditCourse, (f, r) => Rig.OpenEnded(f, r).SaveSettingsAsync(f.ExamId, new SaveOpenEndedSettingsRequest { QuestionCount = 3, MaximumScore = 100 }, default)),
         Probe.Of("AnalysisService", "Okuma", ReadCourse, (f, r) => Rig.Analysis(f, r).GetAsync(f.ExamId, null, default)),
@@ -141,7 +146,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(16, controlled.Count);
+        Assert.Equal(17, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -198,6 +203,8 @@ public sealed class AccessMatrixTests
         public static LearningOutcomeService Outcomes(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static CatalogService Catalog(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
+
+        public static BolognaImportService Bologna(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)), new FakeLiveBolognaSource(), new BolognaOptions { DepartmentName = InstitutionDefaults.DepartmentName });
 
         public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
 

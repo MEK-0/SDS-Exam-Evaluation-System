@@ -45,6 +45,7 @@ public static class AuditActions
     public const string ExamCompleted = "ExamCompleted";
     public const string LearningOutcomeAdded = "LearningOutcomeAdded";
     public const string OutcomeSetVersionChanged = "OutcomeSetVersionChanged";
+    public const string BolognaImportApplied = "BolognaImportApplied";
     public const string GradesRecalculated = "GradesRecalculated";
     public const string GradeAdjusted = "GradeAdjusted";
     public const string BonusApplied = "BonusApplied";
