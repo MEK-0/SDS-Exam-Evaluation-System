@@ -1326,6 +1326,10 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("LearningOutcomeId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("SharePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ExamQuestionId");
