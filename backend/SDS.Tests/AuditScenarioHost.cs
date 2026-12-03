@@ -35,6 +35,7 @@ internal sealed class ProtectedWriteInterceptor : SaveChangesInterceptor
         typeof(ExamAnswerKey),
         typeof(ExamAnswerKeyVersion),
         typeof(GradingPolicyVersion),
+        typeof(LearningOutcomeSetVersion),
         typeof(TermResult),
         typeof(OpticalTemplateVersion)
     ];

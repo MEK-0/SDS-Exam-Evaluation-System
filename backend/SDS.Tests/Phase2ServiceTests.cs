@@ -59,7 +59,7 @@ public sealed class Phase2ServiceTests
         var year = AddYear(context);
         var instructor = AddUser(context, "instructor", "Instructor123!", UserRole.Instructor);
         var (department, term) = TestInstitution.Add(context, year);
-        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
         context.Courses.Add(course);
         await context.SaveChangesAsync();
         var service = new CourseService(context, new TestCurrentUser(instructor.Id, UserRole.Instructor), new AccessPolicy(context, new TestCurrentUser(instructor.Id, UserRole.Instructor)), new AuditLog(context, new TestCurrentUser(instructor.Id, UserRole.Instructor)));
@@ -73,7 +73,7 @@ public sealed class Phase2ServiceTests
         await using var context = CreateContext();
         var year = AddYear(context);
         var (department, term) = TestInstitution.Add(context, year);
-        context.Courses.Add(new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        context.Courses.Add(new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog());
         await context.SaveChangesAsync();
         var admin = new TestCurrentUser(Guid.NewGuid(), UserRole.Admin);
         var service = new CourseService(context, admin, new AccessPolicy(context, admin), new AuditLog(context, admin));
@@ -87,7 +87,7 @@ public sealed class Phase2ServiceTests
         var year = AddYear(context);
         var instructor = AddUser(context, "instructor", "Instructor123!", UserRole.Instructor);
         var (department, term) = TestInstitution.Add(context, year);
-        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var course = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
         context.Courses.Add(course);
         context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = instructor.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await context.SaveChangesAsync();

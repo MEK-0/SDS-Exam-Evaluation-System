@@ -174,7 +174,7 @@ public sealed class Kk0MainFlowTests
             var outsider = new User { Id = Guid.NewGuid(), Username = "dis-" + Guid.NewGuid(), DisplayName = "Atanmamış", CreatedAt = DateTime.UtcNow };
             var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
             var (department, term) = TestInstitution.Add(context, year);
-            var course = new Course { Id = Guid.NewGuid(), Code = "KK0101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+            var course = new Course { Id = Guid.NewGuid(), Code = "KK0101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
             context.AddRange(teacher, outsider, year, course);
             context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = teacher.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
             TestInstitution.AddPolicy(context, department.FacultyId, term.Id, 90, 85, 80, 70, 60, 50);

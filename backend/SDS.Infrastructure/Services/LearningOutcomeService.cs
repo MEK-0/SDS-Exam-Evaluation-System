@@ -8,14 +8,16 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog, IGradingPolicyReader? policyReader = null) : ILearningOutcomeService
+public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog, IGradingPolicyReader? policyReader = null, ICurrentUser? currentUser = null) : ILearningOutcomeService
 {
     private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
 
     public async Task<IReadOnlyCollection<LearningOutcomeResponse>?> GetCourseOutcomesAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
-        return await dbContext.LearningOutcomes.AsNoTracking().Where(item => item.CourseId == courseId).OrderBy(item => item.DisplayOrder).ThenBy(item => item.CreatedAt).Select(item => new LearningOutcomeResponse(item.Id, item.CourseId, item.Description, item.DisplayOrder, item.UpdatedAt)).ToListAsync(cancellationToken);
+        var versionId = await dbContext.Courses.AsNoTracking().Where(item => item.Id == courseId).Select(item => item.OutcomeSetVersionId).SingleOrDefaultAsync(cancellationToken);
+        var outcomes = await LoadVersionOutcomesAsync(versionId, cancellationToken);
+        return outcomes.Select(item => ToResponse(item, courseId)).ToList();
     }
 
     public async Task<LearningOutcomeResponse?> CreateOutcomeAsync(Guid courseId, CreateLearningOutcomeRequest request, CancellationToken cancellationToken)
@@ -23,12 +25,69 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         if (!await accessPolicy.CanEditCourseAsync(courseId, cancellationToken)) return null;
         var description = request.Description.Trim();
         if (description.Length == 0) throw new ArgumentException("Öğrenme çıktısı açıklaması boş bırakılamaz.");
-        if (await dbContext.LearningOutcomes.AnyAsync(item => item.CourseId == courseId && item.Description == description, cancellationToken)) throw new InvalidOperationException("Bu öğrenme çıktısı aynı ders için zaten kayıtlı.");
-        var now = DateTime.UtcNow;
-        var outcome = new LearningOutcome { Id = Guid.NewGuid(), CourseId = courseId, Description = description, DisplayOrder = await dbContext.LearningOutcomes.CountAsync(item => item.CourseId == courseId, cancellationToken) + 1, CreatedAt = now, UpdatedAt = now };
-        dbContext.LearningOutcomes.Add(outcome);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var course = await dbContext.Courses.SingleAsync(item => item.Id == courseId, cancellationToken);
+        var previous = await LoadVersionOutcomesAsync(course.OutcomeSetVersionId, cancellationToken);
+        if (previous.Any(item => item.Description == description)) throw new InvalidOperationException("Bu öğrenme çıktısı aynı ders için zaten kayıtlı.");
+        var order = previous.Count == 0 ? 1 : previous.Max(item => item.DisplayOrder) + 1;
+        var drafts = previous.Select(item => new OutcomeDraft(item.Code, item.Description, item.DisplayOrder)).ToList();
+        drafts.Add(new OutcomeDraft(NextCode(previous, order), description, order));
+        var version = await CatalogLinker.AddVersionAsync(dbContext, course.CatalogCourseId, drafts, LearningOutcomeSource.Manual, currentUser?.Get().Id, cancellationToken);
+        var copies = version.Outcomes.ToDictionary(item => item.Code);
+        await MoveDraftMappingsAsync(courseId, previous.ToDictionary(item => item.Id, item => copies[item.Code].Id), cancellationToken);
+        var previousVersionId = course.OutcomeSetVersionId;
+        course.OutcomeSetVersionId = version.Id;
+        course.UpdatedAt = DateTime.UtcNow;
+        await auditLog.WriteAsync(AuditActions.LearningOutcomeAdded, "Course", courseId, previousVersionId?.ToString(), version.Id.ToString(), null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
-        return new LearningOutcomeResponse(outcome.Id, outcome.CourseId, outcome.Description, outcome.DisplayOrder, outcome.UpdatedAt);
+        await transaction.CommitAsync(cancellationToken);
+        return ToResponse(version.Outcomes.Single(item => item.Description == description), courseId);
+    }
+
+    private static string NextCode(IReadOnlyCollection<LearningOutcome> previous, int order)
+    {
+        var used = previous.Select(item => item.Code).ToHashSet(StringComparer.Ordinal);
+        var number = order;
+        while (used.Contains($"D.Ö.Ç.{number}")) number++;
+        return $"D.Ö.Ç.{number}";
+    }
+
+    private async Task MoveDraftMappingsAsync(Guid courseId, IReadOnlyDictionary<Guid, Guid> replacements, CancellationToken cancellationToken)
+    {
+        if (replacements.Count == 0) return;
+        var previousIds = replacements.Keys.ToList();
+        var links = await dbContext.QuestionLearningOutcomes
+            .Where(item => item.Exam.CourseId == courseId && item.Exam.Status != ExamStatus.Completed && previousIds.Contains(item.LearningOutcomeId))
+            .ToListAsync(cancellationToken);
+        foreach (var link in links) link.LearningOutcomeId = replacements[link.LearningOutcomeId];
+    }
+
+    private async Task<List<LearningOutcome>> LoadVersionOutcomesAsync(Guid? versionId, CancellationToken cancellationToken)
+    {
+        if (versionId is null) return [];
+        return await dbContext.LearningOutcomes.AsNoTracking()
+            .Where(item => item.SetVersionId == versionId.Value)
+            .OrderBy(item => item.DisplayOrder)
+            .ThenBy(item => item.Code)
+            .ToListAsync(cancellationToken);
+    }
+
+    private async Task<Guid?> GetExamVersionIdAsync(Exam exam, CancellationToken cancellationToken)
+    {
+        if (exam.Status == ExamStatus.Completed)
+        {
+            var mapped = await dbContext.QuestionLearningOutcomes.AsNoTracking()
+                .Where(item => item.ExamId == exam.Id)
+                .Select(item => (Guid?)item.LearningOutcome.SetVersionId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (mapped.HasValue) return mapped;
+        }
+        return exam.Course.OutcomeSetVersionId;
+    }
+
+    private static LearningOutcomeResponse ToResponse(LearningOutcome outcome, Guid courseId)
+    {
+        return new LearningOutcomeResponse(outcome.Id, courseId, outcome.Description, outcome.DisplayOrder, outcome.CreatedAt, outcome.Code);
     }
 
     public async Task<LearningOutcomePageResponse?> GetExamPageAsync(Guid examId, CancellationToken cancellationToken)
@@ -98,7 +157,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         await ValidatePreviousStepsAsync(exam, cancellationToken);
         if (exam.EvaluationType == EvaluationType.MultipleChoice) ValidateBookletMappings(exam, request.BookletMappings);
         await ValidateOutcomeMappingsAsync(exam, request.LearningOutcomeMappings, cancellationToken);
-        var outcomes = await dbContext.LearningOutcomes.Where(item => item.CourseId == exam.CourseId).ToListAsync(cancellationToken);
+        var outcomes = await LoadVersionOutcomesAsync(exam.Course.OutcomeSetVersionId, cancellationToken);
         if (outcomes.Count == 0) throw new InvalidOperationException("Sınavı tamamlamak için en az bir öğrenme çıktısı eklemelisiniz.");
         if (request.LearningOutcomeMappings.Mappings.All(item => item.QuestionNumbers.Count == 0)) throw new InvalidOperationException("Sınavı tamamlamak için en az bir soru-öğrenme çıktısı ilişkisi kaydetmelisiniz.");
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -144,14 +203,14 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
 
     private async Task<LearningOutcomePageResponse> BuildPageAsync(Exam exam, CancellationToken cancellationToken)
     {
-        var outcomes = await dbContext.LearningOutcomes.AsNoTracking().Where(item => item.CourseId == exam.CourseId).OrderBy(item => item.DisplayOrder).ThenBy(item => item.CreatedAt).ToListAsync(cancellationToken);
+        var outcomes = await LoadVersionOutcomesAsync(await GetExamVersionIdAsync(exam, cancellationToken), cancellationToken);
         var questionCount = exam.AnswerKey?.QuestionCount ?? 0;
         var mappings = await dbContext.BookletQuestionMappings.AsNoTracking().Where(item => item.ExamId == exam.Id).Include(item => item.ReferenceBooklet).Include(item => item.Booklet).ToListAsync(cancellationToken);
         var outcomeMappings = await dbContext.QuestionLearningOutcomes.AsNoTracking().Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken);
         var referenceCode = exam.AnswerKey is null || exam.AnswerKey.Booklets.Count == 0 ? "A" : GetReferenceBookletCode(exam.AnswerKey);
         var bookletResponses = exam.AnswerKey?.Booklets.Where(item => item.BookletCode != referenceCode).OrderBy(item => item.BookletCode).Select(booklet => new BookletQuestionMappingResponse(referenceCode, booklet.BookletCode, BuildMappingItems(booklet, mappings))).ToList() ?? [];
         var outcomeResponses = outcomeMappings.GroupBy(item => item.LearningOutcomeId).Select(group => new LearningOutcomeQuestionMapResponse(group.Key, group.Select(item => exam.AnswerKey!.Questions.Single(question => question.Id == item.ExamQuestionId).CanonicalQuestionNumber).OrderBy(number => number).ToList())).ToList();
-        return new LearningOutcomePageResponse(outcomes.Select(item => new LearningOutcomeResponse(item.Id, item.CourseId, item.Description, item.DisplayOrder, item.UpdatedAt)).ToList(), bookletResponses, outcomeResponses, questionCount, exam.EvaluationType == EvaluationType.MultipleChoice, exam.Status == ExamStatus.Completed);
+        return new LearningOutcomePageResponse(outcomes.Select(item => ToResponse(item, exam.CourseId)).ToList(), bookletResponses, outcomeResponses, questionCount, exam.EvaluationType == EvaluationType.MultipleChoice, exam.Status == ExamStatus.Completed);
     }
 
     private static IReadOnlyCollection<BookletQuestionMappingItem> BuildMappingItems(ExamBooklet booklet, IReadOnlyCollection<BookletQuestionMapping> mappings)
@@ -192,7 +251,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
 
     private async Task ValidateOutcomeMappingsAsync(Exam exam, SaveLearningOutcomeMappingsRequest request, CancellationToken cancellationToken)
     {
-        var outcomeIds = await dbContext.LearningOutcomes.Where(item => item.CourseId == exam.CourseId).Select(item => item.Id).ToListAsync(cancellationToken);
+        var outcomeIds = (await LoadVersionOutcomesAsync(exam.Course.OutcomeSetVersionId, cancellationToken)).Select(item => item.Id).ToHashSet();
         if (exam.AnswerKey is null) throw new InvalidOperationException("Öğrenme çıktısı ilişkileri için sınav soruları tanımlanmalıdır.");
         if (request.Mappings.Any(item => !outcomeIds.Contains(item.LearningOutcomeId) || item.QuestionNumbers.Any(number => number < 1 || number > exam.AnswerKey.QuestionCount))) throw new ArgumentException("Öğrenme çıktısı-soru ilişkisi geçersiz.");
     }

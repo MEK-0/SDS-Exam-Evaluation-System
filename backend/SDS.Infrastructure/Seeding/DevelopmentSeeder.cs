@@ -130,6 +130,9 @@ public sealed class DevelopmentSeeder(SdsDbContext dbContext, IConfiguration con
         var course = await dbContext.Courses.SingleOrDefaultAsync(item => item.AcademicYearId == academicYearId && item.Code == code, cancellationToken);
         if (course is not null) return course;
         course = CreateCourse(code, name, academicYearId, departmentId, termId);
+        var catalogCourse = await CatalogLinker.EnsureCatalogCourseAsync(dbContext, departmentId, code, name, cancellationToken);
+        course.CatalogCourseId = catalogCourse.Id;
+        course.OutcomeSetVersionId = (await CatalogLinker.GetCurrentVersionAsync(dbContext, catalogCourse.Id, cancellationToken))?.Id;
         dbContext.Courses.Add(course);
         return course;
     }

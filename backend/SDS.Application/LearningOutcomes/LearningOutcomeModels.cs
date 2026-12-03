@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SDS.Application.LearningOutcomes;
 
-public sealed record LearningOutcomeResponse(Guid Id, Guid CourseId, string Description, int DisplayOrder, DateTime UpdatedAt);
+public sealed record LearningOutcomeResponse(Guid Id, Guid CourseId, string Description, int DisplayOrder, DateTime UpdatedAt, string Code);
 public sealed record BookletQuestionMappingResponse(string ReferenceBookletCode, string BookletCode, IReadOnlyCollection<BookletQuestionMappingItem> Items);
 public sealed record BookletQuestionMappingItem(int ReferenceQuestionNumber, int BookletQuestionNumber);
 public sealed record LearningOutcomeQuestionMapResponse(Guid LearningOutcomeId, IReadOnlyCollection<int> QuestionNumbers);

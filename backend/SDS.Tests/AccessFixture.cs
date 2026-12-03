@@ -169,6 +169,6 @@ internal sealed class AccessFixture : IAsyncDisposable
 
     private static Course NewCourse(string code, Guid departmentId, Guid yearId, Guid termId)
     {
-        return new Course { Id = Guid.NewGuid(), Code = code, Name = "Ders " + code, AcademicYearId = yearId, DepartmentId = departmentId, TermId = termId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        return new Course { Id = Guid.NewGuid(), Code = code, Name = "Ders " + code, AcademicYearId = yearId, DepartmentId = departmentId, TermId = termId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
     }
 }

@@ -62,7 +62,7 @@ internal sealed class TermPolicyFixture : IAsyncDisposable
         var user = new User { Id = Guid.NewGuid(), Username = "dekan-" + Guid.NewGuid(), DisplayName = "Dekan", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = "2026-2027", IsActive = true };
         var (department, term) = TestInstitution.Add(context, year);
-        var course = new Course { Id = Guid.NewGuid(), Code = "ARS101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var course = new Course { Id = Guid.NewGuid(), Code = "ARS101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
         var versionId = TestOpticalTemplates.AddVersion(context);
         context.AddRange(user, year, course);
         context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
@@ -106,7 +106,7 @@ internal sealed class TermPolicyFixture : IAsyncDisposable
     public async Task<Guid> AddCourseAsync(Guid termId, string code)
     {
         var term = await Context.Terms.AsNoTracking().SingleAsync(item => item.Id == termId);
-        var course = new Course { Id = Guid.NewGuid(), Code = code, Name = "Ders " + code, AcademicYearId = term.AcademicYearId, DepartmentId = DepartmentId, TermId = termId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var course = new Course { Id = Guid.NewGuid(), Code = code, Name = "Ders " + code, AcademicYearId = term.AcademicYearId, DepartmentId = DepartmentId, TermId = termId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
         Context.Courses.Add(course);
         Context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = UserId, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await Context.SaveChangesAsync();

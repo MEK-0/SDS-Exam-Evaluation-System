@@ -266,7 +266,7 @@ public sealed class RoleModelTests
             context.AcademicYears.Add(year);
             await context.SaveChangesAsync();
             var term = await InstitutionDefaults.EnsureFallTermAsync(context, year.Id, default);
-            var course = new Course { Id = Guid.NewGuid(), Code = "ROL101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+            var course = new Course { Id = Guid.NewGuid(), Code = "ROL101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
             context.Courses.Add(course);
             await context.SaveChangesAsync();
             return new RoleSetup(connection, context, department, course);

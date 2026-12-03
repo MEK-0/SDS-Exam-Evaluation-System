@@ -28,7 +28,7 @@ public sealed class MultiClassListImportTests
         var user = new User { Id = Guid.NewGuid(), Username = "multi-import", DisplayName = "Instructor", CreatedAt = DateTime.UtcNow };
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
         var (department, term) = TestInstitution.Add(context, year);
-        var course = new Course { Id = Guid.NewGuid(), Code = "MULTI", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var course = new Course { Id = Guid.NewGuid(), Code = "MULTI", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
         var opticalTemplateVersionId = TestOpticalTemplates.AddVersion(context, studentNumberLength: 8, bookletTypeStart: 8, answersStart: 9, answersLength: 4);
         var exam = new Exam { Id = Guid.NewGuid(), OpticalTemplateVersionId = opticalTemplateVersionId, CourseId = course.Id, ExamType = ExamType.Midterm, EvaluationType = EvaluationType.MultipleChoice, CreatedAt = DateTime.UtcNow };
         context.AddRange(user, year, course, exam);

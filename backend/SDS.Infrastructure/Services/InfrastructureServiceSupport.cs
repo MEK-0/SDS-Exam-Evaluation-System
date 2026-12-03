@@ -8,7 +8,7 @@ namespace SDS.Infrastructure.Services;
 
 internal static class InfrastructureServiceSupport
 {
-    public static CourseResponse ToResponse(Course course) => new(course.Id, course.Code, course.Name, course.AcademicYearId, course.AcademicYear.Name, course.Staff.Count, course.Exams.Count, IsTermEvaluationAvailable(course.Exams.Select(item => (item.ExamType, item.Status))), course.DepartmentId, course.Department.Name, course.TermId, TermDisplayName(course), course.Term.Season);
+    public static CourseResponse ToResponse(Course course) => new(course.Id, course.Code, course.Name, course.AcademicYearId, course.AcademicYear.Name, course.Staff.Count, course.Exams.Count, IsTermEvaluationAvailable(course.Exams.Select(item => (item.ExamType, item.Status))), course.DepartmentId, course.Department.Name, course.TermId, TermDisplayName(course), course.Term.Season, course.CatalogCourseId, course.OutcomeSetVersionId);
 
     public static string TermDisplayName(Course course) => $"{course.AcademicYear.Name} {(course.Term.Season == TermSeason.Fall ? "Güz" : "Bahar")}";
 

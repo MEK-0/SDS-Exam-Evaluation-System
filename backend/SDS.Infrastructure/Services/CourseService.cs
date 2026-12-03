@@ -38,7 +38,9 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
             : await InstitutionDefaults.EnsureDefaultDepartmentAsync(dbContext, cancellationToken);
         if (!await accessPolicy.CanCreateCourseAsync(department.Id, cancellationToken)) throw new UnauthorizedAccessException("Bu bölümde ders oluşturma yetkiniz yok.");
         var term = await InstitutionDefaults.EnsureFallTermAsync(dbContext, request.AcademicYearId, cancellationToken);
-        var course = new Course { Id = Guid.NewGuid(), Code = normalizedCode, Name = request.Name.Trim(), AcademicYearId = request.AcademicYearId, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var catalogCourse = await CatalogLinker.EnsureCatalogCourseAsync(dbContext, department.Id, normalizedCode, request.Name.Trim(), cancellationToken);
+        var currentVersion = await CatalogLinker.GetCurrentVersionAsync(dbContext, catalogCourse.Id, cancellationToken);
+        var course = new Course { Id = Guid.NewGuid(), Code = normalizedCode, Name = request.Name.Trim(), AcademicYearId = request.AcademicYearId, DepartmentId = department.Id, TermId = term.Id, CatalogCourseId = catalogCourse.Id, OutcomeSetVersionId = currentVersion?.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         dbContext.Courses.Add(course);
         await auditLog.WriteAsync(AuditActions.CourseCreated, "Course", course.Id, null, $"Code={course.Code}", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -59,6 +61,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
             throw new InvalidOperationException("Arşivlenmiş dönemdeki ders başka bir döneme veya akademik yıla taşınamaz.");
         }
         var previousCode = $"Code={course.Code}";
+        if (course.Code != normalizedCode) await RelinkCatalogCourseAsync(course, normalizedCode, request.Name.Trim(), cancellationToken);
         course.Code = normalizedCode;
         course.Name = request.Name.Trim();
         if (course.AcademicYearId != request.AcademicYearId)
@@ -74,6 +77,15 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         await auditLog.WriteAsync(AuditActions.CourseUpdated, "Course", course.Id, previousCode, $"Code={course.Code}", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return InfrastructureServiceSupport.ToResponse(course);
+    }
+
+    private async Task RelinkCatalogCourseAsync(Course course, string code, string name, CancellationToken cancellationToken)
+    {
+        if (course.OutcomeSetVersionId.HasValue) throw new InvalidOperationException("Öğrenme çıktısı bağlı dersin kodu değiştirilemez.");
+        var catalogCourse = await CatalogLinker.EnsureCatalogCourseAsync(dbContext, course.DepartmentId, code, name, cancellationToken);
+        var currentVersion = await CatalogLinker.GetCurrentVersionAsync(dbContext, catalogCourse.Id, cancellationToken);
+        course.CatalogCourseId = catalogCourse.Id;
+        course.OutcomeSetVersionId = currentVersion?.Id;
     }
 
     public async Task<IReadOnlyCollection<CourseStaffResponse>?> GetStaffAsync(Guid courseId, CancellationToken cancellationToken)

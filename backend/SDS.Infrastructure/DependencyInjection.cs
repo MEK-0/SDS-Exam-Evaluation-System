@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SDS.Infrastructure.Persistence;
 using SDS.Application.Auth;
 using SDS.Application.Security;
+using SDS.Application.Catalog;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Imports;
@@ -42,6 +43,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IExamService, ExamService>();
+        services.AddScoped<ICatalogService, CatalogService>();
         services.AddScoped<IOpticalFileParser, OpticalFileParser>();
         services.AddScoped<IClassListParser, ClassListParser>();
         services.AddScoped<IStudentDataImportService, StudentDataImportService>();

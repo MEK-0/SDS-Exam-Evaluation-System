@@ -10,6 +10,7 @@ using SDS.Application.Admin;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Audit;
 using SDS.Application.Auth;
+using SDS.Application.Catalog;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Grades;
@@ -72,6 +73,13 @@ internal static class AuditScenarios
             await host.Service<IGradeService>().UpdateAsync(host.Fixture.ExamId, students.StudentOne, new UpdateGradeRequest { AdjustedScore = 40, Reason = Reason }, default);
             var entryId = await host.Context.AuditEntries.Where(item => item.Action == AuditActions.GradeAdjusted).Select(item => item.Id).SingleAsync();
             await host.ActAsync(() => host.Controller<AuditController>().Undo(entryId, new UndoAuditEntryRequest { Reason = Reason }, default));
+        },
+        ["CatalogController.ChangeOutcomeSet"] = async host =>
+        {
+            var catalogCourseId = await host.Context.Courses.Where(item => item.Id == host.Fixture.CourseId).Select(item => item.CatalogCourseId).SingleAsync();
+            var version = TestCatalog.AddVersion(host.Context, catalogCourseId, 1, LearningOutcomeSource.Json, "Temel kavramları uygular");
+            await host.Context.SaveChangesAsync();
+            await host.ActAsync(() => host.Controller<CatalogController>().ChangeOutcomeSet(host.Fixture.CourseId, new ChangeOutcomeSetRequest { VersionId = version.Id, Confirm = true }, default));
         },
         ["CoursesController.CreateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().CreateCourse(new CreateCourseRequest { Code = "YENI101", Name = "Yeni ders", AcademicYearId = host.Fixture.AcademicYearId, DepartmentId = host.Fixture.OwnDepartmentId }, default)),
         ["CoursesController.UpdateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().UpdateCourse(host.Fixture.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Yeni ad", AcademicYearId = host.Fixture.AcademicYearId }, default)),

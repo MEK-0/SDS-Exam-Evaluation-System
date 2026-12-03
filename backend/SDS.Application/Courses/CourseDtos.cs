@@ -21,7 +21,7 @@ public class CreateCourseRequest
 }
 
 public sealed class UpdateCourseRequest : CreateCourseRequest;
-public sealed record CourseResponse(Guid Id, string Code, string Name, Guid AcademicYearId, string AcademicYear, int InstructorCount, int ExamCount, bool TermEvaluationAvailable, Guid DepartmentId, string Department, Guid TermId, string Term, TermSeason TermSeason);
+public sealed record CourseResponse(Guid Id, string Code, string Name, Guid AcademicYearId, string AcademicYear, int InstructorCount, int ExamCount, bool TermEvaluationAvailable, Guid DepartmentId, string Department, Guid TermId, string Term, TermSeason TermSeason, Guid CatalogCourseId, Guid? OutcomeSetVersionId);
 public sealed record AssignInstructorRequest(Guid UserId);
 public sealed record AddAssistantRequest(Guid UserId);
 public sealed record AssistantCandidateResponse(Guid Id, string DisplayName, string Username, string? DepartmentName);
