@@ -104,8 +104,8 @@ public sealed class BolognaDevelopmentSeeder(
 
     private FixedCredential? ReadFixedCredential()
     {
-        var username = configuration["Seed:IlkayUsername"]?.Trim().ToLowerInvariant();
-        var password = configuration["Seed:IlkayPassword"];
+        var username = configuration["Seed:PinnedAccountUsername"]?.Trim().ToLowerInvariant();
+        var password = configuration["Seed:PinnedAccountPassword"];
         return string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password) ? null : new FixedCredential(username, password);
     }
 }

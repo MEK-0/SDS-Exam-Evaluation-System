@@ -177,8 +177,8 @@ public sealed class BolognaDevelopmentSeedTests
                 ["Seed:AdminInstructorPassword"] = DemoPassword,
                 ["Seed:InstructorPassword"] = DemoPassword,
                 ["Seed:ResetPasswords"] = resetPasswords.ToString(),
-                ["Seed:IlkayUsername"] = exceptionUsername,
-                ["Seed:IlkayPassword"] = exceptionPassword
+                ["Seed:PinnedAccountUsername"] = exceptionUsername,
+                ["Seed:PinnedAccountPassword"] = exceptionPassword
             }).Build();
             var bologna = new BolognaOptions { SnapshotPath = snapshotPath ?? BolognaFixtures.PathOf("v1.json") };
             var credentials = new CredentialOptions { IsDevelopment = isDevelopment, PasswordFilePath = passwordPath };
