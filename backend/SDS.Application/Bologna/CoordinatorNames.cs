@@ -8,7 +8,12 @@ public static partial class CoordinatorNames
 {
     private const string Domain = "@sds.local";
 
-    public static string StripTitle(string value) => TitlePrefix().Replace(BolognaCatalogBuilder.Normalize(value), string.Empty).Trim();
+    public static string StripTitle(string value)
+    {
+        var normalized = BolognaCatalogBuilder.Normalize(value);
+        var title = TitlePrefix().Match(ToTurkishUpper(normalized));
+        return normalized[title.Length..].Trim();
+    }
 
     public static string ToDisplayName(string value)
     {
@@ -46,6 +51,8 @@ public static partial class CoordinatorNames
 
     private static string ToTurkishLower(string value) => value.Replace('I', 'ı').Replace('İ', 'i').ToLowerInvariant();
 
+    private static string ToTurkishUpper(string value) => value.Replace('i', 'İ').Replace('ı', 'I').ToUpperInvariant();
+
     private static string Simplify(string word)
     {
         var builder = new StringBuilder();
@@ -69,6 +76,6 @@ public static partial class CoordinatorNames
         return builder.ToString();
     }
 
-    [GeneratedRegex(@"^(?:(?:PROF|DOÇ|DR|ARŞ|ÖĞR|GÖR|YRD|UZM)\.\s*|ÖĞRETİM\s+(?:ÜYESİ|GÖREVLİSİ)\s+|ARAŞTIRMA\s+GÖREVLİSİ\s+)+")]
+    [GeneratedRegex(@"^(?:(?:PROF|DOÇ|DR|ARŞ|ÖĞR|GÖR|YRD|UZM)\.\s*|ÜYESİ\s+|ÖĞRETİM\s+(?:ÜYESİ|GÖREVLİSİ)\s+|ARAŞTIRMA\s+GÖREVLİSİ\s+)+")]
     private static partial Regex TitlePrefix();
 }
