@@ -4,8 +4,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as catalogApi from '../../services/catalogApi';
 import * as examApi from '../../services/examApi';
-import type { LearningOutcomePage as OutcomePage } from '../../types/api';
+import type { CourseOutcomeSet, LearningOutcomePage as OutcomePage, OutcomeSetVersion } from '../../types/api';
 import { LearningOutcomePlaceholderPage } from './LearningOutcomePlaceholderPage';
 
 vi.mock('../../services/examApi', () => ({
@@ -17,6 +18,8 @@ vi.mock('../../services/examApi', () => ({
   applyReverseBookletMapping: vi.fn(),
   getCancellationSuggestions: vi.fn(),
 }));
+
+vi.mock('../../services/catalogApi', () => ({ getCourseOutcomeSet: vi.fn(), changeCourseOutcomeSet: vi.fn() }));
 
 const getPage = vi.mocked(examApi.getLearningOutcomePage);
 const reverse = vi.mocked(examApi.applyReverseBookletMapping);
@@ -87,5 +90,98 @@ describe('LearningOutcomePlaceholderPage', () => {
     const button = await screen.findByRole('button', { name: 'Kaydet ve Analizi Gör' });
     expect(await screen.findByText(/2 bekleyen iptal önerisi var/)).toBeInTheDocument();
     expect(button).toBeDisabled();
+  });
+});
+
+function version(id: string, versionNo: number, description: string): OutcomeSetVersion {
+  return {
+    id,
+    versionNo,
+    source: 'Live',
+    createdAt: '2026-12-01T00:00:00Z',
+    outcomes: [{ id: `${id}-o`, code: 'D.Ö.Ç.1', description, displayOrder: 1 }],
+  };
+}
+
+function outcomeSet(overrides: Partial<CourseOutcomeSet> = {}): CourseOutcomeSet {
+  return {
+    courseId: 'c1',
+    catalogCourseId: 'cc1',
+    boundVersion: version('v1', 1, 'Eski çıktı'),
+    currentVersion: version('v2', 2, 'Katalogdaki yeni çıktı'),
+    canChange: true,
+    blockedReason: null,
+    draftMappingCount: 3,
+    ...overrides,
+  };
+}
+
+function replacedPage(): OutcomePage {
+  const base = page([1, 2, 3]);
+  return {
+    ...base,
+    outcomes: [{ ...base.outcomes[0], id: 'n1' }, { ...base.outcomes[0], id: 'n2', description: 'Çıktı 2', code: 'D.Ö.Ç.2' }],
+    questionMappings: [{ learningOutcomeId: 'n1', questionNumbers: [1] }],
+  };
+}
+
+describe('LearningOutcomePlaceholderPage outcome versions', () => {
+  it('KK3_Y6_8_ManualAddRebuildsMappingsWithNewOutcomeIds', async () => {
+    const user = userEvent.setup();
+    vi.mocked(examApi.createLearningOutcome).mockImplementation(async () => {
+      getPage.mockResolvedValue(replacedPage());
+      return replacedPage().outcomes[1];
+    });
+    vi.mocked(examApi.saveOutcomeMappings).mockResolvedValue(replacedPage());
+    renderPage();
+    await user.type(await screen.findByLabelText('Çıktı Açıklaması'), 'Çıktı 2');
+    await user.click(screen.getByRole('button', { name: 'Öğrenme Çıktısı Ekle' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Çıktı 2 soru 2' }));
+    await user.click(screen.getAllByRole('button', { name: 'Kaydet' })[1]);
+    await waitFor(() => expect(examApi.saveOutcomeMappings).toHaveBeenCalledWith('e1', [
+      { learningOutcomeId: 'n1', questionNumbers: [1] },
+      { learningOutcomeId: 'n2', questionNumbers: [2] },
+    ]));
+  });
+
+  it('R15_2_FetchShowsCatalogVersionWithoutChangingBinding', async () => {
+    const user = userEvent.setup();
+    vi.mocked(catalogApi.getCourseOutcomeSet).mockResolvedValue(outcomeSet());
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Öğrenme Çıktılarını Getir' }));
+    expect(await screen.findByText(/Katalogdaki yeni çıktı/)).toBeInTheDocument();
+    expect(catalogApi.getCourseOutcomeSet).toHaveBeenCalledWith('c1');
+    expect(catalogApi.changeCourseOutcomeSet).not.toHaveBeenCalled();
+  });
+
+  it('KK3_Y6_8_VersionChangeNeedsConfirmationAndReportsRemovedMappings', async () => {
+    const user = userEvent.setup();
+    vi.mocked(catalogApi.getCourseOutcomeSet).mockResolvedValue(outcomeSet());
+    vi.mocked(catalogApi.changeCourseOutcomeSet).mockImplementation(async () => {
+      getPage.mockResolvedValue(replacedPage());
+      const next = outcomeSet({ boundVersion: version('v2', 2, 'Katalogdaki yeni çıktı'), canChange: false });
+      vi.mocked(catalogApi.getCourseOutcomeSet).mockResolvedValue(next);
+      return { outcomeSet: next, removedMappingCount: 3, affectedExams: [{ examId: 'e1', examType: 'Final', removedMappingCount: 3 }] };
+    });
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Öğrenme Çıktılarını Getir' }));
+    await user.click(await screen.findByRole('button', { name: 'Yeni Sürüme Geç' }));
+    expect(screen.getByText(/3 soru ilişkisi silinecek/)).toBeInTheDocument();
+    expect(catalogApi.changeCourseOutcomeSet).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(catalogApi.changeCourseOutcomeSet).toHaveBeenCalledWith('c1', 'v2'));
+    expect(await screen.findByText(/3 soru ilişkisi silindi \(Final: 3\)/)).toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', { name: 'Çıktı 2 soru 1' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Çıktı 1 soru 1' })).toBeChecked();
+  });
+
+  it('KK3_Y6_8_BlockedVersionChangeShowsReason', async () => {
+    const user = userEvent.setup();
+    const reason = 'Tamamlanmış sınavı olan dersin öğrenme çıktısı sürümü değiştirilemez.';
+    vi.mocked(catalogApi.getCourseOutcomeSet).mockResolvedValue(outcomeSet({ canChange: false, blockedReason: reason }));
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Öğrenme Çıktılarını Getir' }));
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yeni Sürüme Geç' })).not.toBeInTheDocument();
   });
 });

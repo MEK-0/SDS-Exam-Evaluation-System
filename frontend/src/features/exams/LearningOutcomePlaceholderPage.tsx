@@ -1,4 +1,5 @@
 /* Öğrenme çıktısı ve soru ilişkilendirme adımını yönetir. */
+import { useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Check, RotateCcw, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -9,6 +10,7 @@ import { StepIndicator } from '../../components/ui/StepIndicator';
 import { useApplyReverseMapping, useCancellationSuggestions, useCompleteExam, useCreateLearningOutcome, useLearningOutcomePage, useSaveBookletMappings, useSaveOutcomeMappings } from '../../hooks/useExams';
 import type { BookletQuestionMapping, LearningOutcomePage, LearningOutcomeQuestionMapping } from '../../types/api';
 import { PendingSuggestionsNotice } from './CancellationSuggestionsPanel';
+import { OutcomeSetPanel } from './OutcomeSetPanel';
 import { wizardSteps } from './wizardSteps';
 
 export function LearningOutcomePlaceholderPage() {
@@ -16,6 +18,7 @@ export function LearningOutcomePlaceholderPage() {
   const navigate = useNavigate();
   const { courseId = '', examType = '' } = useParams();
   const examId = searchParams.get('examId') ?? '';
+  const queryClient = useQueryClient();
   const pageQuery = useLearningOutcomePage(examId);
   const createOutcomeMutation = useCreateLearningOutcome(courseId);
   const saveBookletMutation = useSaveBookletMappings(examId);
@@ -28,23 +31,36 @@ export function LearningOutcomePlaceholderPage() {
   const [bookletMappings, setBookletMappings] = useState<BookletQuestionMapping[]>([]);
   const [outcomeMappings, setOutcomeMappings] = useState<LearningOutcomeQuestionMapping[]>([]);
   const [initialized, setInitialized] = useState(false);
+  const [loadedOutcomeKey, setLoadedOutcomeKey] = useState<string | null>(null);
+  const [showOutcomeSet, setShowOutcomeSet] = useState(false);
   const page = pageQuery.data;
+  const outcomeKey = page?.outcomes.map(outcome => outcome.id).join('|') ?? null;
 
   useEffect(() => {
     if (!page || initialized) return;
     setBookletMappings(page.bookletMappings);
-    setOutcomeMappings(page.questionMappings);
     setInitialized(true);
   }, [initialized, page]);
+
+  useEffect(() => {
+    if (!page || loadedOutcomeKey === outcomeKey) return;
+    setOutcomeMappings(page.questionMappings);
+    setLoadedOutcomeKey(outcomeKey);
+  }, [loadedOutcomeKey, outcomeKey, page]);
 
   const error = pageQuery.error ?? createOutcomeMutation.error ?? saveBookletMutation.error ?? saveOutcomeMutation.error ?? completeMutation.error ?? reverseMutation.error;
   if (pageQuery.isLoading) return <><StepIndicator steps={wizardSteps} currentStep={5} /><LoadingState label="Öğrenme çıktıları yükleniyor..." /></>;
   if (pageQuery.isError || !page) return <div className="grid gap-7"><StepIndicator steps={wizardSteps} currentStep={5} /><Card className="p-6"><h1 className="text-xl font-semibold text-ink">Öğrenme Çıktıları</h1><p className="mt-3 text-sm text-red-700">{error instanceof Error ? error.message : 'Öğrenme çıktıları yüklenemedi.'}</p><Button className="mt-5" onClick={() => pageQuery.refetch()}>Tekrar Dene</Button></Card></div>;
 
-  const addOutcome = () => { const value = description.trim(); if (value) createOutcomeMutation.mutate(value, { onSuccess: () => { setDescription(''); setInitialized(false); } }); };
+  const addOutcome = () => { const value = description.trim(); if (value) createOutcomeMutation.mutate(value, { onSuccess: () => setDescription('') }); };
+  const fetchOutcomes = () => {
+    setShowOutcomeSet(true);
+    void queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'outcome-set'] });
+    void pageQuery.refetch();
+  };
   const complete = () => completeMutation.mutate({ bookletMappings, outcomeMappings }, { onSuccess: () => navigate(`/course/${courseId}/exam/${examType}/analysis/${examId}`) });
   const reset = () => { setDescription(''); setBookletMappings(page.bookletMappings); setOutcomeMappings(page.questionMappings); };
-  return <div className="grid gap-7"><StepIndicator steps={wizardSteps} currentStep={5} /><PendingSuggestionsNotice count={pendingSuggestionCount} /><Card className="p-5 sm:p-6"><BookletMappingSection page={page} mappings={bookletMappings} onChange={setBookletMappings} onSave={() => saveBookletMutation.mutate(bookletMappings)} saving={saveBookletMutation.isPending} onReverse={code => reverseMutation.mutate(code, { onSuccess: data => setBookletMappings(data.bookletMappings) })} reversing={reverseMutation.isPending} /><Notice text={bookletNotice(page, bookletMappings)} /></Card><Card className="p-5 sm:p-6"><h2 className="text-lg font-semibold text-ink">Yeni Öğrenme Çıktısı Ekle</h2><label className="mt-6 grid gap-2 text-sm font-semibold text-ink">Çıktı Açıklaması<textarea value={description} onChange={event => setDescription(event.target.value)} placeholder="ör: Programlama temel kavramlarını anlama ve uygulama" className="min-h-20 resize-y rounded-lg border border-slate-200 px-3 py-3 font-normal outline-none focus:border-brand-500" /></label><div className="mt-4 flex flex-wrap gap-3"><Button onClick={addOutcome} disabled={!description.trim() || createOutcomeMutation.isPending}>Öğrenme Çıktısı Ekle</Button><Button variant="secondary" onClick={() => pageQuery.refetch()}>Öğrenme Çıktılarını Getir</Button></div></Card>{page.outcomes.length === 0 ? <Notice text="Analiz için en az bir öğrenme çıktısı eklemelisiniz." /> : <Card className="p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold text-ink">Öğrenme Çıktıları - Soru İlişkilendirmesi</h2><Button variant="secondary" onClick={() => saveOutcomeMutation.mutate(outcomeMappings)} disabled={saveOutcomeMutation.isPending}><Save size={16} />Kaydet</Button></div><OutcomeMatrix page={page} mappings={outcomeMappings} onChange={setOutcomeMappings} /></Card>}<div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Button variant="ghost" onClick={() => navigate(`/course/${courseId}/exam/${examType}/grades?examId=${examId}`)}>Geri</Button><button type="button" onClick={reset} className="inline-flex items-center gap-2 px-2 py-2 text-sm text-slate-500 hover:text-ink"><RotateCcw size={16} />Sıfırla</button></div><Button className="min-h-12 flex-1 sm:max-w-sm" onClick={complete} disabled={completeMutation.isPending || page.outcomes.length === 0 || !hasOutcomeMapping(outcomeMappings) || pendingSuggestionCount > 0}>{completeMutation.isPending ? 'Kaydediliyor...' : 'Kaydet ve Analizi Gör'}</Button></div>{error && <p className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{error instanceof Error ? error.message : 'Öğrenme çıktıları kaydedilemedi.'}</p>}{completeMutation.isSuccess && <p className="rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700"><Check size={16} className="mr-1 inline" />Sınav tamamlandı.</p>}</div>;
+  return <div className="grid gap-7"><StepIndicator steps={wizardSteps} currentStep={5} /><PendingSuggestionsNotice count={pendingSuggestionCount} /><Card className="p-5 sm:p-6"><BookletMappingSection page={page} mappings={bookletMappings} onChange={setBookletMappings} onSave={() => saveBookletMutation.mutate(bookletMappings)} saving={saveBookletMutation.isPending} onReverse={code => reverseMutation.mutate(code, { onSuccess: data => setBookletMappings(data.bookletMappings) })} reversing={reverseMutation.isPending} /><Notice text={bookletNotice(page, bookletMappings)} /></Card><Card className="p-5 sm:p-6"><h2 className="text-lg font-semibold text-ink">Yeni Öğrenme Çıktısı Ekle</h2><label className="mt-6 grid gap-2 text-sm font-semibold text-ink">Çıktı Açıklaması<textarea value={description} onChange={event => setDescription(event.target.value)} placeholder="ör: Programlama temel kavramlarını anlama ve uygulama" className="min-h-20 resize-y rounded-lg border border-slate-200 px-3 py-3 font-normal outline-none focus:border-brand-500" /></label><div className="mt-4 flex flex-wrap gap-3"><Button onClick={addOutcome} disabled={!description.trim() || createOutcomeMutation.isPending}>Öğrenme Çıktısı Ekle</Button><Button variant="secondary" onClick={fetchOutcomes}>Öğrenme Çıktılarını Getir</Button></div>{showOutcomeSet && <OutcomeSetPanel courseId={courseId} />}</Card>{page.outcomes.length === 0 ? <Notice text="Analiz için en az bir öğrenme çıktısı eklemelisiniz." /> : <Card className="p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold text-ink">Öğrenme Çıktıları - Soru İlişkilendirmesi</h2><Button variant="secondary" onClick={() => saveOutcomeMutation.mutate(outcomeMappings)} disabled={saveOutcomeMutation.isPending}><Save size={16} />Kaydet</Button></div><OutcomeMatrix page={page} mappings={outcomeMappings} onChange={setOutcomeMappings} /></Card>}<div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Button variant="ghost" onClick={() => navigate(`/course/${courseId}/exam/${examType}/grades?examId=${examId}`)}>Geri</Button><button type="button" onClick={reset} className="inline-flex items-center gap-2 px-2 py-2 text-sm text-slate-500 hover:text-ink"><RotateCcw size={16} />Sıfırla</button></div><Button className="min-h-12 flex-1 sm:max-w-sm" onClick={complete} disabled={completeMutation.isPending || page.outcomes.length === 0 || !hasOutcomeMapping(outcomeMappings) || pendingSuggestionCount > 0}>{completeMutation.isPending ? 'Kaydediliyor...' : 'Kaydet ve Analizi Gör'}</Button></div>{error && <p className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{error instanceof Error ? error.message : 'Öğrenme çıktıları kaydedilemedi.'}</p>}{completeMutation.isSuccess && <p className="rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700"><Check size={16} className="mr-1 inline" />Sınav tamamlandı.</p>}</div>;
 }
 
 function BookletMappingSection({ page, mappings, onChange, onSave, saving, onReverse, reversing }: { page: LearningOutcomePage; mappings: BookletQuestionMapping[]; onChange: (value: BookletQuestionMapping[]) => void; onSave: () => void; saving: boolean; onReverse: (code: string) => void; reversing: boolean }) {
