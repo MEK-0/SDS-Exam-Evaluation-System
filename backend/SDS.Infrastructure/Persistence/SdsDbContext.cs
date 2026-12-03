@@ -376,6 +376,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
         {
             entity.HasKey(item => item.Id);
             entity.HasIndex(item => new { item.ExamId, item.ExamQuestionId, item.LearningOutcomeId }).IsUnique();
+            entity.Property(item => item.SharePercent).HasPrecision(5, 2).IsRequired();
             entity.HasOne(item => item.Exam).WithMany(item => item.QuestionLearningOutcomes).HasForeignKey(item => item.ExamId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.ExamQuestion).WithMany(item => item.LearningOutcomeLinks).HasForeignKey(item => item.ExamQuestionId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.LearningOutcome).WithMany(item => item.QuestionLinks).HasForeignKey(item => item.LearningOutcomeId).OnDelete(DeleteBehavior.Restrict);

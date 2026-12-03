@@ -125,7 +125,12 @@ internal sealed class TermPolicyFixture : IAsyncDisposable
         return exam.Id;
     }
 
-    public async Task<Guid> CompleteExamAsync(Guid courseId, ExamType type, params (string Number, decimal Score)[] students)
+    public Task<Guid> CompleteExamAsync(Guid courseId, ExamType type, params (string Number, decimal Score)[] students)
+    {
+        return CompleteExamWithOutcomeAsync(courseId, type, null, students);
+    }
+
+    public async Task<Guid> CompleteExamWithOutcomeAsync(Guid courseId, ExamType type, Guid? existingOutcomeId, params (string Number, decimal Score)[] students)
     {
         var exam = new Exam { Id = Guid.NewGuid(), CourseId = courseId, OpticalTemplateVersionId = templateVersionId, ExamType = type, EvaluationType = EvaluationType.MultipleChoice, Status = ExamStatus.Draft, MatchingConfirmed = true, CreatedAt = DateTime.UtcNow.AddMinutes((int)type) };
         var import = new ExamImport { Id = Guid.NewGuid(), ExamId = exam.Id, OpticalFileName = "optik.txt", ClassListFileName = "sinif.xlsx", CreatedAt = DateTime.UtcNow };
@@ -146,8 +151,8 @@ internal sealed class TermPolicyFixture : IAsyncDisposable
         Context.AddRange(exam, import, key);
         Context.ExamAnswerKeyVersions.Add(new ExamAnswerKeyVersion { Id = Guid.NewGuid(), ExamId = exam.Id, VersionNo = 1, Status = AnswerKeyStatus.Validated, MaximumScore = 100, QuestionCount = 2, CreatedAt = DateTime.UtcNow });
         await Context.SaveChangesAsync();
-        var outcome = await Outcomes.CreateOutcomeAsync(courseId, new CreateLearningOutcomeRequest { Description = "Çıktı " + exam.Id }, default);
-        var request = new CompleteExamRequest { LearningOutcomeMappings = new SaveLearningOutcomeMappingsRequest { Mappings = [new LearningOutcomeQuestionMapInput { LearningOutcomeId = outcome!.Id, QuestionNumbers = [1, 2] }] } };
+        var outcomeId = existingOutcomeId ?? (await Outcomes.CreateOutcomeAsync(courseId, new CreateLearningOutcomeRequest { Description = "Çıktı " + exam.Id }, default))!.Id;
+        var request = new CompleteExamRequest { LearningOutcomeMappings = new SaveLearningOutcomeMappingsRequest { Mappings = [new LearningOutcomeQuestionMapInput { LearningOutcomeId = outcomeId, QuestionNumbers = [1, 2] }] } };
         await Outcomes.CompleteExamAsync(exam.Id, request, default);
         return exam.Id;
     }

@@ -18,13 +18,16 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
         var course = await dbContext.Courses.AsNoTracking().Include(item => item.Term).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
         if (course is null) return null;
+        var builder = new TermReportBuilder(dbContext, policies);
         if (course.Term.Status != TermStatus.Open)
         {
             var frozen = await ReadFrozenAsync(courseId, cancellationToken);
-            if (frozen is not null) return frozen;
+            if (frozen is not null) return frozen with { OutcomeNotice = await builder.GetOutcomeNoticeAsync(courseId, cancellationToken) };
         }
-        var computation = await new TermReportBuilder(dbContext, policies).ComputeAsync(courseId, true, cancellationToken);
-        return computation is null ? null : TermReportBuilder.BuildResponse(computation.Students, computation.Policy.MidtermWeight, computation.Policy.FinalWeight);
+        var computation = await builder.ComputeAsync(courseId, true, cancellationToken);
+        if (computation is null) return null;
+        var response = TermReportBuilder.BuildResponse(computation.Students, computation.Policy.MidtermWeight, computation.Policy.FinalWeight);
+        return response with { OutcomeNotice = await builder.GetOutcomeNoticeAsync(courseId, cancellationToken) };
     }
 
     public async Task<byte[]?> ExportAsync(Guid courseId, CancellationToken cancellationToken)
@@ -50,6 +53,7 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
             row++;
         }
         sheet.Columns().AdjustToContents();
+        if (response.OutcomeNotice is not null) sheet.Cell(row + 1, 1).Value = response.OutcomeNotice.Message;
         sheet.SheetView.FreezeRows(2);
         sheet.Range(1, 1, 2, headers.Length).Style.Font.Bold = true;
         using var stream = new MemoryStream();

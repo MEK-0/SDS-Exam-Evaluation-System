@@ -20,7 +20,8 @@ public sealed record ScoreDistributionResponse(string Label, int Count);
 public sealed record QuestionAnalysisResponse(int QuestionNumber, decimal SuccessRate, int CorrectCount, int ParticipatingCount);
 public sealed record ChoiceDistributionResponse(int QuestionNumber, string BookletCode, IReadOnlyCollection<ChoiceResponse> Choices, int BlankCount, int ParticipatingCount);
 public sealed record ChoiceResponse(string Option, int Count, decimal Percentage, bool IsCorrect);
-public sealed record LearningOutcomeAnalysisResponse(Guid Id, string Description, IReadOnlyCollection<int> QuestionNumbers, decimal? SuccessRate);
+public sealed record LearningOutcomeAnalysisResponse(Guid Id, string Description, IReadOnlyCollection<int> QuestionNumbers, decimal? SuccessRate, decimal DistributedPoints, IReadOnlyCollection<OutcomeQuestionShareResponse> Shares);
+public sealed record OutcomeQuestionShareResponse(int QuestionNumber, decimal SharePercent);
 
 public interface IAnalysisService
 {
