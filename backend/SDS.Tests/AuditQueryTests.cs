@@ -388,6 +388,49 @@ public sealed class AuditQueryTests
         Assert.Equal(3, await host.Context.GradeAdjustments.CountAsync());
     }
 
+    [Fact]
+    public async Task Y6_16_MatchUndoAfterLaterDecisionOnSameMatchReturns409()
+    {
+        await using var host = await AuditScenarioHost.CreateAsync();
+        var students = await host.AddUnmatchedStudentsAsync();
+        var matching = host.Service<IStudentMatchingService>();
+        await matching.MarkAbsentAsync(host.Fixture.ExamId, new MarkAbsentRequest { ImportedStudentId = students.StudentThree }, default);
+        var firstEntryId = await host.Context.AuditEntries.Where(item => item.Action == AuditActions.MatchAbsent).Select(item => item.Id).SingleAsync();
+        await matching.MarkAbsentAsync(host.Fixture.ExamId, new MarkAbsentRequest { ImportedStudentId = students.StudentThree }, default);
+
+        await AssertMatchUndoRejectedAsync(host, firstEntryId);
+    }
+
+    [Fact]
+    public async Task Y6_16_ManualMatchUndoAfterLaterAbsentDecisionReturns409()
+    {
+        await using var host = await AuditScenarioHost.CreateAsync();
+        var students = await host.AddUnmatchedStudentsAsync();
+        var matching = host.Service<IStudentMatchingService>();
+        await matching.CreateManualAsync(host.Fixture.ExamId, new ManualMatchRequest { ImportedStudentId = students.StudentTwo, OpticalExamRecordId = host.SimilarRecordId }, default);
+        var entryId = await host.Context.AuditEntries.Where(item => item.Action == AuditActions.MatchCreated).Select(item => item.Id).SingleAsync();
+        var match = await host.Context.StudentMatches.SingleAsync(item => item.ImportedStudentId == students.StudentTwo);
+        match.OpticalExamRecordId = null;
+        await host.Context.SaveChangesAsync();
+        await matching.MarkAbsentAsync(host.Fixture.ExamId, new MarkAbsentRequest { ImportedStudentId = students.StudentTwo }, default);
+
+        await AssertMatchUndoRejectedAsync(host, entryId);
+    }
+
+    private static async Task AssertMatchUndoRejectedAsync(AuditScenarioHost host, Guid entryId)
+    {
+        var matchesBefore = await host.Context.StudentMatches.AsNoTracking().CountAsync();
+        var auditsBefore = await host.Context.StudentMatchAudits.AsNoTracking().CountAsync();
+        host.As(AccessRole.DeanWithoutStaff);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => host.Service<IAuditQueryService>().UndoAsync(entryId, new UndoAuditEntryRequest { Reason = "Geri alma" }, default));
+
+        Assert.Equal("Eşleştirme kararı sonradan değiştirildiği için geri alınamaz.", error.Message);
+        Assert.Equal(matchesBefore, await host.Context.StudentMatches.AsNoTracking().CountAsync());
+        Assert.Equal(auditsBefore, await host.Context.StudentMatchAudits.AsNoTracking().CountAsync());
+        Assert.Equal(0, await host.Context.AuditEntries.CountAsync(item => item.ReversesEntryId != null));
+    }
+
     private static async Task UndoLatestAdjustmentAsync(AuditScenarioHost host, string newValue)
     {
         var entryId = await host.Context.AuditEntries.Where(item => item.Action == AuditActions.GradeAdjusted && item.NewValue == newValue).Select(item => item.Id).SingleAsync();

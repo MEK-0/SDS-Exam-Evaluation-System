@@ -14,6 +14,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
     private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
 
     private const string ReplacedMarker = "Replaced";
+    private const string ChangedMatchMessage = "Eşleştirme kararı sonradan değiştirildiği için geri alınamaz.";
 
     public async Task<AuditEntryPageResponse> GetAsync(AuditEntryQuery query, CancellationToken cancellationToken)
     {
@@ -140,9 +141,11 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
     {
         if (entry.OldValue == ReplacedMarker) throw new InvalidOperationException("Bu karar mevcut bir eşleştirmenin yerine geçtiği için geri alınamaz; eşleştirmeyi elle düzeltin.");
         var match = await dbContext.StudentMatches.Include(item => item.Exam).SingleOrDefaultAsync(item => item.Id == entry.TargetId && item.MatchType == StudentMatchType.Manual, cancellationToken)
-            ?? throw new InvalidOperationException("Eşleştirme kararı sonradan değiştirildiği için geri alınamaz.");
+            ?? throw new InvalidOperationException(ChangedMatchMessage);
         if (match.Exam.CourseId != entry.CourseId) throw new InvalidOperationException("Eşleştirme kaydı bu dersle eşleşmiyor.");
         if (match.Exam.Status == ExamStatus.Completed) throw new InvalidOperationException("Tamamlanmış sınavda eşleştirme kararı geri alınamaz.");
+        var hasLaterDecision = await dbContext.AuditEntries.AnyAsync(item => item.TargetType == "StudentMatch" && item.TargetId == match.Id && item.Id != entry.Id && item.CreatedAt >= entry.CreatedAt, cancellationToken);
+        if (hasLaterDecision || !IsUnchangedSince(entry, match)) throw new InvalidOperationException(ChangedMatchMessage);
         dbContext.StudentMatchAudits.Add(new StudentMatchAudit
         {
             Id = Guid.NewGuid(),
@@ -157,6 +160,15 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         match.Exam.MatchingConfirmed = false;
         match.Exam.MatchingUpdatedAt = DateTime.UtcNow;
         return new UndoWrite(AuditActions.UndoMatchDecision, "StudentMatch", match.Id, entry.NewValue, null);
+    }
+
+    private static bool IsUnchangedSince(AuditEntry entry, StudentMatch match)
+    {
+        var expectedStatus = entry.Action == AuditActions.MatchCreated ? StudentMatchStatus.Matched : StudentMatchStatus.Absent;
+        var parts = new List<string>();
+        if (match.ImportedStudentId.HasValue) parts.Add($"StudentId={match.ImportedStudentId}");
+        if (match.OpticalExamRecordId.HasValue) parts.Add($"OpticalRecordId={match.OpticalExamRecordId}");
+        return match.Status == expectedStatus && entry.NewValue == string.Join(';', parts);
     }
 
     private async Task<UndoWrite> UndoCancellationDecisionAsync(AuditEntry entry, CancellationToken cancellationToken)
