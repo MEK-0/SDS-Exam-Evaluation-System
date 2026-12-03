@@ -25,7 +25,7 @@ const getSuggestions = vi.mocked(examApi.getCancellationSuggestions);
 
 function page(items: number[]): OutcomePage {
   return {
-    outcomes: [{ id: 'o1', courseId: 'c1', description: 'Çıktı 1', displayOrder: 1, updatedAt: '2026-01-01T00:00:00Z' }],
+    outcomes: [{ id: 'o1', courseId: 'c1', description: 'Çıktı 1', displayOrder: 1, updatedAt: '2026-01-01T00:00:00Z', code: 'D.Ö.Ç.1' }],
     bookletMappings: [
       {
         referenceBookletCode: 'A',

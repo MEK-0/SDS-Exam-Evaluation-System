@@ -13,10 +13,11 @@ import { DashboardPage } from './DashboardPage';
 
 vi.mock('../../services/courseApi', () => ({ getCourses: vi.fn(), getAcademicYears: vi.fn(), createCourse: vi.fn(), assignInstructor: vi.fn() }));
 vi.mock('../../services/organizationApi', () => ({ getOrganization: vi.fn() }));
+vi.mock('../../services/catalogApi', () => ({ getCatalogCourses: vi.fn().mockResolvedValue([]) }));
 vi.mock('../../services/adminApi', () => ({ getManagedUsers: vi.fn().mockResolvedValue([]) }));
 
 function course(id: string, code: string, name: string, yearId: string): Course {
-  return { id, code, name, academicYearId: yearId, academicYear: yearId, instructorCount: 1, examCount: 0, termEvaluationAvailable: false, departmentId: DEPARTMENT_ID, department: 'Bilgisayar', termId: `t-${yearId}`, term: `${yearId} Güz`, termSeason: 'Fall' };
+  return { id, code, name, academicYearId: yearId, academicYear: yearId, instructorCount: 1, examCount: 0, termEvaluationAvailable: false, departmentId: DEPARTMENT_ID, department: 'Bilgisayar', termId: `t-${yearId}`, term: `${yearId} Güz`, termSeason: 'Fall', catalogCourseId: 'cc1', outcomeSetVersionId: null };
 }
 
 const organization: Organization = {

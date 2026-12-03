@@ -10,7 +10,7 @@ vi.mock('../services/courseApi', () => ({ getCourse: vi.fn() }));
 
 describe('CourseLayout breadcrumb', () => {
   it('R7_5_BreadcrumbShowsCourseNameAndExamType', async () => {
-    vi.mocked(courseApi.getCourse).mockResolvedValue({ id: 'c9', code: 'BIL301', name: 'Veri Yapıları', academicYearId: 'y', academicYear: '2026', instructorCount: 1, examCount: 1, termEvaluationAvailable: false, departmentId: 'd', department: 'Bölüm', termId: 't', term: '2026 Güz', termSeason: 'Fall' });
+    vi.mocked(courseApi.getCourse).mockResolvedValue({ id: 'c9', code: 'BIL301', name: 'Veri Yapıları', academicYearId: 'y', academicYear: '2026', instructorCount: 1, examCount: 1, termEvaluationAvailable: false, departmentId: 'd', department: 'Bölüm', termId: 't', term: '2026 Güz', termSeason: 'Fall', catalogCourseId: 'cc1', outcomeSetVersionId: null });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/course/c9/exam/Final/grades']}><Routes><Route path="/course/:courseId/exam/:examType/grades" element={<CourseLayout step="Not Düzenleme"><p /></CourseLayout>} /></Routes></MemoryRouter></QueryClientProvider>);
     const link = await screen.findByRole('link', { name: 'Veri Yapıları' });

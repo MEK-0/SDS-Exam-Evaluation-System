@@ -25,6 +25,8 @@ const course: Course = {
   termId: 't1',
   term: '2025-2026 Güz',
   termSeason: 'Fall',
+  catalogCourseId: 'cc1',
+  outcomeSetVersionId: null,
 };
 
 const staff: CourseStaffMember[] = [

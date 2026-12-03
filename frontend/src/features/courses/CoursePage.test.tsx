@@ -29,6 +29,8 @@ function course(termEvaluationAvailable: boolean): Course {
     termId: 't1',
     term: '2025-2026 Güz',
     termSeason: 'Fall',
+    catalogCourseId: 'cc1',
+    outcomeSetVersionId: null,
   };
 }
 
