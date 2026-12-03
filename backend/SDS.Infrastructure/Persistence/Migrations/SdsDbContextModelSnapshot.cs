@@ -377,6 +377,8 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AcademicYearId");
+
                     b.HasIndex("CatalogCourseId");
 
                     b.HasIndex("DepartmentId");
@@ -385,7 +387,7 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TermId");
 
-                    b.HasIndex("AcademicYearId", "Code")
+                    b.HasIndex("TermId", "DepartmentId", "Code")
                         .IsUnique();
 
                     b.ToTable("Courses");
