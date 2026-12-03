@@ -137,6 +137,20 @@ public sealed class CompletedExamWriteLockTests
         Assert.Equal(exams.Setup.UserId, adjustment.UserId);
     }
 
+    [Fact]
+    public async Task KK7_Y2_30_OpenEndedCorrectionAfterCompletionKeepsRawScore()
+    {
+        await using var exams = await LockedExams.CreateAsync();
+
+        await exams.OpenEnded.SaveGradeAsync(exams.OpenExamId, exams.OpenStudentId, new OpenEndedGradeRequest { RawScore = 95, Reason = "Okuma hatası düzeltmesi" }, default);
+
+        exams.Setup.Context.ChangeTracker.Clear();
+        var result = await exams.Setup.Context.ExamResults.AsNoTracking().SingleAsync(item => item.ImportedStudentId == exams.OpenStudentId);
+        Assert.Equal(85m, result.RawScore);
+        Assert.Equal(95m, result.AdjustedScore);
+        Assert.Equal(95m, result.FinalizedScore);
+    }
+
     [Theory]
     [InlineData(AuditActions.MatchCreated)]
     [InlineData(AuditActions.CancellationRejected)]

@@ -62,7 +62,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
         var previousScore = result.AdjustedScore ?? result.RawScore ?? 0;
         var previousValue = result.Status == GradeStatus.Absent ? "Absent" : result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : null;
         result.Status = request.IsAbsent ? GradeStatus.Absent : GradeStatus.Graded;
-        result.RawScore = request.IsAbsent ? null : request.RawScore;
+        if (!isCompleted) result.RawScore = request.IsAbsent ? null : request.RawScore;
         result.AdjustedScore = request.IsAbsent ? null : request.RawScore;
         result.CalculatedAt = DateTime.UtcNow;
         result.UpdatedAt = DateTime.UtcNow;
