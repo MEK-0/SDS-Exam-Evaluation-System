@@ -19,12 +19,7 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
             .Select(item => new { item.TermId, item.Department.FacultyId })
             .SingleOrDefaultAsync(cancellationToken);
         if (course is null) return null;
-        var exams = await dbContext.Exams.AsNoTracking()
-            .Where(item => item.CourseId == courseId && item.Status == ExamStatus.Completed)
-            .OrderByDescending(item => item.CreatedAt)
-            .ToListAsync(cancellationToken);
-        var selected = new Dictionary<ExamType, Exam>();
-        foreach (var exam in exams.Where(item => !selected.ContainsKey(item.ExamType))) selected[exam.ExamType] = exam;
+        var selected = await SelectExamsAsync(courseId, cancellationToken);
         if (!InfrastructureServiceSupport.IsTermEvaluationAvailable(selected.Keys.Select(type => (type, ExamStatus.Completed))))
         {
             if (throwWhenUnavailable) throw new InvalidOperationException("Dönem değerlendirmesi için vize ile final ya da bütünleme sınavının tamamlanmış olması gerekir.");
@@ -34,6 +29,41 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
         foreach (var pair in selected) records[pair.Key] = await LoadRecordsAsync(pair.Value.Id, cancellationToken);
         var policy = await policies.GetForTermAsync(course.FacultyId, course.TermId, cancellationToken);
         return new TermComputation(BuildStudents(records, policy), policy);
+    }
+
+    public async Task<OutcomeDefinitionNotice?> GetOutcomeNoticeAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        var selected = await SelectExamsAsync(courseId, cancellationToken);
+        var examIds = selected.Values.Select(item => item.Id).ToList();
+        var used = await dbContext.QuestionLearningOutcomes.AsNoTracking()
+            .Where(item => examIds.Contains(item.ExamId))
+            .Select(item => new { item.ExamId, item.LearningOutcome.SetVersionId, item.LearningOutcome.SetVersion.VersionNo })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        if (used.Select(item => item.SetVersionId).Distinct().Count() <= 1) return null;
+        var exams = selected.Values
+            .OrderBy(item => item.ExamType)
+            .SelectMany(exam => used.Where(item => item.ExamId == exam.Id).Select(item => new TermExamOutcomeVersion(exam.ExamType, item.VersionNo)))
+            .ToList();
+        var list = string.Join(", ", exams.Select(item => $"{ExamTypeText(item.ExamType)}: sürüm {item.VersionNo}"));
+        var message = $"Çıktı tanımı değişti: Bu rapordaki sınavlar farklı öğrenme çıktısı sürümlerini kullanıyor ({list}). Öğrenme çıktısı sonuçları doğrudan karşılaştırılmamalıdır.";
+        return new OutcomeDefinitionNotice(message, exams);
+    }
+
+    private async Task<Dictionary<ExamType, Exam>> SelectExamsAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        var exams = await dbContext.Exams.AsNoTracking()
+            .Where(item => item.CourseId == courseId && item.Status == ExamStatus.Completed)
+            .OrderByDescending(item => item.CreatedAt)
+            .ToListAsync(cancellationToken);
+        var selected = new Dictionary<ExamType, Exam>();
+        foreach (var exam in exams.Where(item => !selected.ContainsKey(item.ExamType))) selected[exam.ExamType] = exam;
+        return selected;
+    }
+
+    private static string ExamTypeText(ExamType type)
+    {
+        return type switch { ExamType.Midterm => "Vize", ExamType.Final => "Final", ExamType.MakeUp => "Bütünleme", _ => type.ToString() };
     }
 
     public static TermAnalysisResponse BuildResponse(IReadOnlyCollection<TermStudentResponse> students, decimal midtermWeight, decimal finalWeight)

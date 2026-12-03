@@ -107,6 +107,74 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditEntries");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.BolognaPreview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CatalogFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RetrievedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId", "CreatedAt");
+
+                    b.ToTable("BolognaPreviews");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.BolognaSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RetrievedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId", "CreatedAt");
+
+                    b.ToTable("BolognaSnapshots");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.BookletQuestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -194,6 +262,82 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("BookletQuestionMappings");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.CatalogCourse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BolognaDetailId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("CoordinatorName")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid?>("CoordinatorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CoordinatorUsername")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("Credit")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("Ects")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("ProgramId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Season")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("Semester")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CoordinatorUserId");
+
+                    b.HasIndex("DepartmentId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("CatalogCourses");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.Course", b =>
                 {
                     b.Property<Guid>("Id")
@@ -201,6 +345,9 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AcademicYearId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CatalogCourseId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Code")
@@ -219,6 +366,9 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)");
 
+                    b.Property<Guid?>("OutcomeSetVersionId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("TermId")
                         .HasColumnType("uuid");
 
@@ -227,11 +377,17 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AcademicYearId");
+
+                    b.HasIndex("CatalogCourseId");
+
                     b.HasIndex("DepartmentId");
+
+                    b.HasIndex("OutcomeSetVersionId");
 
                     b.HasIndex("TermId");
 
-                    b.HasIndex("AcademicYearId", "Code")
+                    b.HasIndex("TermId", "DepartmentId", "Code")
                         .IsUnique();
 
                     b.ToTable("Courses");
@@ -815,8 +971,10 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("CourseId")
-                        .HasColumnType("uuid");
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -829,15 +987,48 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<int>("DisplayOrder")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("SetVersionId")
+                        .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CourseId", "Description")
+                    b.HasIndex("SetVersionId", "Code")
                         .IsUnique();
 
                     b.ToTable("LearningOutcomes");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.LearningOutcomeSetVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CatalogCourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("CatalogCourseId", "VersionNo")
+                        .IsUnique();
+
+                    b.ToTable("LearningOutcomeSetVersions");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.OpticalExamRecord", b =>
@@ -1134,6 +1325,10 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("LearningOutcomeId")
                         .HasColumnType("uuid");
+
+                    b.Property<decimal>("SharePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
 
                     b.HasKey("Id");
 
@@ -1451,6 +1646,28 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("ActorUser");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.BolognaPreview", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.BolognaSnapshot", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.BookletQuestion", b =>
                 {
                     b.HasOne("SDS.Domain.Entities.ExamBooklet", "ExamBooklet")
@@ -1497,11 +1714,35 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("ReferenceBooklet");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.CatalogCourse", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.User", "CoordinatorUser")
+                        .WithMany()
+                        .HasForeignKey("CoordinatorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SDS.Domain.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CoordinatorUser");
+
+                    b.Navigation("Department");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.Course", b =>
                 {
                     b.HasOne("SDS.Domain.Entities.AcademicYear", "AcademicYear")
                         .WithMany("Courses")
                         .HasForeignKey("AcademicYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.CatalogCourse", "CatalogCourse")
+                        .WithMany("Courses")
+                        .HasForeignKey("CatalogCourseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -1511,6 +1752,11 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SDS.Domain.Entities.LearningOutcomeSetVersion", "OutcomeSetVersion")
+                        .WithMany()
+                        .HasForeignKey("OutcomeSetVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SDS.Domain.Entities.Term", "Term")
                         .WithMany("Courses")
                         .HasForeignKey("TermId")
@@ -1519,7 +1765,11 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
                     b.Navigation("AcademicYear");
 
+                    b.Navigation("CatalogCourse");
+
                     b.Navigation("Department");
+
+                    b.Navigation("OutcomeSetVersion");
 
                     b.Navigation("Term");
                 });
@@ -1726,13 +1976,31 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("SDS.Domain.Entities.LearningOutcome", b =>
                 {
-                    b.HasOne("SDS.Domain.Entities.Course", "Course")
-                        .WithMany()
-                        .HasForeignKey("CourseId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                    b.HasOne("SDS.Domain.Entities.LearningOutcomeSetVersion", "SetVersion")
+                        .WithMany("Outcomes")
+                        .HasForeignKey("SetVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Course");
+                    b.Navigation("SetVersion");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.LearningOutcomeSetVersion", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.CatalogCourse", "CatalogCourse")
+                        .WithMany("OutcomeSetVersions")
+                        .HasForeignKey("CatalogCourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CatalogCourse");
+
+                    b.Navigation("CreatedByUser");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.OpticalExamRecord", b =>
@@ -1830,7 +2098,7 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.HasOne("SDS.Domain.Entities.LearningOutcome", "LearningOutcome")
                         .WithMany("QuestionLinks")
                         .HasForeignKey("LearningOutcomeId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Exam");
@@ -1963,6 +2231,13 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("Terms");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.CatalogCourse", b =>
+                {
+                    b.Navigation("Courses");
+
+                    b.Navigation("OutcomeSetVersions");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.Course", b =>
                 {
                     b.Navigation("Exams");
@@ -2031,6 +2306,11 @@ namespace SDS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("SDS.Domain.Entities.LearningOutcome", b =>
                 {
                     b.Navigation("QuestionLinks");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.LearningOutcomeSetVersion", b =>
+                {
+                    b.Navigation("Outcomes");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.OpticalTemplate", b =>

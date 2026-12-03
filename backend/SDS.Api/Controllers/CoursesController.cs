@@ -23,6 +23,15 @@ public sealed class CoursesController(ICourseService courseService) : Controller
     [Authorize(Roles = RoleNames.Management)]
     public async Task<ActionResult<ApiResponse<CourseResponse>>> CreateCourse(CreateCourseRequest request, CancellationToken cancellationToken) => Ok(ApiResponse<CourseResponse>.Ok(await courseService.CreateCourseAsync(request, cancellationToken)));
 
+    [HttpPost("courses/open-term")]
+    [AuditedMutation]
+    [Authorize(Roles = RoleNames.Management)]
+    public async Task<ActionResult<ApiResponse<OpenTermCoursesResponse>>> OpenTermCourses(OpenTermCoursesRequest request, CancellationToken cancellationToken)
+    {
+        var response = await courseService.OpenTermCoursesAsync(request, cancellationToken);
+        return Ok(ApiResponse<OpenTermCoursesResponse>.Ok(response, "Dönemin dersleri açıldı."));
+    }
+
     [HttpGet("courses/{id:guid}")]
     public async Task<ActionResult<ApiResponse<CourseResponse>>> GetCourse(Guid id, CancellationToken cancellationToken)
     {

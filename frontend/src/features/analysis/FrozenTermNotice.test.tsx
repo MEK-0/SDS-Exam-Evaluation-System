@@ -26,6 +26,8 @@ const course: Course = {
   termId: 'term1',
   term: 'Güz',
   termSeason: 'Fall',
+  catalogCourseId: 'cc1',
+  outcomeSetVersionId: null,
 };
 
 function organization(status: TermStatus): Organization {

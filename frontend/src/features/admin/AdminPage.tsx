@@ -1,6 +1,6 @@
 // Yönetim Paneli: rol kapsamlı sekmeleri (Şifre, Kullanıcı, Notlandırma, Optik Form, Bölümler ve Dönemler) yatay sekmelerle sunar.
 import { useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { canAccessManagement, canManageFaculty } from '../../app/permissions';
 import { Tabs } from '../../components/ui/Tabs';
 import { authStore } from '../../services/authStore';
@@ -46,9 +46,19 @@ export function AdminPage() {
 
   return (
     <div className="grid gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-ink">Yönetim Paneli</h1>
-        <p className="mt-1 text-sm text-slate-500">Sistemi teknik ekibe ihtiyaç duymadan yönetin.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-ink">Yönetim Paneli</h1>
+          <p className="mt-1 text-sm text-slate-500">Sistemi teknik ekibe ihtiyaç duymadan yönetin.</p>
+        </div>
+        {isManagement ? (
+          <Link
+            to="/yonetim/bologna"
+            className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-brand-500 hover:text-brand-700"
+          >
+            Bologna İçe Aktarma
+          </Link>
+        ) : null}
       </div>
       <Tabs items={allowedTabs} value={panel} onChange={changePanel} label="Yönetim sekmeleri" />
       <div>

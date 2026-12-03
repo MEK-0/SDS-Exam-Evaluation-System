@@ -6,7 +6,18 @@ namespace SDS.Application.Courses;
 
 public sealed record AcademicYearResponse(Guid Id, string Name, bool IsActive);
 
-public class CreateCourseRequest
+public sealed class CreateCourseRequest
+{
+    [Required]
+    public Guid CatalogCourseId { get; set; }
+
+    [Required]
+    public Guid TermId { get; set; }
+
+    public Guid? ResponsibleUserId { get; set; }
+}
+
+public sealed class UpdateCourseRequest
 {
     [Required, StringLength(32)]
     public string Code { get; set; } = string.Empty;
@@ -20,8 +31,18 @@ public class CreateCourseRequest
     public Guid? DepartmentId { get; set; }
 }
 
-public sealed class UpdateCourseRequest : CreateCourseRequest;
-public sealed record CourseResponse(Guid Id, string Code, string Name, Guid AcademicYearId, string AcademicYear, int InstructorCount, int ExamCount, bool TermEvaluationAvailable, Guid DepartmentId, string Department, Guid TermId, string Term, TermSeason TermSeason);
+public sealed class OpenTermCoursesRequest
+{
+    [Required]
+    public Guid DepartmentId { get; set; }
+
+    [Required]
+    public Guid TermId { get; set; }
+}
+
+public sealed record CourseWithoutResponsible(Guid CourseId, string Code, string Name, string? CoordinatorName);
+public sealed record OpenTermCoursesResponse(int CandidateCount, int OpenedCount, int SkippedCount, IReadOnlyCollection<CourseWithoutResponsible> WithoutResponsible);
+public sealed record CourseResponse(Guid Id, string Code, string Name, Guid AcademicYearId, string AcademicYear, int InstructorCount, int ExamCount, bool TermEvaluationAvailable, Guid DepartmentId, string Department, Guid TermId, string Term, TermSeason TermSeason, Guid CatalogCourseId, Guid? OutcomeSetVersionId);
 public sealed record AssignInstructorRequest(Guid UserId);
 public sealed record AddAssistantRequest(Guid UserId);
 public sealed record AssistantCandidateResponse(Guid Id, string DisplayName, string Username, string? DepartmentName);

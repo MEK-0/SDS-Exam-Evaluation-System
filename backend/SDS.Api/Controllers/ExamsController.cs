@@ -288,7 +288,7 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpPost("courses/{courseId:guid}/learning-outcomes")]
-    [NotAuditedMutation("Ders için öğrenme çıktısı tanımı; not veya sonuç üretmez, sınav tamamlanırken eşleştirmeler sabitlenir.")]
+    [AuditedMutation]
     public async Task<ActionResult<ApiResponse<LearningOutcomeResponse>>> CreateLearningOutcome(Guid courseId, CreateLearningOutcomeRequest request, CancellationToken cancellationToken)
     {
         var response = await learningOutcomeService.CreateOutcomeAsync(courseId, request, cancellationToken);

@@ -3,10 +3,11 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SDS.Application.LearningOutcomes;
 
-public sealed record LearningOutcomeResponse(Guid Id, Guid CourseId, string Description, int DisplayOrder, DateTime UpdatedAt);
+public sealed record LearningOutcomeResponse(Guid Id, Guid CourseId, string Description, int DisplayOrder, DateTime UpdatedAt, string Code);
 public sealed record BookletQuestionMappingResponse(string ReferenceBookletCode, string BookletCode, IReadOnlyCollection<BookletQuestionMappingItem> Items);
 public sealed record BookletQuestionMappingItem(int ReferenceQuestionNumber, int BookletQuestionNumber);
-public sealed record LearningOutcomeQuestionMapResponse(Guid LearningOutcomeId, IReadOnlyCollection<int> QuestionNumbers);
+public sealed record QuestionShareResponse(int QuestionNumber, decimal SharePercent);
+public sealed record LearningOutcomeQuestionMapResponse(Guid LearningOutcomeId, IReadOnlyCollection<int> QuestionNumbers, IReadOnlyCollection<QuestionShareResponse> Shares);
 public sealed record LearningOutcomePageResponse(IReadOnlyCollection<LearningOutcomeResponse> Outcomes, IReadOnlyCollection<BookletQuestionMappingResponse> BookletMappings, IReadOnlyCollection<LearningOutcomeQuestionMapResponse> QuestionMappings, int QuestionCount, bool IsMultipleChoice, bool IsComplete);
 
 public sealed class CreateLearningOutcomeRequest
@@ -36,6 +37,13 @@ public sealed class LearningOutcomeQuestionMapInput
 {
     public Guid LearningOutcomeId { get; set; }
     public List<int> QuestionNumbers { get; set; } = [];
+    public List<QuestionShareInput> Shares { get; set; } = [];
+}
+
+public sealed class QuestionShareInput
+{
+    public int QuestionNumber { get; set; }
+    public decimal SharePercent { get; set; }
 }
 
 public sealed class ReverseBookletMappingRequest

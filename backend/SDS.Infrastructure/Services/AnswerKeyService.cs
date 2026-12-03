@@ -83,7 +83,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
                     states[(booklet.BookletCode, question.DisplayQuestionNumber)] = (question.Status, question.CancellationPolicy);
         }
         var mappings = await dbContext.BookletQuestionMappings.AsNoTracking().Where(item => item.ExamId == examId).Select(item => new MappingSnapshot(item.ReferenceBooklet.BookletCode, item.Booklet.BookletCode, item.ReferenceQuestionNumber, item.BookletQuestionNumber)).ToListAsync(cancellationToken);
-        var links = await dbContext.QuestionLearningOutcomes.AsNoTracking().Where(item => item.ExamId == examId).Select(item => new OutcomeLinkSnapshot(item.ExamQuestion.CanonicalQuestionNumber, item.LearningOutcomeId)).ToListAsync(cancellationToken);
+        var links = await dbContext.QuestionLearningOutcomes.AsNoTracking().Where(item => item.ExamId == examId).Select(item => new OutcomeLinkSnapshot(item.ExamQuestion.CanonicalQuestionNumber, item.LearningOutcomeId, item.SharePercent)).ToListAsync(cancellationToken);
         return new KeySnapshot(states, mappings, links, existing?.QuestionCount ?? 0);
     }
 
@@ -114,7 +114,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
                 dropped++;
                 continue;
             }
-            dbContext.QuestionLearningOutcomes.Add(new QuestionLearningOutcome { Id = Guid.NewGuid(), ExamId = examId, ExamQuestionId = question.Id, LearningOutcomeId = link.LearningOutcomeId });
+            dbContext.QuestionLearningOutcomes.Add(new QuestionLearningOutcome { Id = Guid.NewGuid(), ExamId = examId, ExamQuestionId = question.Id, LearningOutcomeId = link.LearningOutcomeId, SharePercent = link.SharePercent });
         }
         return dropped;
     }
@@ -276,6 +276,6 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
     }
 
     private sealed record MappingSnapshot(string ReferenceCode, string BookletCode, int ReferenceQuestionNumber, int BookletQuestionNumber);
-    private sealed record OutcomeLinkSnapshot(int CanonicalQuestionNumber, Guid LearningOutcomeId);
+    private sealed record OutcomeLinkSnapshot(int CanonicalQuestionNumber, Guid LearningOutcomeId, decimal SharePercent);
     private sealed record KeySnapshot(Dictionary<(string Code, int Display), (ExamQuestionStatus Status, QuestionCancellationPolicy Policy)> States, IReadOnlyCollection<MappingSnapshot> Mappings, IReadOnlyCollection<OutcomeLinkSnapshot> OutcomeLinks, int QuestionCount);
 }

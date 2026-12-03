@@ -40,8 +40,8 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         WriteHeader(questions, new[] { "Soru", "Başarı Oranı", "Doğru", "Katılan" });
         for (var index = 0; index < analysis.Questions.Count; index++) { var row = analysis.Questions.ElementAt(index); questions.Cell(index + 2, 1).Value = row.QuestionNumber; questions.Cell(index + 2, 2).Value = row.SuccessRate / 100m; questions.Cell(index + 2, 2).Style.NumberFormat.Format = "0.00%"; questions.Cell(index + 2, 3).Value = row.CorrectCount; questions.Cell(index + 2, 4).Value = row.ParticipatingCount; }
         var outcomes = workbook.Worksheets.Add("Öğrenme Çıktıları");
-        WriteHeader(outcomes, new[] { "#", "Öğrenme Çıktısı", "Eşleşen Sorular", "Başarı Oranı" });
-        for (var index = 0; index < analysis.LearningOutcomes.Count; index++) { var row = analysis.LearningOutcomes.ElementAt(index); outcomes.Cell(index + 2, 1).Value = index + 1; outcomes.Cell(index + 2, 2).Value = row.Description; outcomes.Cell(index + 2, 3).Value = string.Join(", ", row.QuestionNumbers.Select(number => $"S{number}")); if (row.SuccessRate.HasValue) { outcomes.Cell(index + 2, 4).Value = row.SuccessRate.Value / 100m; outcomes.Cell(index + 2, 4).Style.NumberFormat.Format = "0.00%"; } }
+        WriteHeader(outcomes, new[] { "#", "Öğrenme Çıktısı", "Eşleşen Sorular", "Başarı Oranı", "Dağıtılan Puan" });
+        for (var index = 0; index < analysis.LearningOutcomes.Count; index++) { var row = analysis.LearningOutcomes.ElementAt(index); outcomes.Cell(index + 2, 1).Value = index + 1; outcomes.Cell(index + 2, 2).Value = row.Description; outcomes.Cell(index + 2, 3).Value = string.Join(", ", row.Shares.Select(FormatShare)); if (row.SuccessRate.HasValue) { outcomes.Cell(index + 2, 4).Value = row.SuccessRate.Value / 100m; outcomes.Cell(index + 2, 4).Style.NumberFormat.Format = "0.00%"; } outcomes.Cell(index + 2, 5).Value = row.DistributedPoints; outcomes.Cell(index + 2, 5).Style.NumberFormat.Format = "0.00"; }
         foreach (var sheet in workbook.Worksheets) { sheet.Columns().AdjustToContents(); sheet.SheetView.FreezeRows(1); sheet.PageSetup.PageOrientation = XLPageOrientation.Landscape; sheet.PageSetup.FitToPages(1, 0); }
         using var stream = new MemoryStream(); workbook.SaveAs(stream); return stream.ToArray();
     }
@@ -75,7 +75,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         var summary = new AnalysisSummaryResponse(data.Students.Count, graded.Count, average, median, standardDeviation, scores.Count == 0 ? null : scores.Min(), scores.Count == 0 ? null : scores.Max(), null, null, "Başarı eşiği tanımlı değil.");
         var questionRows = BuildQuestions(data, graded, matches);
         var choices = BuildChoices(data, graded, matches);
-        var outcomeRows = data.Outcomes.GroupBy(item => item.LearningOutcomeId).Select(group => { var numbers = group.Select(item => item.ExamQuestion.CanonicalQuestionNumber).Distinct().OrderBy(item => item).ToList(); var rates = questionRows.Where(item => numbers.Contains(item.QuestionNumber) && item.ParticipatingCount > 0).Select(item => item.SuccessRate).ToList(); return new LearningOutcomeAnalysisResponse(group.Key, group.First().LearningOutcome.Description, numbers, rates.Count == 0 ? null : rates.Average()); }).OrderBy(item => item.Description, StringComparer.CurrentCulture).ToList();
+        var outcomeRows = BuildOutcomes(data, questionRows);
         var selected = selectedStudentId.HasValue && students.ContainsKey(selectedStudentId.Value) ? BuildStudentDetail(data, students[selectedStudentId.Value], results.GetValueOrDefault(selectedStudentId.Value), matches.GetValueOrDefault(selectedStudentId.Value)) : null;
         return new AnalysisResponse(summary, new AnalysisGeneralResponse(data.Exam.Course.Code, data.Exam.Course.Name, ExamTypeText(data.Exam.ExamType), data.Exam.EvaluationType == EvaluationType.MultipleChoice ? "Çoktan Seçmeli" : "Açık Uçlu", data.AnswerKey.QuestionCount, data.AnswerKey.MaximumScore), studentRows, selected, BuildDistribution(scores), questionRows, choices, outcomeRows);
     }
@@ -92,6 +92,35 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
             rows.Add(new QuestionAnalysisResponse(logical.CanonicalQuestionNumber, participating == 0 ? 0 : decimal.Round(correct * 100m / participating, 2), correct, participating));
         }
         return rows;
+    }
+
+    private static List<LearningOutcomeAnalysisResponse> BuildOutcomes(AnalysisData data, IReadOnlyCollection<QuestionAnalysisResponse> questionRows)
+    {
+        var rows = questionRows.ToDictionary(item => item.QuestionNumber);
+        var hasBooklets = data.AnswerKey.Booklets.Count > 0;
+        return data.Outcomes
+            .GroupBy(item => item.LearningOutcomeId)
+            .Select(group =>
+            {
+                var links = group.OrderBy(item => item.ExamQuestion.CanonicalQuestionNumber).ToList();
+                var inputs = links.Select(link =>
+                {
+                    var row = rows.GetValueOrDefault(link.ExamQuestion.CanonicalQuestionNumber);
+                    var excluded = hasBooklets ? row is null : link.ExamQuestion.Status == ExamQuestionStatus.Cancelled;
+                    var rate = row is { ParticipatingCount: > 0 } ? row.SuccessRate : (decimal?)null;
+                    return new OutcomeQuestionInput(link.ExamQuestion.Points, link.SharePercent, excluded, rate);
+                }).ToList();
+                var achievement = OutcomeAchievementCalculator.Calculate(inputs);
+                var shares = links.Select(item => new OutcomeQuestionShareResponse(item.ExamQuestion.CanonicalQuestionNumber, item.SharePercent)).ToList();
+                return new LearningOutcomeAnalysisResponse(group.Key, links[0].LearningOutcome.Description, shares.Select(item => item.QuestionNumber).ToList(), achievement.SuccessRate, achievement.DistributedPoints, shares);
+            })
+            .OrderBy(item => item.Description, StringComparer.CurrentCulture)
+            .ToList();
+    }
+
+    private static string FormatShare(OutcomeQuestionShareResponse share)
+    {
+        return share.SharePercent == 100m ? $"S{share.QuestionNumber}" : $"S{share.QuestionNumber} (%{share.SharePercent:0.##})";
     }
 
     private static IReadOnlyCollection<ChoiceDistributionResponse> BuildChoices(AnalysisData data, IReadOnlyCollection<ExamResult> graded, IReadOnlyDictionary<Guid, StudentMatch> matches)

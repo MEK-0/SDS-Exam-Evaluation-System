@@ -58,7 +58,7 @@ export interface UpdateGradingPolicyInput {
 }
 export interface OpticalSystemSettings { id: string; studentNumberStart: number; studentNumberLength: number; studentNameStart: number | null; studentNameLength: number | null; bookletTypeStart: number; bookletTypeLength: number; examTypeStart: number | null; examTypeLength: number | null; answersStart: number; answersLength: number; encodingName: string; updatedAt: string; }
 export interface LoginResponse { accessToken: string; expiresAt: string; mustChangePassword: boolean; user: AuthUser; }
-export interface Course { id: string; code: string; name: string; academicYearId: string; academicYear: string; instructorCount: number; examCount: number; termEvaluationAvailable: boolean; departmentId: string; department: string; termId: string; term: string; termSeason: TermSeason; }
+export interface Course { id: string; code: string; name: string; academicYearId: string; academicYear: string; instructorCount: number; examCount: number; termEvaluationAvailable: boolean; departmentId: string; department: string; termId: string; term: string; termSeason: TermSeason; catalogCourseId: string; outcomeSetVersionId: string | null; }
 export type TermSeason = 'Fall' | 'Spring';
 export type TermStatus = 'Open' | 'Closed' | 'Archived';
 export type CourseStaffKind = 'Responsible' | 'Assistant';
@@ -138,10 +138,11 @@ export interface GradeSummary { totalStudentCount: number; gradedStudentCount: n
 export interface GradesResponse { rows: GradeRow[]; summary: GradeSummary; calculatedAt: string | null; pendingCancellationSuggestionCount: number; maximumScore: number; manuallyAdjustedStudentIds: string[] | null; isFinalized: boolean; finalizedAt: string | null; }
 export interface OpenEndedGradeImportResponse { grades: GradesResponse; importedCount: number; issues: string[]; }
 export interface ProjectGradeImportResponse { grades: GradesResponse; importedCount: number; issues: string[]; }
-export interface LearningOutcome { id: string; courseId: string; description: string; displayOrder: number; updatedAt: string; }
+export interface LearningOutcome { id: string; courseId: string; description: string; displayOrder: number; updatedAt: string; code: string; }
 export interface BookletQuestionMappingItem { referenceQuestionNumber: number; bookletQuestionNumber: number; }
 export interface BookletQuestionMapping { referenceBookletCode: string; bookletCode: string; items: BookletQuestionMappingItem[]; }
-export interface LearningOutcomeQuestionMapping { learningOutcomeId: string; questionNumbers: number[]; }
+export interface QuestionShare { questionNumber: number; sharePercent: number; }
+export interface LearningOutcomeQuestionMapping { learningOutcomeId: string; questionNumbers: number[]; shares?: QuestionShare[]; }
 export interface LearningOutcomePage { outcomes: LearningOutcome[]; bookletMappings: BookletQuestionMapping[]; questionMappings: LearningOutcomeQuestionMapping[]; questionCount: number; isMultipleChoice: boolean; isComplete: boolean; }
 export interface AnalysisSummary { totalStudents: number; participatingStudents: number; average: number | null; median: number | null; standardDeviation: number | null; minimum: number | null; maximum: number | null; successRate: number | null; successThreshold: number | null; successMessage: string | null; }
 export interface AnalysisGeneral { courseCode: string; courseName: string; examType: string; examFormat: string; questionCount: number; maximumScore: number; }
@@ -152,12 +153,13 @@ export interface ScoreDistribution { label: string; count: number; }
 export interface QuestionAnalysis { questionNumber: number; successRate: number; correctCount: number; participatingCount: number; }
 export interface Choice { option: string; count: number; percentage: number; isCorrect: boolean; }
 export interface ChoiceDistribution { questionNumber: number; bookletCode: string; choices: Choice[]; blankCount: number; participatingCount: number; }
-export interface LearningOutcomeAnalysis { id: string; description: string; questionNumbers: number[]; successRate: number | null; }
+export interface LearningOutcomeAnalysis { id: string; description: string; questionNumbers: number[]; successRate: number | null; distributedPoints: number; shares: QuestionShare[]; }
 export interface AnalysisResponse { summary: AnalysisSummary; general: AnalysisGeneral; students: AnalysisStudent[]; selectedStudent: AnalysisStudentDetail | null; scoreDistribution: ScoreDistribution[]; questions: QuestionAnalysis[]; choices: ChoiceDistribution[]; learningOutcomes: LearningOutcomeAnalysis[]; }
 export interface OpenEndedSettings { examId: string; questionCount: number; maximumScore: number; updatedAt: string; }
 export interface TermAnalysisSummary { totalStudents: number; participatingStudents: number; weightedAverage: number | null; successRate: number | null; midtermAverage: number | null; finalAverage: number | null; makeUpAverage: number | null; effectiveExamLabel: string; midtermWeight: number; finalWeight: number; }
 export interface TermStudent { studentNumber: string; studentName: string; midtermScore: number | null; finalScore: number | null; makeUpScore: number | null; effectiveExamScore: number | null; weightedScore: number | null; letterGrade: string | null; status: string; }
-export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; }
+export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; outcomeNotice?: OutcomeDefinitionNotice | null; }
+export interface OutcomeDefinitionNotice { message: string; exams: Array<{ examType: ExamType; versionNo: number }>; }
 
 export type OpticalEncodingMode = 'Auto' | 'Utf8' | 'Windows1254';
 export interface OpticalTemplateVersion {
@@ -221,3 +223,74 @@ export interface AuditEntry {
 }
 export interface AuditEntryPage { items: AuditEntry[]; page: number; pageSize: number; totalCount: number; }
 export interface AuditEntryFilters { page: number; pageSize: number; from?: string; to?: string; action?: string; actorUserId?: string; targetType?: string; courseId?: string; }
+
+export type CatalogCourseType = 'Compulsory' | 'Elective';
+export type LearningOutcomeSource = 'Migration' | 'Manual' | 'Json' | 'Excel' | 'Live' | 'Snapshot';
+export interface CatalogCourse {
+  id: string;
+  departmentId: string;
+  code: string;
+  name: string;
+  semester: number | null;
+  season: TermSeason | null;
+  ects: number | null;
+  credit: number | null;
+  type: CatalogCourseType | null;
+  coordinatorUserId: string | null;
+  coordinatorUsername: string | null;
+  coordinatorName: string | null;
+  isActive: boolean;
+  currentVersionId: string | null;
+  currentVersionNo: number | null;
+  outcomeCount: number;
+}
+export interface CatalogOutcome { id: string; code: string; description: string; displayOrder: number; }
+export interface OutcomeSetVersion { id: string; versionNo: number; source: LearningOutcomeSource; createdAt: string; outcomes: CatalogOutcome[]; }
+export interface CatalogCourseDetail { course: CatalogCourse; currentVersion: OutcomeSetVersion | null; versionCount: number; }
+export interface CourseOutcomeSet {
+  courseId: string;
+  catalogCourseId: string;
+  boundVersion: OutcomeSetVersion | null;
+  currentVersion: OutcomeSetVersion | null;
+  canChange: boolean;
+  blockedReason: string | null;
+  draftMappingCount: number;
+}
+export interface AffectedExam { examId: string; examType: ExamType; removedMappingCount: number; }
+export interface ChangeOutcomeSetResult { outcomeSet: CourseOutcomeSet; removedMappingCount: number; affectedExams: AffectedExam[]; }
+
+export type BolognaChangeKind = 'New' | 'Changed' | 'Removed';
+export type OutcomeChangeKind = 'Added' | 'Changed' | 'Removed';
+export interface BolognaFieldChange { field: string; oldValue: string | null; newValue: string | null; }
+export interface BolognaOutcomeChange { kind: OutcomeChangeKind; oldCode: string | null; oldDescription: string | null; newCode: string | null; newDescription: string | null; }
+export interface BolognaCourseDiff {
+  code: string;
+  name: string;
+  kind: BolognaChangeKind;
+  fieldChanges: BolognaFieldChange[];
+  outcomeChanges: BolognaOutcomeChange[];
+  coordinatorChanged: boolean;
+  warnings: string[];
+}
+export interface MissingCoordinator { username: string; displayName: string; courseCodes: string[]; }
+export interface BolognaPreview {
+  previewId: string;
+  departmentId: string;
+  source: LearningOutcomeSource;
+  retrievedAt: string;
+  fallbackReason: string | null;
+  totalCourses: number;
+  unchangedCount: number;
+  courses: BolognaCourseDiff[];
+  warnings: string[];
+  missingCoordinators: MissingCoordinator[];
+}
+export interface ApplyBolognaResult { newCourses: number; updatedCourses: number; deactivatedCourses: number; newOutcomeVersions: number; }
+
+export type PasswordDelivery = 'File' | 'Response';
+export interface CoordinatorAccount { userId: string; username: string; displayName: string; temporaryPassword: string | null; }
+export interface CoordinatorAccountsResult { passwordDelivery: PasswordDelivery; created: CoordinatorAccount[]; linkedExisting: string[]; linkedCourseCount: number; }
+
+export interface CreateCourseInput { catalogCourseId: string; termId: string; responsibleUserId?: string; }
+export interface CourseWithoutResponsible { courseId: string; code: string; name: string; coordinatorName: string | null; }
+export interface OpenTermCoursesResult { candidateCount: number; openedCount: number; skippedCount: number; withoutResponsible: CourseWithoutResponsible[]; }

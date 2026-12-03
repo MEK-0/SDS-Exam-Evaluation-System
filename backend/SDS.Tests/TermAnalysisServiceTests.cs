@@ -159,7 +159,7 @@ public sealed class TermAnalysisServiceTests
             var outsider = new User { Id = Guid.NewGuid(), Username = Guid.NewGuid().ToString(), DisplayName = "Atanmamış", CreatedAt = DateTime.UtcNow };
             var year = new AcademicYear { Id = Guid.NewGuid(), Name = Guid.NewGuid().ToString(), IsActive = true };
             var (department, term) = TestInstitution.Add(context, year);
-            var course = new Course { Id = Guid.NewGuid(), Code = "DON101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+            var course = new Course { Id = Guid.NewGuid(), Code = "DON101", Name = "Ders", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
             var versionId = TestOpticalTemplates.AddVersion(context);
             context.AddRange(instructor, outsider, year, course);
             context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = instructor.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });

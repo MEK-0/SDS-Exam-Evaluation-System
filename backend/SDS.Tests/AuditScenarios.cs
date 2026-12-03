@@ -10,6 +10,9 @@ using SDS.Application.Admin;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Audit;
 using SDS.Application.Auth;
+using SDS.Application.Bologna;
+using SDS.Application.Catalog;
+using SDS.Application.Coordinators;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Grades;
@@ -73,7 +76,34 @@ internal static class AuditScenarios
             var entryId = await host.Context.AuditEntries.Where(item => item.Action == AuditActions.GradeAdjusted).Select(item => item.Id).SingleAsync();
             await host.ActAsync(() => host.Controller<AuditController>().Undo(entryId, new UndoAuditEntryRequest { Reason = Reason }, default));
         },
-        ["CoursesController.CreateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().CreateCourse(new CreateCourseRequest { Code = "YENI101", Name = "Yeni ders", AcademicYearId = host.Fixture.AcademicYearId, DepartmentId = host.Fixture.OwnDepartmentId }, default)),
+        ["BolognaController.PreviewFromBologna"] = host => host.ActAsync(() => host.Controller<BolognaController>().PreviewFromBologna(host.Fixture.OwnDepartmentId, default)),
+        ["BolognaController.PreviewFromFile"] = host => host.ActAsync(() => host.Controller<BolognaController>().PreviewFromFile(host.Fixture.OwnDepartmentId, AuditScenarioHost.TextFile("v1.json", BolognaFixtures.Read("v1.json")), default)),
+        ["BolognaController.Apply"] = async host =>
+        {
+            var preview = await host.Service<IBolognaImportService>().PreviewFromBolognaAsync(host.Fixture.OwnDepartmentId, default);
+            await host.ActAsync(() => host.Controller<BolognaController>().Apply(host.Fixture.OwnDepartmentId, new ApplyBolognaRequest { PreviewId = preview.PreviewId, CourseCodes = ["3301151"] }, default));
+        },
+        ["CatalogController.ChangeOutcomeSet"] = async host =>
+        {
+            var catalogCourseId = await host.Context.Courses.Where(item => item.Id == host.Fixture.CourseId).Select(item => item.CatalogCourseId).SingleAsync();
+            var version = TestCatalog.AddVersion(host.Context, catalogCourseId, 1, LearningOutcomeSource.Json, "Temel kavramları uygular");
+            await host.Context.SaveChangesAsync();
+            await host.ActAsync(() => host.Controller<CatalogController>().ChangeOutcomeSet(host.Fixture.CourseId, new ChangeOutcomeSetRequest { VersionId = version.Id, Confirm = true }, default));
+        },
+        ["CoursesController.CreateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().CreateCourse(TestCatalog.OpenRequest(host.Context, host.Fixture.OwnDepartmentId, host.Fixture.TermId, "YENI101"), default)),
+        ["CoursesController.OpenTermCourses"] = host =>
+        {
+            TestCatalog.AddCatalogCourse(host.Context, host.Fixture.OwnDepartmentId, "GUZ101", season: TermSeason.Fall);
+            return host.ActAsync(() => host.Controller<CoursesController>().OpenTermCourses(new OpenTermCoursesRequest { DepartmentId = host.Fixture.OwnDepartmentId, TermId = host.Fixture.TermId }, default));
+        },
+        ["CoordinatorsController.CreateAccounts"] = async host =>
+        {
+            var course = TestCatalog.AddCatalogCourse(host.Context, host.Fixture.OwnDepartmentId, "KOR101");
+            course.CoordinatorUsername = "kurgu.ornekoglu@sds.local";
+            course.CoordinatorName = "Kurgu Örnekoğlu";
+            await host.Context.SaveChangesAsync();
+            await host.ActAsync(() => host.Controller<CoordinatorsController>().CreateAccounts(host.Fixture.OwnDepartmentId, new CreateCoordinatorAccountsRequest { Usernames = ["kurgu.ornekoglu@sds.local"] }, default));
+        },
         ["CoursesController.UpdateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().UpdateCourse(host.Fixture.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Yeni ad", AcademicYearId = host.Fixture.AcademicYearId }, default)),
         ["CoursesController.AssignInstructor"] = host => host.ActAsync(() => host.Controller<CoursesController>().AssignInstructor(host.Fixture.CourseId, new AssignInstructorRequest(host.Fixture.SecondNewcomerId), default)),
         ["CoursesController.AddAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().AddAssistant(host.Fixture.CourseId, new AddAssistantRequest(host.Fixture.SecondNewcomerId), default)),

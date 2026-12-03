@@ -244,7 +244,7 @@ public sealed class FacultyTemplateTests
     {
         var system = await fixture.Context.OpticalTemplates.SingleAsync(item => item.Id == fixture.TemplateId);
         system.IsDefault = true;
-        var course = new Course { Id = Guid.NewGuid(), Code = "YBN101", Name = "Yabancı ders", AcademicYearId = fixture.AcademicYearId, DepartmentId = fixture.ForeignDepartmentId, TermId = fixture.TermId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        var course = new Course { Id = Guid.NewGuid(), Code = "YBN101", Name = "Yabancı ders", AcademicYearId = fixture.AcademicYearId, DepartmentId = fixture.ForeignDepartmentId, TermId = fixture.TermId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
         fixture.Context.Courses.Add(course);
         fixture.Context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = fixture.UserId(AccessRole.Responsible), Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await fixture.Context.SaveChangesAsync();

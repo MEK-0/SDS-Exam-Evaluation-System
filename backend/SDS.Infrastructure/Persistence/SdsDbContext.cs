@@ -31,7 +31,11 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<ExamResult> ExamResults => Set<ExamResult>();
     public DbSet<GradeAdjustment> GradeAdjustments => Set<GradeAdjustment>();
     public DbSet<ProjectGradeImport> ProjectGradeImports => Set<ProjectGradeImport>();
+    public DbSet<CatalogCourse> CatalogCourses => Set<CatalogCourse>();
+    public DbSet<LearningOutcomeSetVersion> LearningOutcomeSetVersions => Set<LearningOutcomeSetVersion>();
     public DbSet<LearningOutcome> LearningOutcomes => Set<LearningOutcome>();
+    public DbSet<BolognaSnapshot> BolognaSnapshots => Set<BolognaSnapshot>();
+    public DbSet<BolognaPreview> BolognaPreviews => Set<BolognaPreview>();
     public DbSet<QuestionLearningOutcome> QuestionLearningOutcomes => Set<QuestionLearningOutcome>();
     public DbSet<BookletQuestionMapping> BookletQuestionMappings => Set<BookletQuestionMapping>();
     public DbSet<QuestionCancellationSuggestion> QuestionCancellationSuggestions => Set<QuestionCancellationSuggestion>();
@@ -43,12 +47,14 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         EnsureAuditEntriesAreAppendOnly();
+        EnsureOutcomeVersionsAreImmutable();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         EnsureAuditEntriesAreAppendOnly();
+        EnsureOutcomeVersionsAreImmutable();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
@@ -56,6 +62,13 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     {
         var changed = ChangeTracker.Entries<AuditEntry>().Any(item => item.State is EntityState.Modified or EntityState.Deleted);
         if (changed) throw new InvalidOperationException("Denetim kayıtları değiştirilemez veya silinemez.");
+    }
+
+    private void EnsureOutcomeVersionsAreImmutable()
+    {
+        var changed = ChangeTracker.Entries<LearningOutcome>().Any(item => item.State is EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries<LearningOutcomeSetVersion>().Any(item => item.State is EntityState.Modified or EntityState.Deleted);
+        if (changed) throw new InvalidOperationException("Öğrenme çıktıları ve sürümleri değiştirilemez veya silinemez; yeni sürüm oluşturulmalıdır.");
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -119,12 +132,14 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
         modelBuilder.Entity<Course>(entity =>
         {
             entity.HasKey(item => item.Id);
-            entity.HasIndex(item => new { item.AcademicYearId, item.Code }).IsUnique();
+            entity.HasIndex(item => new { item.TermId, item.DepartmentId, item.Code }).IsUnique();
             entity.Property(item => item.Code).HasMaxLength(32).IsRequired();
             entity.Property(item => item.Name).HasMaxLength(160).IsRequired();
             entity.HasOne(item => item.AcademicYear).WithMany(item => item.Courses).HasForeignKey(item => item.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(item => item.Department).WithMany(item => item.Courses).HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(item => item.Term).WithMany(item => item.Courses).HasForeignKey(item => item.TermId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.CatalogCourse).WithMany(item => item.Courses).HasForeignKey(item => item.CatalogCourseId).IsRequired().OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.OutcomeSetVersion).WithMany().HasForeignKey(item => item.OutcomeSetVersionId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(item => item.DepartmentId);
             entity.HasIndex(item => item.TermId);
         });
@@ -308,20 +323,63 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasOne(item => item.Exam).WithMany().HasForeignKey(item => item.ExamId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.ImportedStudent).WithMany().HasForeignKey(item => item.ImportedStudentId).OnDelete(DeleteBehavior.Cascade);
         });
+        modelBuilder.Entity<CatalogCourse>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.DepartmentId, item.Code }).IsUnique();
+            entity.Property(item => item.Code).HasMaxLength(32).IsRequired();
+            entity.Property(item => item.Name).HasMaxLength(160).IsRequired();
+            entity.Property(item => item.Season).HasConversion<string>().HasMaxLength(16);
+            entity.Property(item => item.Type).HasConversion<string>().HasMaxLength(16);
+            entity.Property(item => item.Ects).HasPrecision(5, 2);
+            entity.Property(item => item.Credit).HasPrecision(5, 2);
+            entity.Property(item => item.CoordinatorUsername).HasMaxLength(64);
+            entity.Property(item => item.CoordinatorName).HasMaxLength(160);
+            entity.Property(item => item.BolognaDetailId).HasMaxLength(32);
+            entity.Property(item => item.ProgramId).HasMaxLength(200);
+            entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.CoordinatorUser).WithMany().HasForeignKey(item => item.CoordinatorUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<LearningOutcomeSetVersion>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.CatalogCourseId, item.VersionNo }).IsUnique();
+            entity.Property(item => item.Source).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.HasOne(item => item.CatalogCourse).WithMany(item => item.OutcomeSetVersions).HasForeignKey(item => item.CatalogCourseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.CreatedByUser).WithMany().HasForeignKey(item => item.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<LearningOutcome>(entity =>
         {
             entity.HasKey(item => item.Id);
-            entity.HasIndex(item => new { item.CourseId, item.Description }).IsUnique();
+            entity.HasIndex(item => new { item.SetVersionId, item.Code }).IsUnique();
+            entity.Property(item => item.Code).HasMaxLength(32).IsRequired();
             entity.Property(item => item.Description).HasMaxLength(2000).IsRequired();
-            entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.SetVersion).WithMany(item => item.Outcomes).HasForeignKey(item => item.SetVersionId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<BolognaSnapshot>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.DepartmentId, item.CreatedAt });
+            entity.Property(item => item.Content).IsRequired();
+            entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<BolognaPreview>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.DepartmentId, item.CreatedAt });
+            entity.Property(item => item.Source).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Content).IsRequired();
+            entity.Property(item => item.CatalogFingerprint).HasMaxLength(64).IsRequired();
+            entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<QuestionLearningOutcome>(entity =>
         {
             entity.HasKey(item => item.Id);
             entity.HasIndex(item => new { item.ExamId, item.ExamQuestionId, item.LearningOutcomeId }).IsUnique();
+            entity.Property(item => item.SharePercent).HasPrecision(5, 2).IsRequired();
             entity.HasOne(item => item.Exam).WithMany(item => item.QuestionLearningOutcomes).HasForeignKey(item => item.ExamId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.ExamQuestion).WithMany(item => item.LearningOutcomeLinks).HasForeignKey(item => item.ExamQuestionId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne(item => item.LearningOutcome).WithMany(item => item.QuestionLinks).HasForeignKey(item => item.LearningOutcomeId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.LearningOutcome).WithMany(item => item.QuestionLinks).HasForeignKey(item => item.LearningOutcomeId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<BookletQuestionMapping>(entity =>
         {

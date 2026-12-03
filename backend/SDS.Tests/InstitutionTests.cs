@@ -45,7 +45,7 @@ public sealed class InstitutionTests
         var dean = await setup.AddDeanAsync();
         var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean), new AuditLog(setup.Context, dean));
 
-        var created = await service.CreateCourseAsync(new CreateCourseRequest { Code = "bm101", Name = "Programlama", AcademicYearId = year.Id }, default);
+        var created = await service.CreateCourseAsync(await setup.OpenRequestAsync(year.Id, "BM101", "Programlama"), default);
         var loaded = await service.GetCourseAsync(created.Id, default);
 
         Assert.NotNull(loaded);
@@ -70,7 +70,7 @@ public sealed class InstitutionTests
         await setup.Context.SaveChangesAsync();
         var dean = await setup.AddDeanAsync();
         var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean), new AuditLog(setup.Context, dean));
-        var created = await service.CreateCourseAsync(new CreateCourseRequest { Code = "BM102", Name = "Ders", AcademicYearId = first.Id }, default);
+        var created = await service.CreateCourseAsync(await setup.OpenRequestAsync(first.Id, "BM102", "Ders"), default);
 
         var updated = await service.UpdateCourseAsync(created.Id, new UpdateCourseRequest { Code = "BM102", Name = "Ders", AcademicYearId = second.Id }, default);
 
@@ -87,6 +87,13 @@ public sealed class InstitutionTests
     private sealed class InstitutionSetup(SqliteConnection connection, SdsDbContext context) : IAsyncDisposable
     {
         public SdsDbContext Context { get; } = context;
+
+        public async Task<CreateCourseRequest> OpenRequestAsync(Guid academicYearId, string code, string name)
+        {
+            var department = await InstitutionDefaults.EnsureDefaultDepartmentAsync(Context, default);
+            var term = await InstitutionDefaults.EnsureFallTermAsync(Context, academicYearId, default);
+            return TestCatalog.OpenRequest(Context, department.Id, term.Id, code, name);
+        }
 
         public async Task<ICurrentUser> AddDeanAsync()
         {

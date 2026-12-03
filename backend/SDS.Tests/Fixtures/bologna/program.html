@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+<head><title>Bologna</title></head>
+<body>
+<script>
+  function sDgetir(id) { $.ajax({ type: "GET", url: '/Home/IDersAyrinti', data: { id: id } }); }
+</script>
+<table id="dynamic-table2" class="table table-striped table-bordered">
+  <thead>
+    <tr><th style="text-align: center" colspan="8">
+      D&#246;nem 1
+    </th></tr>
+    <tr>
+      <th>Dersin Kodu</th>
+      <th>Ders Adı</th>
+      <th>Dersin AKTS (ECTS)</th>
+      <th>T&#252;r </th>
+      <th>Koordinat&#246;r Adı </th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="text-align: center"><b>3301151</b> </td>
+      <td><a class="center " href="" onclick="sDgetir('90001')" data-toggle="modal">
+          MATEMATİK-1
+      </a></td>
+      <td style="text-align: center"><b>6</b> </td>
+      <td><label style="color:darkred">Normal Ders (Zorunlu)</label></td>
+      <td>DR. &#214;ĞRETİM &#220;YESİ KURGU &#214;RNEKOĞLU</td>
+    </tr>
+  </tbody>
+</table>
+<table class="table table-striped table-bordered">
+  <thead>
+    <tr><th colspan="8">D&#246;nem 2</th></tr>
+    <tr>
+      <th>Dersin Kodu</th>
+      <th>Ders Adı</th>
+      <th>Dersin AKTS (ECTS)</th>
+      <th>T&#252;r </th>
+      <th>Koordinat&#246;r Adı </th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>3301853</b></td>
+      <td><a href="" onclick="sDgetir('90003')">STAJ-2</a></td>
+      <td><b>5</b></td>
+      <td><label>Se&#231;meli Ders</label></td>
+      <td>DO&#199;.DR. HAYALİ SINAMACI</td>
+    </tr>
+  </tbody>
+</table>
+</body>
+</html>

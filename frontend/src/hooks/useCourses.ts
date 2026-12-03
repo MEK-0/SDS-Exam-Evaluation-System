@@ -1,12 +1,19 @@
 /* Ders ve akademik yıl sorgularını TanStack Query ile sunar. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { addAssistant, assignInstructor, createCourse, getAcademicYears, getAssistantCandidates, getCourse, getCourses, getCourseStaff, removeAssistant } from '../services/courseApi';
+import { addAssistant, createCourse, getAcademicYears, getAssistantCandidates, getCourse, getCourses, getCourseStaff, openTermCourses, removeAssistant } from '../services/courseApi';
 
 export function useCourses() { return useQuery({ queryKey: ['courses'], queryFn: getCourses, retry: false }); }
 export function useCourse(courseId: string) { return useQuery({ queryKey: ['courses', courseId], queryFn: () => getCourse(courseId), enabled: Boolean(courseId), retry: false }); }
 export function useAcademicYears() { return useQuery({ queryKey: ['academic-years'], queryFn: getAcademicYears, retry: false }); }
-export function useCreateCourse() { const queryClient = useQueryClient(); return useMutation({ mutationFn: createCourse, onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses'] }) }); }
-export function useCreateCourseWithInstructor() { const queryClient = useQueryClient(); return useMutation({ mutationFn: async (input: { code: string; name: string; academicYearId: string; departmentId?: string; instructorId: string }) => { const course = await createCourse({ code: input.code, name: input.name, academicYearId: input.academicYearId, departmentId: input.departmentId }); if (input.instructorId) await assignInstructor(course.id, input.instructorId); return course; }, onSettled: () => queryClient.invalidateQueries({ queryKey: ['courses'] }) }); }
+export function useCreateCourse() {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: createCourse, onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses'] }) });
+}
+
+export function useOpenTermCourses() {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: openTermCourses, onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses'] }) });
+}
 
 export function useCourseStaff(courseId: string) {
   return useQuery({ queryKey: ['course-staff', courseId], queryFn: () => getCourseStaff(courseId), enabled: Boolean(courseId), retry: false });

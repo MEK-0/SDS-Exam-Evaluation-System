@@ -9,12 +9,8 @@ import { EmptyState, LoadingState } from '../../components/ui/State';
 import { useAcademicYears, useCourses } from '../../hooks/useCourses';
 import { useOrganization } from '../../hooks/useOrganization';
 import { authStore } from '../../services/authStore';
-import type { TermSeason } from '../../types/api';
 import { NewCourseModal } from './NewCourseModal';
-
-function seasonLabel(season: TermSeason): string {
-  return season === 'Fall' ? 'Güz' : 'Bahar';
-}
+import { openTermOptions, seasonLabel } from './termOptions';
 
 export function DashboardPage() {
   const courses = useCourses();
@@ -24,9 +20,9 @@ export function DashboardPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const user = authStore.getUser();
   const organization = useOrganization(canAccessManagement(user));
-  const creatableDepartments = (organization.data?.faculties ?? [])
-    .flatMap(faculty => faculty.departments)
-    .filter(department => canCreateCourse(user, department));
+  const creatableDepartments = (organization.data?.faculties ?? []).flatMap(faculty => faculty.departments
+    .filter(department => canCreateCourse(user, department))
+    .map(department => ({ id: department.id, name: department.name, terms: openTermOptions(faculty) })));
   const canManage = creatableDepartments.length > 0;
 
   if (courses.isLoading || years.isLoading) return <LoadingState label="Dersler yükleniyor..." />;
@@ -42,7 +38,6 @@ export function DashboardPage() {
 
   const yearList = years.data ?? [];
   const selectedYearId = chosenYearId || yearList.find(year => year.isActive)?.id || yearList[0]?.id || '';
-  const selectedYear = yearList.find(year => year.id === selectedYearId);
   const yearCourses = (courses.data ?? []).filter(course => course.academicYearId === selectedYearId);
   const termOptions = new Map<string, string>();
   yearCourses.forEach(course => termOptions.set(course.termId, course.term));
@@ -90,7 +85,7 @@ export function DashboardPage() {
       {canManage && (
         <>
           <Button className="fixed bottom-6 right-6 min-h-14 rounded-full px-6 shadow-lg" onClick={() => setModalOpen(true)}><Plus size={18} /> Yeni Ders Ekle</Button>
-          <NewCourseModal open={modalOpen} academicYearId={selectedYearId} academicYearName={selectedYear?.name ?? ''} departments={creatableDepartments} onClose={() => setModalOpen(false)} />
+          <NewCourseModal open={modalOpen} academicYearId={selectedYearId} departments={creatableDepartments} onClose={() => setModalOpen(false)} />
         </>
       )}
     </div>
