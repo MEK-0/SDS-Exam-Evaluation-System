@@ -1,7 +1,7 @@
 /* Optik form şablonlarını ve sınava bağlama işlemini TanStack Query ile sunar. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CopyOpticalTemplateRequest, SaveOpticalTemplateRequest } from '../types/api';
-import { bindExamTemplate, copyOpticalTemplate, createOpticalTemplate, getOpticalTemplates, getOpticalTemplateVersions, setDefaultOpticalTemplate, updateOpticalTemplate } from '../services/opticalTemplateApi';
+import { bindExamTemplate, clearDefaultOpticalTemplate, copyOpticalTemplate, createOpticalTemplate, getOpticalTemplates, getOpticalTemplateVersions, setDefaultOpticalTemplate, updateOpticalTemplate } from '../services/opticalTemplateApi';
 
 export function useOpticalTemplates(courseId?: string) {
   return useQuery({
@@ -39,6 +39,14 @@ export function useSetDefaultOpticalTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => setDefaultOpticalTemplate(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['optical-templates'] }),
+  });
+}
+
+export function useClearDefaultOpticalTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => clearDefaultOpticalTemplate(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['optical-templates'] }),
   });
 }

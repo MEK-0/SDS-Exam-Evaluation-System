@@ -7,7 +7,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState, LoadingState } from '../../components/ui/State';
-import { useCreateOpticalTemplate, useOpticalTemplates, useSetDefaultOpticalTemplate, useUpdateOpticalTemplate } from '../../hooks/useOpticalTemplates';
+import { useClearDefaultOpticalTemplate, useCreateOpticalTemplate, useOpticalTemplates, useSetDefaultOpticalTemplate, useUpdateOpticalTemplate } from '../../hooks/useOpticalTemplates';
 import type { OpticalEncodingMode, OpticalTemplate } from '../../types/api';
 import { CopyTemplateDialog } from './CopyTemplateDialog';
 import { ErrorText } from './ErrorText';
@@ -99,6 +99,7 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
   const create = useCreateOpticalTemplate();
   const update = useUpdateOpticalTemplate(template?.id ?? '');
   const setDefault = useSetDefaultOpticalTemplate();
+  const clearDefault = useClearDefaultOpticalTemplate();
 
   const errors = validateLayout(draft);
   if (name.trim() === '') errors.push('Form adı zorunludur.');
@@ -107,7 +108,7 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
   if (blankMarkChar.length === 1 && blankMarkChar === doubleMarkChar) errors.push('Boş ve çift işaret karakterleri farklı olmalıdır.');
   const preview = buildPreview(draft, line);
   const saving = create.isPending || update.isPending;
-  const mutationError = create.error ?? update.error ?? setDefault.error;
+  const mutationError = create.error ?? update.error ?? setDefault.error ?? clearDefault.error;
 
   function changeField(key: FieldKey, part: 'start' | 'end', value: string) {
     setDraft({ ...draft, [key]: { ...draft[key], [part]: value } });
@@ -129,6 +130,9 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
             {template?.isDefault ? <Badge tone="success">Aktif form</Badge> : null}
             {template && !template.isDefault && !readOnly ? (
               <Button variant="secondary" onClick={() => setDefault.mutate(template.id)} disabled={setDefault.isPending}>Varsayılan yap</Button>
+            ) : null}
+            {template?.isDefault && !readOnly ? (
+              <Button variant="secondary" onClick={() => clearDefault.mutate(template.id)} disabled={clearDefault.isPending}>Sistem varsayılanına dön</Button>
             ) : null}
             {!template ? (
               <label className="flex items-center gap-2 text-sm text-slate-700">

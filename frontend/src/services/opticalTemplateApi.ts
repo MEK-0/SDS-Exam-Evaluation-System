@@ -32,6 +32,12 @@ export async function setDefaultOpticalTemplate(id: string): Promise<OpticalTemp
   return response.data.data;
 }
 
+export async function clearDefaultOpticalTemplate(id: string): Promise<OpticalTemplate> {
+  const response = await apiClient.delete<ApiResponse<OpticalTemplate>>(`/optical-templates/${id}/default`);
+  if (!response.data.data) throw new Error(response.data.message ?? 'Sistem varsayılanına dönülemedi.');
+  return response.data.data;
+}
+
 export async function copyOpticalTemplate(id: string, input: CopyOpticalTemplateRequest): Promise<OpticalTemplate> {
   const response = await apiClient.post<ApiResponse<OpticalTemplate>>(`/optical-templates/${id}/copy`, input);
   if (!response.data.data) throw new Error(response.data.message ?? 'Optik form şablonu kopyalanamadı.');

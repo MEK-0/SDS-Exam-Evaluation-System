@@ -13,6 +13,7 @@ vi.mock('../../services/opticalTemplateApi', () => ({
   createOpticalTemplate: vi.fn(),
   updateOpticalTemplate: vi.fn(),
   setDefaultOpticalTemplate: vi.fn(),
+  clearDefaultOpticalTemplate: vi.fn(),
   copyOpticalTemplate: vi.fn(),
   getOpticalTemplateVersions: vi.fn(),
 }));
@@ -173,6 +174,24 @@ describe('OpticalFormPanel', () => {
     await screen.findByRole('button', { name: /Sistem Formu/ });
     expect(screen.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Varsayılan yap' })).not.toBeInTheDocument();
+  });
+
+  it('K36_OwnDefaultCanReturnToSystemDefault', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.clearDefaultOpticalTemplate).mockResolvedValue(template('t1', 'Selçuk Standart Optik Form', false, 41, 30));
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Sistem varsayılanına dön' }));
+    await waitFor(() => expect(api.clearDefaultOpticalTemplate).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.clearDefaultOpticalTemplate).mock.calls[0][0]).toBe('t1');
+    await user.click(screen.getByRole('button', { name: /Örnek dosya düzeni/ }));
+    expect(screen.queryByRole('button', { name: 'Sistem varsayılanına dön' })).not.toBeInTheDocument();
+  });
+
+  it('K36_SystemDefaultHidesReturnButton', async () => {
+    getTemplates.mockResolvedValue([{ ...template('s1', 'Sistem Formu', true, 41, 30), facultyId: null, facultyName: '', isSystem: true }]);
+    renderPanel();
+    await screen.findByRole('button', { name: /Sistem Formu/ });
+    expect(screen.queryByRole('button', { name: 'Sistem varsayılanına dön' })).not.toBeInTheDocument();
   });
 
   it('T2_Y6_11_ShowsTemplateVersionHistory', async () => {

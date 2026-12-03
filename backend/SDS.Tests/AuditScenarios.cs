@@ -231,6 +231,12 @@ internal static class AuditScenarios
             await AssignTemplateToOwnFacultyAsync(host);
             await host.ActAsync(() => host.Controller<OpticalTemplatesController>().SetDefault(host.Fixture.TemplateId, default));
         },
+        ["OpticalTemplatesController.ClearDefault"] = async host =>
+        {
+            await AssignTemplateToOwnFacultyAsync(host);
+            await host.Service<IOpticalTemplateService>().SetDefaultAsync(host.Fixture.TemplateId, default);
+            await host.ActAsync(() => host.Controller<OpticalTemplatesController>().ClearDefault(host.Fixture.TemplateId, default));
+        },
         ["OpticalTemplatesController.BindToExam"] = async host =>
         {
             var other = await host.Service<IOpticalTemplateService>().CreateAsync(TemplateRequest("Bağlanacak şablon"), default);

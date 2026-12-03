@@ -14,6 +14,7 @@ using SDS.Application.OpenEnded;
 using SDS.Application.Organization;
 using SDS.Application.Admin;
 using SDS.Application.Audit;
+using Microsoft.EntityFrameworkCore;
 using SDS.Application.OpticalTemplates;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
@@ -60,6 +61,14 @@ public sealed class AccessMatrixTests
         Probe.Of("OpticalTemplateService", "Kopyalama", AnyDean, (f, r) => Rig.Templates(f, r).CopyAsync(f.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
         Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Yönetim", AnyDean, (f, r) => Rig.Templates(f, r).SetDefaultAsync(f.TemplateId, default)),
+        Probe.Of("OpticalTemplateService", "Sistem varsayılanına dönme", DeanOnlyOwnFaculty, async (f, r) =>
+        {
+            var template = await f.Context.OpticalTemplates.SingleAsync(item => item.Id == f.TemplateId);
+            template.FacultyId = f.OwnFacultyId;
+            template.IsDefault = true;
+            await f.Context.SaveChangesAsync();
+            return await Rig.Templates(f, r).ClearDefaultAsync(f.TemplateId, default);
+        }),
         Probe.Of("CourseService", "Okuma", ReadCourse, (f, r) => Rig.Courses(f, r).GetCourseAsync(f.CourseId, default)),
         Probe.Of("CourseService", "Liste", ReadCourse, async (f, r) => (await Rig.Courses(f, r).GetCoursesAsync(default)).Any(item => item.Id == f.CourseId) ? new object() : null),
         Probe.Of("CourseService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).UpdateCourseAsync(f.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Yeni ad", AcademicYearId = f.AcademicYearId }, default)),

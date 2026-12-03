@@ -140,6 +140,23 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         return ToResponse(template, facultyNames);
     }
 
+    public async Task<OpticalTemplateResponse?> ClearDefaultAsync(Guid templateId, CancellationToken cancellationToken)
+    {
+        await EnsureDeanAsync(cancellationToken);
+        var template = await dbContext.OpticalTemplates.Include(item => item.Versions).SingleOrDefaultAsync(item => item.Id == templateId, cancellationToken);
+        if (template is null || !IsVisible(template, await GetVisibleFacultyIdsAsync(cancellationToken))) return null;
+        if (template.FacultyId is null) throw new InvalidOperationException("Sistem şablonunun varsayılan işareti değiştirilemez.");
+        var facultyId = template.FacultyId.Value;
+        var deanFaculties = (await accessPolicy.GetManagementScopeAsync(cancellationToken)).DeanFacultyIds;
+        if (!deanFaculties.Contains(facultyId)) return null;
+        var facultyNames = await LoadFacultyNamesAsync(cancellationToken);
+        if (!template.IsDefault) return ToResponse(template, facultyNames);
+        template.IsDefault = false;
+        await auditLog.WriteAsync(AuditActions.OpticalTemplateDefaultChanged, "OpticalTemplate", template.Id, "IsDefault=true", "IsDefault=false", null, cancellationToken, new AuditContext(FacultyId: facultyId));
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return ToResponse(template, facultyNames);
+    }
+
     public async Task<OpticalTemplateResponse?> CopyAsync(Guid templateId, CopyOpticalTemplateRequest request, CancellationToken cancellationToken)
     {
         var actorId = await EnsureDeanAsync(cancellationToken);

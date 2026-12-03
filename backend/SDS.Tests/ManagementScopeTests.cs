@@ -170,6 +170,7 @@ public sealed class ManagementScopeTests
             (typeof(OpticalTemplatesController), "Create"),
             (typeof(OpticalTemplatesController), "Update"),
             (typeof(OpticalTemplatesController), "SetDefault"),
+            (typeof(OpticalTemplatesController), "ClearDefault"),
             (typeof(OpticalTemplatesController), "Copy")
         };
 

@@ -55,6 +55,17 @@ public sealed class OpticalTemplatesController(IOpticalTemplateService templateS
             : Ok(ApiResponse<OpticalTemplateResponse>.Ok(response, "Varsayılan optik şablon güncellendi."));
     }
 
+    [HttpDelete("optical-templates/{id:guid}/default")]
+    [AuditedMutation]
+    [Authorize(Roles = RoleNames.Dean)]
+    public async Task<ActionResult<ApiResponse<OpticalTemplateResponse>>> ClearDefault(Guid id, CancellationToken cancellationToken)
+    {
+        var response = await templateService.ClearDefaultAsync(id, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<OpticalTemplateResponse>.Fail("Optik şablon bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<OpticalTemplateResponse>.Ok(response, "Fakülteniz sistem varsayılanı şablonu kullanacak."));
+    }
+
     [HttpGet("optical-templates/{id:guid}/versions")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<OpticalTemplateVersionResponse>>>> GetVersions(Guid id, CancellationToken cancellationToken)
     {

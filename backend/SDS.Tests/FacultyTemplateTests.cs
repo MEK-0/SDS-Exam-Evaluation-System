@@ -199,6 +199,47 @@ public sealed class FacultyTemplateTests
         Assert.Equal(1, await fixture.Context.OpticalTemplateVersions.CountAsync(item => item.OpticalTemplateId == own.Id));
     }
 
+    [Fact]
+    public async Task K36_DeanCanReturnToSystemDefault()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        await SeedSystemDefaultAndForeignCourseAsync(fixture);
+        var own = await CopyAsync(fixture, AccessRole.DeanWithoutStaff, "Kendi kopya");
+        var dean = Templates(fixture, AccessRole.DeanWithoutStaff);
+        await dean.SetDefaultAsync(own.Id, default);
+
+        var cleared = await dean.ClearDefaultAsync(own.Id, default);
+
+        Assert.False(cleared!.IsDefault);
+        Assert.Equal(fixture.TemplateId, await DefaultExamTemplateAsync(fixture, fixture.CourseId));
+        Assert.True((await fixture.Context.OpticalTemplates.AsNoTracking().SingleAsync(item => item.Id == fixture.TemplateId)).IsDefault);
+        var audit = await fixture.Context.AuditEntries.AsNoTracking().SingleAsync(item => item.Action == SDS.Application.Security.AuditActions.OpticalTemplateDefaultChanged && item.NewValue == "IsDefault=false");
+        Assert.Equal(fixture.OwnFacultyId, audit.FacultyId);
+        Assert.Equal(own.Id, audit.TargetId);
+        var count = await fixture.Context.AuditEntries.CountAsync();
+        await dean.ClearDefaultAsync(own.Id, default);
+        Assert.Equal(count, await fixture.Context.AuditEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task K36_OnlyOwnFacultyDeanCanReturnToSystemDefault()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        await SeedSystemDefaultAndForeignCourseAsync(fixture);
+        var own = await CopyAsync(fixture, AccessRole.DeanWithoutStaff, "Kendi kopya");
+        await Templates(fixture, AccessRole.DeanWithoutStaff).SetDefaultAsync(own.Id, default);
+
+        Assert.Null(await Templates(fixture, AccessRole.ForeignDean).ClearDefaultAsync(own.Id, default));
+        foreach (var role in new[] { AccessRole.Responsible, AccessRole.Assistant, AccessRole.NonStaffInstructor, AccessRole.OwnDepartmentHead, AccessRole.NoRole })
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Templates(fixture, role).ClearDefaultAsync(own.Id, default));
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Templates(fixture, AccessRole.DeanWithoutStaff).ClearDefaultAsync(fixture.TemplateId, default));
+
+        Assert.True((await fixture.Context.OpticalTemplates.AsNoTracking().SingleAsync(item => item.Id == own.Id)).IsDefault);
+        Assert.True((await fixture.Context.OpticalTemplates.AsNoTracking().SingleAsync(item => item.Id == fixture.TemplateId)).IsDefault);
+    }
+
     private static async Task<Guid> SeedSystemDefaultAndForeignCourseAsync(AccessFixture fixture)
     {
         var system = await fixture.Context.OpticalTemplates.SingleAsync(item => item.Id == fixture.TemplateId);
