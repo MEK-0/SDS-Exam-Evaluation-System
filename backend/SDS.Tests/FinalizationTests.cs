@@ -206,7 +206,7 @@ public sealed class FinalizationTests
         var examId = await setup.AddOpenEndedExamAsync();
         var access = new SDS.Infrastructure.Services.AccessPolicy(setup.Context, setup.Dean);
         var audit = new SDS.Infrastructure.Services.AuditLog(setup.Context, setup.Dean);
-        var openEnded = new SDS.Infrastructure.Services.OpenEndedService(setup.Context, access, setup.Grades, audit);
+        var openEnded = new SDS.Infrastructure.Services.OpenEndedService(setup.Context, setup.Dean, access, setup.Grades, audit);
         await openEnded.SaveSettingsAsync(examId, new SDS.Application.OpenEnded.SaveOpenEndedSettingsRequest { QuestionCount = 2, MaximumScore = 100 }, default);
         var openEndedKey = await setup.Context.ExamAnswerKeys.SingleAsync(item => item.ExamId == examId);
         setup.Context.ExamBooklets.Add(new ExamBooklet { Id = Guid.NewGuid(), ExamAnswerKeyId = openEndedKey.Id, BookletCode = "A", QuestionCount = 2 });

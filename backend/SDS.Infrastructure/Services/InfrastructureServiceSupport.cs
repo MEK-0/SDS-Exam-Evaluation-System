@@ -18,6 +18,11 @@ internal static class InfrastructureServiceSupport
         return completed.Contains(ExamType.Midterm) && (completed.Contains(ExamType.Final) || completed.Contains(ExamType.MakeUp));
     }
 
+    public static void EnsureNotCompleted(Exam exam, string message)
+    {
+        if (exam.Status == ExamStatus.Completed) throw new InvalidOperationException(message);
+    }
+
     public static ExamResponse ToResponse(Exam exam) => ToResponse(exam, exam.OpticalTemplateVersion);
 
     public static ExamResponse ToResponse(Exam exam, OpticalTemplateVersion version)

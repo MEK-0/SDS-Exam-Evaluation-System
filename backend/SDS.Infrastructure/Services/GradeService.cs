@@ -128,6 +128,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var data = await LoadAsync(examId, true, cancellationToken);
         if (data is null) return null;
+        InfrastructureServiceSupport.EnsureNotCompleted(data.Exam, "Tamamlanmış sınava proje notu içe aktarılamaz. Not değişikliği gerekiyorsa gerekçeli not düzeltmesi kullanın.");
         var rows = ParseProjectGrades(content, fileName);
         var students = data.Students.ToDictionary(item => item.StudentNumber, StringComparer.Ordinal);
         var issues = new List<string>();

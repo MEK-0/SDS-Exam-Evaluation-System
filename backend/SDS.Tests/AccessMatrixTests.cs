@@ -179,7 +179,7 @@ public sealed class AccessMatrixTests
 
         public static LearningOutcomeService Outcomes(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
-        public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
+        public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
 
         public static AnalysisService Analysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 

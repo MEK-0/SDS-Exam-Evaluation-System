@@ -182,8 +182,9 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
 
     public async Task<MatchingResponse?> ConfirmAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var courseId = await dbContext.Exams.AsNoTracking().Where(item => item.Id == examId).Select(item => (Guid?)item.CourseId).SingleOrDefaultAsync(cancellationToken);
-        if (courseId is null || !await accessPolicy.CanEditCourseAsync(courseId.Value, cancellationToken)) return null;
+        var current = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
+        if (current is null || !await accessPolicy.CanEditCourseAsync(current.CourseId, cancellationToken)) return null;
+        InfrastructureServiceSupport.EnsureNotCompleted(current, CompletedMessage);
         var response = await GetAsync(examId, cancellationToken);
         if (response is null) return null;
         if (!response.Summary.IsCalculated) throw new InvalidOperationException("Önce otomatik eşleştirme çalıştırılmalıdır.");
@@ -191,7 +192,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
         var exam = await dbContext.Exams.SingleAsync(item => item.Id == examId, cancellationToken);
         exam.MatchingConfirmed = true;
         exam.MatchingUpdatedAt = DateTime.UtcNow;
-        await auditLog.WriteAsync(AuditActions.MatchingConfirmed, "Exam", examId, null, null, null, cancellationToken, new AuditContext(CourseId: courseId.Value));
+        await auditLog.WriteAsync(AuditActions.MatchingConfirmed, "Exam", examId, null, null, null, cancellationToken, new AuditContext(CourseId: current.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
     }
@@ -204,6 +205,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
             ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
             : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
         if (!allowed) return null;
+        if (edit) InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedMessage);
         var import = await dbContext.ExamImports.AsSplitQuery().Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).Include(item => item.ValidationIssues).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var matches = await dbContext.StudentMatches.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         return new MatchingData(exam, import, matches);
@@ -343,6 +345,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     private static bool HasOnlyDigits(string value) => IsDigitsOnly(value);
 
     private const string ReplacedMarker = "Replaced";
+    private const string CompletedMessage = "Tamamlanmış sınavın öğrenci eşleştirmesi değiştirilemez. Not değişikliği gerekiyorsa gerekçeli not düzeltmesi kullanın.";
     private static AuditContext AuditScope(MatchingData data) => new(CourseId: data.Exam.CourseId);
     private Guid GetUserId() => currentUser.Get().Id ?? throw new InvalidOperationException("Oturum kullanıcısı bulunamadı.");
     private static void EnsureMultipleChoice(Exam exam) { if (exam.EvaluationType != EvaluationType.MultipleChoice) throw new InvalidOperationException("Öğrenci eşleştirme yalnızca çoktan seçmeli sınavlarda kullanılabilir."); }

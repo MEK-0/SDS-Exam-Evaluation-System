@@ -41,6 +41,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
     {
         var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedBookletMessage);
         ValidateBookletMappings(exam, request);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existing = await dbContext.BookletQuestionMappings.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
@@ -55,6 +56,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
     {
         var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedBookletMessage);
         if (exam.EvaluationType != EvaluationType.MultipleChoice || exam.AnswerKey is null) throw new InvalidOperationException("Kitapçık eşleştirmesi için çoktan seçmeli sınavın cevap anahtarı hazırlanmalıdır.");
         var referenceCode = GetReferenceBookletCode(exam.AnswerKey);
         var code = request.BookletCode.Trim().ToUpperInvariant();
@@ -76,6 +78,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
     {
         var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavın öğrenme çıktısı ilişkileri değiştirilemez.");
         await ValidateOutcomeMappingsAsync(exam, request, cancellationToken);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existing = await dbContext.QuestionLearningOutcomes.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
@@ -112,6 +115,8 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         await transaction.CommitAsync(cancellationToken);
         return await BuildPageAsync(exam, cancellationToken);
     }
+
+    private const string CompletedBookletMessage = "Tamamlanmış sınavın kitapçık soru eşleştirmesi değiştirilemez.";
 
     private async Task<int> FinalizeResultsAsync(Exam exam, CancellationToken cancellationToken)
     {

@@ -11,7 +11,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IGradeService gradeService, IAuditLog auditLog, IGradingPolicyReader? policyReader = null) : IOpenEndedService
+public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IGradeService gradeService, IAuditLog auditLog, IGradingPolicyReader? policyReader = null) : IOpenEndedService
 {
     private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
 
@@ -29,7 +29,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy acces
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         EnsureOpenEnded(exam);
-        EnsureNotCompleted(exam, "Tamamlanmış sınavın ayarları değiştirilemez.");
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavın ayarları değiştirilemez.");
         if (request.QuestionCount <= 0 || request.MaximumScore <= 0) throw new ArgumentException("Soru sayısı ve maksimum puan pozitif olmalıdır.");
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existing = await dbContext.ExamAnswerKeys.Include(item => item.Questions).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
@@ -56,7 +56,10 @@ public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy acces
         if (!studentExists) throw new KeyNotFoundException("Öğrenci bulunamadı.");
         if (!request.IsAbsent && (!request.RawScore.HasValue || request.RawScore < 0 || request.RawScore > key.MaximumScore)) throw new ArgumentException($"Not 0 ile {key.MaximumScore:0.##} arasında olmalıdır.");
         var result = await dbContext.ExamResults.SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == studentId, cancellationToken);
+        var isCompleted = exam.Status == ExamStatus.Completed;
+        if (isCompleted && (result is null || result.Status != GradeStatus.Graded || request.IsAbsent)) throw new InvalidOperationException("Tamamlanmış sınavda yalnız notlandırılmış öğrencinin notu gerekçeli olarak düzeltilebilir; yeni not girişi yapılamaz ve sınava girmeme durumu değiştirilemez.");
         if (result is null) { result = new ExamResult { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = studentId }; dbContext.ExamResults.Add(result); }
+        var previousScore = result.AdjustedScore ?? result.RawScore ?? 0;
         var previousValue = result.Status == GradeStatus.Absent ? "Absent" : result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : null;
         result.Status = request.IsAbsent ? GradeStatus.Absent : GradeStatus.Graded;
         result.RawScore = request.IsAbsent ? null : request.RawScore;
@@ -64,6 +67,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy acces
         result.CalculatedAt = DateTime.UtcNow;
         result.UpdatedAt = DateTime.UtcNow;
         await ResultFinalizer.SyncAsync(result, policies, cancellationToken);
+        if (isCompleted) AddCorrection(result.Id, previousScore, request.RawScore!.Value, reason);
         var newValue = request.IsAbsent ? "Absent" : FormatScore(request.RawScore!.Value);
         await auditLog.WriteAsync(AuditActions.OpenEndedGradeSaved, "ExamResult", result.Id, previousValue, newValue, reason, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -75,7 +79,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy acces
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         EnsureOpenEnded(exam);
-        EnsureNotCompleted(exam, "Tamamlanmış sınavda toplu not içe aktarılamaz; notları gerekçeli olarak tek tek düzeltin.");
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavda toplu not içe aktarılamaz; notları gerekçeli olarak tek tek düzeltin.");
         var key = await dbContext.ExamAnswerKeys.AsNoTracking().SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken) ?? throw new InvalidOperationException("Önce açık uçlu sınav ayarlarını kaydedin.");
         var students = await dbContext.ExamImports.Where(item => item.ExamId == examId).SelectMany(item => item.ImportedStudents).ToDictionaryAsync(item => item.StudentNumber, StringComparer.Ordinal, cancellationToken);
         var rows = ParseGrades(content, fileName);
@@ -107,9 +111,21 @@ public sealed class OpenEndedService(SdsDbContext dbContext, IAccessPolicy acces
         return grades is null ? null : new OpenEndedGradeImportResponse(grades, validRows.Count, issues);
     }
 
-    private static void EnsureNotCompleted(Exam exam, string message)
+    private void AddCorrection(Guid examResultId, decimal previousScore, decimal newScore, string reason)
     {
-        if (exam.Status == ExamStatus.Completed) throw new InvalidOperationException(message);
+        var userId = currentUser.Get().Id ?? throw new InvalidOperationException("Oturum kullanıcısı bulunamadı.");
+        dbContext.GradeAdjustments.Add(new GradeAdjustment
+        {
+            Id = Guid.NewGuid(),
+            ExamResultId = examResultId,
+            UserId = userId,
+            Type = GradeAdjustmentType.ManualOverride,
+            Amount = newScore - previousScore,
+            PreviousScore = previousScore,
+            NewScore = newScore,
+            Reason = reason,
+            CreatedAt = DateTime.UtcNow
+        });
     }
 
     private async Task<Exam?> GetAccessibleExamAsync(Guid examId, bool edit, CancellationToken cancellationToken)
