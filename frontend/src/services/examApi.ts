@@ -1,6 +1,6 @@
 /* Sınav taslağı API çağrılarını sunar. */
 import { apiClient } from './apiClient';
-import type { CancellationSuggestionsResponse, ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse } from '../types/api';
+import type { CancellationSuggestionsResponse, ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse, AnswerKeyVersion } from '../types/api';
 
 export async function getExams(courseId: string): Promise<Exam[]> { const response = await apiClient.get<ApiResponse<Exam[]>>(`/courses/${courseId}/exams`); return response.data.data ?? []; }
 export async function createExam(courseId: string, input: { examType: ExamType; evaluationType: EvaluationType }): Promise<Exam> { const response = await apiClient.post<ApiResponse<Exam>>(`/courses/${courseId}/exams`, input); if (!response.data.data) throw new Error(response.data.message ?? 'Sınav oluşturulamadı.'); return response.data.data; }
@@ -72,5 +72,11 @@ export async function getCancellationSuggestions(examId: string): Promise<Cancel
 export async function decideCancellationSuggestion(examId: string, suggestionId: string, decision: 'approve' | 'reject'): Promise<CancellationSuggestionsResponse> {
   const response = await apiClient.put<ApiResponse<CancellationSuggestionsResponse>>(`/exams/${examId}/cancellation-suggestions/${suggestionId}/${decision}`);
   if (!response.data.data) throw new Error(response.data.message ?? 'İptal önerisi kaydedilemedi.');
+  return response.data.data;
+}
+
+export async function getAnswerKeyVersions(examId: string): Promise<AnswerKeyVersion[]> {
+  const response = await apiClient.get<ApiResponse<AnswerKeyVersion[]>>(`/exams/${examId}/answer-key/versions`);
+  if (!response.data.data) throw new Error(response.data.message ?? 'Cevap anahtarı sürüm geçmişi alınamadı.');
   return response.data.data;
 }

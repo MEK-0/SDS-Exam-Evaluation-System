@@ -100,6 +100,17 @@ export interface CancellationSuggestionsResponse { items: CancellationSuggestion
 export interface BookletQuestion { id: string; examQuestionId: string; examQuestionNumber: number; displayQuestionNumber: number; acceptedAnswers: string[]; points: number; status: ExamQuestionStatus; cancellationPolicy: QuestionCancellationPolicy; }
 export interface AnswerKeyBooklet { id: string; bookletCode: string; questionCount: number; questions: BookletQuestion[]; }
 export interface AnswerKey { id: string; examId: string; maximumScore: number; questionCount: number; dynamicScoring: boolean; allowMultipleAnswers: boolean; cancelledQuestionPolicy: CancelledQuestionPolicy; status: AnswerKeyStatus; updatedAt: string; isComplete: boolean; questions: AnswerKeyQuestion[]; booklets: AnswerKeyBooklet[]; validationIssues: string[]; cancellationSuggestions: CancellationSuggestion[]; pendingCancellationSuggestionCount: number; droppedOutcomeLinkCount: number; }
+export interface AnswerKeyVersion {
+  id: string;
+  versionNo: number;
+  status: AnswerKeyStatus;
+  maximumScore: number;
+  questionCount: number;
+  createdAt: string;
+  createdByUserId: string | null;
+  createdByName: string;
+  isCurrent: boolean;
+}
 export interface AnswerKeyQuestionInput { canonicalQuestionNumber: number; points: number; status: ExamQuestionStatus; source?: QuestionScoreSource; }
 export interface BookletQuestionInput { examQuestionNumber: number; displayQuestionNumber: number; acceptedAnswers: string[]; status?: ExamQuestionStatus; cancellationPolicy?: QuestionCancellationPolicy; }
 export interface AnswerKeyBookletInput { bookletCode: string; questions: BookletQuestionInput[]; }
@@ -124,7 +135,7 @@ export interface MatchingResponse { summary: MatchingSummary; records: MatchingR
 export type GradeStatus = 'Graded' | 'Absent' | 'NotEntered';
 export interface GradeRow { resultId: string; importedStudentId: string; studentNumber: string; studentName: string; rawScore: number | null; adjustedScore: number | null; adjustmentAmount: number; projectScore: number | null; status: GradeStatus; updatedAt: string; letterGrade: string | null; scaledScore: number | null; isManuallyAdjusted: boolean; }
 export interface GradeSummary { totalStudentCount: number; gradedStudentCount: number; absentStudentCount: number; averageScore: number | null; medianScore: number | null; standardDeviation: number | null; highestScore: number | null; lowestScore: number | null; }
-export interface GradesResponse { rows: GradeRow[]; summary: GradeSummary; calculatedAt: string | null; pendingCancellationSuggestionCount: number; maximumScore: number; manuallyAdjustedStudentIds: string[] | null; }
+export interface GradesResponse { rows: GradeRow[]; summary: GradeSummary; calculatedAt: string | null; pendingCancellationSuggestionCount: number; maximumScore: number; manuallyAdjustedStudentIds: string[] | null; isFinalized: boolean; finalizedAt: string | null; }
 export interface OpenEndedGradeImportResponse { grades: GradesResponse; importedCount: number; issues: string[]; }
 export interface ProjectGradeImportResponse { grades: GradesResponse; importedCount: number; issues: string[]; }
 export interface LearningOutcome { id: string; courseId: string; description: string; displayOrder: number; updatedAt: string; }
@@ -166,6 +177,8 @@ export interface OpticalTemplateVersion {
   doubleMarkChar: string;
   encodingMode: OpticalEncodingMode;
   createdAt: string;
+  createdByUserId: string | null;
+  createdByName: string;
 }
 export interface OpticalTemplate { id: string; name: string; isDefault: boolean; versionCount: number; currentVersion: OpticalTemplateVersion; createdAt: string; facultyId: string | null; facultyName: string; isSystem: boolean; }
 export interface CopyOpticalTemplateRequest { name?: string; facultyId?: string; }
@@ -178,8 +191,6 @@ export interface SaveOpticalTemplateRequest {
   bookletTypeStart: number;
   bookletTypeLength: number;
   examTypeStart: number | null;
-  createdByUserId: string | null;
-  createdByName: string;
   examTypeLength: number | null;
   answersStart: number;
   answersLength: number;
@@ -187,6 +198,7 @@ export interface SaveOpticalTemplateRequest {
   doubleMarkChar: string;
   encodingMode: OpticalEncodingMode;
   isDefault: boolean;
+  facultyId?: string;
 }
 
 export interface AuditEntry {
@@ -198,7 +210,6 @@ export interface AuditEntry {
   targetType: string;
   targetId: string | null;
   courseId: string | null;
-  facultyId?: string;
   courseCode: string | null;
   courseName: string | null;
   oldValue: string | null;
