@@ -19,7 +19,43 @@ export interface ManagedCourse { id: string; code: string; name: string; isAssig
 export interface CreateManagedUserResponse { user: ManagedUser; temporaryPassword: string; }
 export interface PasswordResetRequest { id: string; userId: string; displayName: string; username: string; status: 'Pending' | 'Approved' | 'Rejected'; requestedAt: string; processedAt: string | null; }
 export interface PasswordResetApprovalResponse { request: PasswordResetRequest; temporaryPassword: string; }
-export interface GradingPolicy { id: string; aaMinimum: number; baMinimum: number; bbMinimum: number; cbMinimum: number; ccMinimum: number; dcMinimum: number; midtermWeight: number; finalWeight: number; makeUpWeight: number; updatedAt: string; }
+export type MakeUpPolicy = 'ReplacesFinal' | 'OnlyIfHigher';
+export interface GradingPolicy {
+  id: string;
+  aaMinimum: number;
+  baMinimum: number;
+  bbMinimum: number;
+  cbMinimum: number;
+  ccMinimum: number;
+  dcMinimum: number;
+  midtermWeight: number;
+  finalWeight: number;
+  makeUpWeight: number;
+  updatedAt: string;
+  facultyId: string;
+  facultyName: string;
+  versionNo: number;
+  effectiveTermId: string | null;
+  effectiveTermName: string;
+  makeUpPolicy: MakeUpPolicy;
+  reason: string;
+  createdByName: string;
+}
+export interface UpdateGradingPolicyInput {
+  aaMinimum: number;
+  baMinimum: number;
+  bbMinimum: number;
+  cbMinimum: number;
+  ccMinimum: number;
+  dcMinimum: number;
+  midtermWeight: number;
+  finalWeight: number;
+  makeUpWeight: number;
+  makeUpPolicy: MakeUpPolicy;
+  facultyId?: string;
+  effectiveTermId?: string;
+  reason: string;
+}
 export interface OpticalSystemSettings { id: string; studentNumberStart: number; studentNumberLength: number; studentNameStart: number | null; studentNameLength: number | null; bookletTypeStart: number; bookletTypeLength: number; examTypeStart: number | null; examTypeLength: number | null; answersStart: number; answersLength: number; encodingName: string; updatedAt: string; }
 export interface LoginResponse { accessToken: string; expiresAt: string; mustChangePassword: boolean; user: AuthUser; }
 export interface Course { id: string; code: string; name: string; academicYearId: string; academicYear: string; instructorCount: number; examCount: number; termEvaluationAvailable: boolean; departmentId: string; department: string; termId: string; term: string; termSeason: TermSeason; }
@@ -131,7 +167,8 @@ export interface OpticalTemplateVersion {
   encodingMode: OpticalEncodingMode;
   createdAt: string;
 }
-export interface OpticalTemplate { id: string; name: string; isDefault: boolean; versionCount: number; currentVersion: OpticalTemplateVersion; createdAt: string; }
+export interface OpticalTemplate { id: string; name: string; isDefault: boolean; versionCount: number; currentVersion: OpticalTemplateVersion; createdAt: string; facultyId: string | null; facultyName: string; isSystem: boolean; }
+export interface CopyOpticalTemplateRequest { name?: string; facultyId?: string; }
 export interface SaveOpticalTemplateRequest {
   name: string;
   studentNumberStart: number;
@@ -141,6 +178,8 @@ export interface SaveOpticalTemplateRequest {
   bookletTypeStart: number;
   bookletTypeLength: number;
   examTypeStart: number | null;
+  createdByUserId: string | null;
+  createdByName: string;
   examTypeLength: number | null;
   answersStart: number;
   answersLength: number;
@@ -159,6 +198,7 @@ export interface AuditEntry {
   targetType: string;
   targetId: string | null;
   courseId: string | null;
+  facultyId?: string;
   courseCode: string | null;
   courseName: string | null;
   oldValue: string | null;

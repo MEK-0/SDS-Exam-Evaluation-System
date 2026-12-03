@@ -40,7 +40,7 @@ function version(versionNo: number): OpticalTemplateVersion {
 }
 
 function template(id: string, name: string, isDefault: boolean, versionNo: number): OpticalTemplate {
-  return { id, name, isDefault, versionCount: versionNo, currentVersion: version(versionNo), createdAt: '2026-01-01T00:00:00Z' };
+  return { id, name, isDefault, versionCount: versionNo, currentVersion: version(versionNo), createdAt: '2026-01-01T00:00:00Z', facultyId: null, facultyName: '', isSystem: true };
 }
 
 function exam(templateId: string, templateName: string, versionNo: number): Exam {

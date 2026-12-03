@@ -1,4 +1,6 @@
-// Harf notu eşiklerinin sırasını ve vize/final ağırlık toplamını doğrulayan saf yardımcıları sunar.
+// Harf notu eşiklerinin sırasını, ağırlık toplamını ve yürürlüğe girebilecek dönemleri hesaplayan saf yardımcıları sunar.
+import type { FacultyNode, MakeUpPolicy, TermNode } from '../../types/api';
+
 export const THRESHOLD_KEYS = ['aaMinimum', 'baMinimum', 'bbMinimum', 'cbMinimum', 'ccMinimum', 'dcMinimum'] as const;
 export type ThresholdKey = (typeof THRESHOLD_KEYS)[number];
 
@@ -27,4 +29,28 @@ export function thresholdsAreValid(values: Record<ThresholdKey, string>): boolea
 
 export function weightsTotal(midterm: string, final: string): number {
   return (parseNumber(midterm) ?? 0) + (parseNumber(final) ?? 0);
+}
+
+export const POLICY_REASON_REQUIRED_MESSAGE = 'Not kuralı sürümü için gerekçe girilmelidir.';
+
+export const MAKE_UP_POLICY_LABELS: Record<MakeUpPolicy, string> = {
+  ReplacesFinal: 'Bütünleme finalin yerine geçer',
+  OnlyIfHigher: 'Bütünleme yalnız finalden yüksekse geçer',
+};
+
+export const MAKE_UP_POLICY_NOTES: Record<MakeUpPolicy, string> = {
+  ReplacesFinal: 'Not: Bütünleme, final sınavının yerini alır ve aynı ağırlığa sahiptir.',
+  OnlyIfHigher: 'Not: Bütünleme, yalnız final notundan yüksekse final sınavının yerini alır ve aynı ağırlığa sahiptir.',
+};
+
+export function termLabel(term: TermNode): string {
+  return `${term.academicYear} ${term.season === 'Fall' ? 'Güz' : 'Bahar'}`;
+}
+
+export function selectableTerms(faculty: FacultyNode | undefined): TermNode[] {
+  const terms = (faculty?.academicYears ?? []).flatMap(year => year.terms);
+  const order = (term: TermNode) => `${term.academicYear}-${term.season === 'Fall' ? 0 : 1}`;
+  const sorted = [...terms].sort((left, right) => order(left).localeCompare(order(right)));
+  const lastBlocked = sorted.reduce((last, term, index) => (term.status === 'Open' ? last : index), -1);
+  return sorted.slice(lastBlocked + 1);
 }
