@@ -27,6 +27,7 @@ public sealed class BolognaCatalogBuilder
         if (course.Credit is < 0 or > 60) AddError(location, "Kredi 0 ile 60 arasında olmalıdır.");
         var username = Optional(course.CoordinatorUsername)?.ToLowerInvariant();
         var coordinatorName = Optional(course.CoordinatorName);
+        username ??= CoordinatorNames.ResolveUsername(null, coordinatorName);
         if (username?.Length > 64) AddError(location, "Koordinatör kullanıcı adı 64 karakteri aşamaz.");
         if (coordinatorName?.Length > 160) AddError(location, "Koordinatör adı 160 karakteri aşamaz.");
         if (code.Length == 0 || outcomes.ContainsKey(code)) return;
@@ -41,6 +42,15 @@ public sealed class BolognaCatalogBuilder
             BolognaDetailId = Optional(course.BolognaDetailId),
             Outcomes = list
         });
+    }
+
+    public int? ReadSemester(string location, decimal? value)
+    {
+        if (value is null) return null;
+        if (value != decimal.Truncate(value.Value)) AddError(location, "Yarıyıl tam sayı olmalıdır.");
+        else if (value < 1 || value > 12) AddError(location, "Yarıyıl 1 ile 12 arasında olmalıdır.");
+        else return (int)value.Value;
+        return null;
     }
 
     public void AddOutcome(string location, string courseCode, string? code, string? description)

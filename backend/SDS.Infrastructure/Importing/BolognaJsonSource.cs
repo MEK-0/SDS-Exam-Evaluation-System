@@ -50,13 +50,14 @@ public sealed class BolognaJsonSource(Stream content, string? programId = null) 
         }
         var code = Text(course, "code") ?? string.Empty;
         var courseLocation = $"{location} ({code})";
-        var semester = Number(builder, courseLocation, course, "semester");
+        var semester = builder.ReadSemester(courseLocation, Number(builder, courseLocation, course, "semester"));
         var coordinator = Text(course, "coordinatorUsername");
-        var coordinatorName = coordinator is not null && instructors.TryGetValue(coordinator, out var name) ? name : null;
+        var coordinatorName = Text(course, "coordinatorName");
+        if (string.IsNullOrWhiteSpace(coordinatorName) && coordinator is not null) coordinatorName = instructors.GetValueOrDefault(coordinator);
         builder.AddCourse(courseLocation, new BolognaCourse(
             code,
             Text(course, "name") ?? string.Empty,
-            semester.HasValue ? (int)semester.Value : null,
+            semester,
             BolognaCatalogBuilder.ParseSeason(Text(course, "term")),
             Number(builder, courseLocation, course, "ects"),
             Number(builder, courseLocation, course, "credit"),

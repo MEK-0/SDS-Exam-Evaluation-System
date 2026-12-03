@@ -55,7 +55,7 @@ public sealed class BolognaExcelSource(Stream content, string? programId = null)
     private static void ReadCourse(BolognaCatalogBuilder builder, SheetData sheet, IXLRow row)
     {
         var location = $"{CourseSheet} satır {row.RowNumber()}";
-        var semester = Number(builder, location, "Yarıyıl", sheet.Value(row, "Yarıyıl"));
+        var semester = builder.ReadSemester(location, Number(builder, location, "Yarıyıl", sheet.Value(row, "Yarıyıl")));
         var season = sheet.Value(row, "Mevsim");
         var type = sheet.Value(row, "Tür");
         if (season.Length > 0 && BolognaCatalogBuilder.ParseSeason(season) is null) builder.AddError(location, "Mevsim \"Güz\" veya \"Bahar\" olmalıdır.");
@@ -63,7 +63,7 @@ public sealed class BolognaExcelSource(Stream content, string? programId = null)
         builder.AddCourse(location, new BolognaCourse(
             sheet.Value(row, "Kod"),
             sheet.Value(row, "Ad"),
-            semester.HasValue ? (int)semester.Value : null,
+            semester,
             BolognaCatalogBuilder.ParseSeason(season),
             Number(builder, location, "AKTS", sheet.Value(row, "AKTS")),
             Number(builder, location, "Kredi", sheet.Value(row, "Kredi")),
