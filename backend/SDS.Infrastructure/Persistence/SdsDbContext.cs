@@ -132,7 +132,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
         modelBuilder.Entity<Course>(entity =>
         {
             entity.HasKey(item => item.Id);
-            entity.HasIndex(item => new { item.AcademicYearId, item.Code }).IsUnique();
+            entity.HasIndex(item => new { item.TermId, item.DepartmentId, item.Code }).IsUnique();
             entity.Property(item => item.Code).HasMaxLength(32).IsRequired();
             entity.Property(item => item.Name).HasMaxLength(160).IsRequired();
             entity.HasOne(item => item.AcademicYear).WithMany(item => item.Courses).HasForeignKey(item => item.AcademicYearId).OnDelete(DeleteBehavior.Restrict);

@@ -1,4 +1,5 @@
 // Bologna kaynaklarının ortak ara modelini, API modellerini ve servis sözleşmelerini tanımlar.
+using SDS.Application.Coordinators;
 using SDS.Domain.Entities;
 
 namespace SDS.Application.Bologna;
@@ -82,7 +83,8 @@ public sealed record BolognaPreviewResponse(
     int TotalCourses,
     int UnchangedCount,
     IReadOnlyList<BolognaCourseDiff> Courses,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<MissingCoordinatorResponse> MissingCoordinators);
 
 public sealed class ApplyBolognaRequest
 {

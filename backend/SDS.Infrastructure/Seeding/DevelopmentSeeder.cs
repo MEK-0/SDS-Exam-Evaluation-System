@@ -8,7 +8,11 @@ using SDS.Infrastructure.Services;
 
 namespace SDS.Infrastructure.Seeding;
 
-public sealed class DevelopmentSeeder(SdsDbContext dbContext, IConfiguration configuration, OpticalTemplateSeeder opticalTemplateSeeder)
+public sealed class DevelopmentSeeder(
+    SdsDbContext dbContext,
+    IConfiguration configuration,
+    OpticalTemplateSeeder opticalTemplateSeeder,
+    BolognaDevelopmentSeeder? bolognaSeeder = null)
 {
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
@@ -57,6 +61,7 @@ public sealed class DevelopmentSeeder(SdsDbContext dbContext, IConfiguration con
             dbContext.GradingPolicyVersions.Add(new GradingPolicyVersion { Id = Guid.NewGuid(), FacultyId = department.FacultyId, VersionNo = 1, EffectiveTermId = term.Id, AaMinimum = 88, BaMinimum = 80, BbMinimum = 73, CbMinimum = 66, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, MakeUpPolicy = MakeUpPolicy.ReplacesFinal, Reason = "Geliştirme başlangıç kuralı", CreatedAt = DateTime.UtcNow });
         }
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (bolognaSeeder is not null) await bolognaSeeder.SeedAsync(term.Id, departmentHead.Id, cancellationToken);
     }
 
     private async Task<User> GetOrCreateUserAsync(IPasswordHasher<User> hasher, string username, string legacyUsername, string firstName, string lastName, string personnelNumber, string password, bool resetPassword, CancellationToken cancellationToken)
@@ -127,7 +132,9 @@ public sealed class DevelopmentSeeder(SdsDbContext dbContext, IConfiguration con
 
     private async Task<Course> GetOrCreateCourseAsync(string code, string name, Guid academicYearId, Guid departmentId, Guid termId, CancellationToken cancellationToken)
     {
-        var course = await dbContext.Courses.SingleOrDefaultAsync(item => item.AcademicYearId == academicYearId && item.Code == code, cancellationToken);
+        var course = await dbContext.Courses.FirstOrDefaultAsync(
+            item => item.AcademicYearId == academicYearId && item.DepartmentId == departmentId && item.Code == code,
+            cancellationToken);
         if (course is not null) return course;
         course = CreateCourse(code, name, academicYearId, departmentId, termId);
         var catalogCourse = await CatalogLinker.EnsureCatalogCourseAsync(dbContext, departmentId, code, name, cancellationToken);

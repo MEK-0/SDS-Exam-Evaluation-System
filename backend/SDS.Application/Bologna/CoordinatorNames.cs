@@ -27,6 +27,23 @@ public static partial class CoordinatorNames
         return (words.Count == 1 ? words[0] : $"{words[0]}.{words[^1]}") + Domain;
     }
 
+    public static string? ResolveUsername(string? username, string? fullName)
+    {
+        var value = string.IsNullOrWhiteSpace(username)
+            ? ToUsername(StripTitle(fullName ?? string.Empty))
+            : username.Trim().ToLowerInvariant();
+        if (value is null || value.Length <= Domain.Length || value.Length > 64) return null;
+        return value.IndexOf('@') == value.Length - Domain.Length && value.EndsWith(Domain, StringComparison.Ordinal) ? value : null;
+    }
+
+    public static string DisplayNameFor(string? fullName, string username)
+    {
+        var name = StripTitle(fullName ?? string.Empty);
+        if (name.Length > 0) return ToDisplayName(name);
+        var words = username.Split('@')[0].Split('.', StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(' ', words.Select(word => char.ToUpperInvariant(word[0]) + word[1..]));
+    }
+
     private static string ToTurkishLower(string value) => value.Replace('I', 'ı').Replace('İ', 'i').ToLowerInvariant();
 
     private static string Simplify(string word)

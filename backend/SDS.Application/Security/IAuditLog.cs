@@ -43,6 +43,7 @@ public static class AuditActions
     public const string CourseCreated = "CourseCreated";
     public const string CourseUpdated = "CourseUpdated";
     public const string ExamCompleted = "ExamCompleted";
+    public const string CoordinatorLinked = "CoordinatorLinked";
     public const string LearningOutcomeAdded = "LearningOutcomeAdded";
     public const string OutcomeSetVersionChanged = "OutcomeSetVersionChanged";
     public const string BolognaImportApplied = "BolognaImportApplied";

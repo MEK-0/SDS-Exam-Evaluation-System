@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Bologna;
+using SDS.Application.Coordinators;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Importing;
@@ -124,7 +125,7 @@ public sealed class BolognaImportService(
         return new ApplyBolognaResponse(created, updated, deactivated, versions);
     }
 
-    private static void Copy(BolognaCourse data, CatalogCourse course, string? programId, IReadOnlyDictionary<string, Guid> users)
+    internal static void Copy(BolognaCourse data, CatalogCourse course, string? programId, IReadOnlyDictionary<string, Guid> users)
     {
         course.Name = data.Name;
         course.Semester = data.Semester ?? course.Semester;
@@ -177,6 +178,7 @@ public sealed class BolognaImportService(
             warnings.Add($"Kaynaktaki bölüm adı ({catalog.DepartmentName}) seçilen bölümden farklı.");
         }
         var changedOrNew = differences.Count(item => item.Kind != BolognaChangeKind.Removed);
+        var missingCoordinators = await FindMissingCoordinatorsAsync(catalog, cancellationToken);
         return new BolognaPreviewResponse(
             preview.Id,
             department.Id,
@@ -186,7 +188,19 @@ public sealed class BolognaImportService(
             catalog.Courses.Count,
             catalog.Courses.Count - changedOrNew,
             differences,
-            warnings);
+            warnings,
+            missingCoordinators);
+    }
+
+    private async Task<IReadOnlyList<MissingCoordinatorResponse>> FindMissingCoordinatorsAsync(BolognaCatalog catalog, CancellationToken cancellationToken)
+    {
+        var coordinators = CoordinatorRoster.Group(catalog.Courses.Select(item => new CoordinatorSource(item.Code, item.CoordinatorUsername, item.CoordinatorName)));
+        var usernames = coordinators.Select(item => item.Username).ToList();
+        var existing = await dbContext.Users.AsNoTracking()
+            .Where(item => usernames.Contains(item.Username))
+            .Select(item => item.Username)
+            .ToListAsync(cancellationToken);
+        return coordinators.Where(item => !existing.Contains(item.Username)).ToList();
     }
 
     private void AddSnapshot(Guid departmentId, BolognaCatalog catalog)

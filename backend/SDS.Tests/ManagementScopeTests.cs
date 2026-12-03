@@ -188,10 +188,10 @@ public sealed class ManagementScopeTests
         await using var fixture = await AccessFixture.CreateAsync();
         var courses = Courses(fixture, AccessRole.OwnDepartmentHead);
 
-        var created = await courses.CreateCourseAsync(new CreateCourseRequest { Code = "BLM900", Name = "Yeni Ders", AcademicYearId = fixture.AcademicYearId, DepartmentId = fixture.OwnDepartmentId }, default);
+        var created = await courses.CreateCourseAsync(TestCatalog.OpenRequest(fixture.Context, fixture.OwnDepartmentId, fixture.TermId, "BLM900", "Yeni Ders"), default);
         Assert.Equal(fixture.OwnDepartmentId, created.DepartmentId);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => courses.CreateCourseAsync(new CreateCourseRequest { Code = "BLM901", Name = "Başka", AcademicYearId = fixture.AcademicYearId, DepartmentId = fixture.OtherDepartmentId }, default));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => courses.CreateCourseAsync(new CreateCourseRequest { Code = "BLM902", Name = "Yabancı", AcademicYearId = fixture.AcademicYearId, DepartmentId = fixture.ForeignDepartmentId }, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => courses.CreateCourseAsync(TestCatalog.OpenRequest(fixture.Context, fixture.OtherDepartmentId, fixture.TermId, "BLM901", "Başka"), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => courses.CreateCourseAsync(TestCatalog.OpenRequest(fixture.Context, fixture.ForeignDepartmentId, fixture.TermId, "BLM902", "Yabancı"), default));
 
         Assert.True(await courses.AssignInstructorAsync(created.Id, new AssignInstructorRequest(fixture.SecondNewcomerId), default));
         Assert.True(await fixture.Context.CourseStaff.AnyAsync(item => item.CourseId == created.Id && item.UserId == fixture.SecondNewcomerId && item.Kind == CourseStaffKind.Responsible));
@@ -206,7 +206,7 @@ public sealed class ManagementScopeTests
         foreach (var role in new[] { AccessRole.Responsible, AccessRole.Assistant, AccessRole.NonStaffInstructor, AccessRole.NoRole })
         {
             var courses = Courses(fixture, role);
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => courses.CreateCourseAsync(new CreateCourseRequest { Code = "YET" + role, Name = "Yetkisiz", AcademicYearId = fixture.AcademicYearId, DepartmentId = fixture.OwnDepartmentId }, default));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => courses.CreateCourseAsync(TestCatalog.OpenRequest(fixture.Context, fixture.OwnDepartmentId, fixture.TermId, "YET" + role, "Yetkisiz"), default));
             Assert.False(await courses.AssignInstructorAsync(fixture.CourseId, new AssignInstructorRequest(fixture.SecondNewcomerId), default));
         }
     }

@@ -73,11 +73,14 @@ public sealed class Phase2ServiceTests
         await using var context = CreateContext();
         var year = AddYear(context);
         var (department, term) = TestInstitution.Add(context, year);
-        context.Courses.Add(new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog());
+        var existing = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
+        context.Courses.Add(existing);
+        var dean = AddUser(context, "dekan", "Instructor123!", UserRole.Admin);
+        TestInstitution.AddDean(context, dean, department);
         await context.SaveChangesAsync();
-        var admin = new TestCurrentUser(Guid.NewGuid(), UserRole.Admin);
+        var admin = new TestCurrentUser(dean.Id, UserRole.Admin);
         var service = new CourseService(context, admin, new AccessPolicy(context, admin), new AuditLog(context, admin));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateCourseAsync(new CreateCourseRequest { Code = "bm201", Name = "Yeni Ders", AcademicYearId = year.Id }, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = existing.CatalogCourseId, TermId = term.Id }, default));
     }
 
     [Fact]

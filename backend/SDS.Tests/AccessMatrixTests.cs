@@ -8,6 +8,7 @@ using System.Reflection;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Bologna;
 using SDS.Application.Catalog;
+using SDS.Application.Coordinators;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Grades;
@@ -86,7 +87,10 @@ public sealed class AccessMatrixTests
         Probe.Of("CourseService", "Okuma", ReadCourse, (f, r) => Rig.Courses(f, r).GetCourseAsync(f.CourseId, default)),
         Probe.Of("CourseService", "Liste", ReadCourse, async (f, r) => (await Rig.Courses(f, r).GetCoursesAsync(default)).Any(item => item.Id == f.CourseId) ? new object() : null),
         Probe.Of("CourseService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).UpdateCourseAsync(f.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Yeni ad", AcademicYearId = f.AcademicYearId }, default)),
-        Probe.Of("CourseService", "Oluşturma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).CreateCourseAsync(new CreateCourseRequest { Code = "YENI" + Guid.NewGuid().ToString("N")[..6], Name = "Yeni ders", AcademicYearId = f.AcademicYearId }, default)),
+        Probe.Of("CourseService", "Oluşturma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).CreateCourseAsync(TestCatalog.OpenRequest(f.Context, f.OwnDepartmentId, f.TermId, "YENI" + Guid.NewGuid().ToString("N")[..6]), default)),
+        Probe.Of("CourseService", "Toplu açma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).OpenTermCoursesAsync(new OpenTermCoursesRequest { DepartmentId = f.OwnDepartmentId, TermId = f.TermId }, default)),
+        Probe.Of("CoordinatorAccountService", "Okuma", ManagementOnlyScope, (f, r) => Rig.Coordinators(f, r).GetMissingAsync(f.OwnDepartmentId, default)),
+        Probe.Of("CoordinatorAccountService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Coordinators(f, r).CreateAccountsAsync(f.OwnDepartmentId, new CreateCoordinatorAccountsRequest { Usernames = ["kurgu.ornekoglu@sds.local"] }, default)),
         Probe.Of("CourseService", "Personel atama", ManagementOnlyScope, async (f, r) => await Rig.Courses(f, r).AssignInstructorAsync(f.CourseId, new AssignInstructorRequest(f.SecondNewcomerId), default) ? new object() : null),
         Probe.Of("CourseService", "Personel listesi", ReadCourse, (f, r) => Rig.Courses(f, r).GetStaffAsync(f.CourseId, default)),
         Probe.Of("CourseService", "Aday arama", ManageStaff, (f, r) => Rig.Courses(f, r).SearchAssistantCandidatesAsync(f.CourseId, "yeni", default)),
@@ -146,7 +150,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(17, controlled.Count);
+        Assert.Equal(18, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -205,6 +209,8 @@ public sealed class AccessMatrixTests
         public static CatalogService Catalog(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static BolognaImportService Bologna(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)), new FakeLiveBolognaSource(), new BolognaOptions { DepartmentName = InstitutionDefaults.DepartmentName });
+
+        public static CoordinatorAccountService Coordinators(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)), new TemporaryPasswordFile(new CredentialOptions()), new CredentialOptions());
 
         public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
 

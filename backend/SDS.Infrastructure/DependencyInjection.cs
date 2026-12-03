@@ -7,6 +7,7 @@ using SDS.Application.Auth;
 using SDS.Application.Security;
 using SDS.Application.Bologna;
 using SDS.Application.Catalog;
+using SDS.Application.Coordinators;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Imports;
@@ -32,7 +33,13 @@ namespace SDS.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    private const string DevelopmentSnapshotPath = "../../test-data/bologna/bologna-bilgisayar-muhendisligi.json";
+
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        bool isDevelopment = false,
+        string? contentRootPath = null)
     {
         var connectionString = configuration.GetConnectionString("SdsDatabase") ?? throw new InvalidOperationException("ConnectionStrings:SdsDatabase yapılandırması bulunamadı.");
         services.AddDbContext<SdsDbContext>(options => options.UseNpgsql(connectionString));
@@ -45,10 +52,13 @@ public static class DependencyInjection
         services.AddScoped<ICourseService, CourseService>();
         services.AddScoped<IExamService, ExamService>();
         services.AddScoped<ICatalogService, CatalogService>();
-        var bolognaOptions = ReadBolognaOptions(configuration);
+        var bolognaOptions = ReadBolognaOptions(configuration, isDevelopment, contentRootPath);
         services.AddSingleton(bolognaOptions);
         services.AddSingleton<ILiveBolognaSource>(_ => new LiveBolognaSource(LiveBolognaSource.CreateHandler(), bolognaOptions));
         services.AddScoped<IBolognaImportService, BolognaImportService>();
+        services.AddSingleton(ReadCredentialOptions(configuration, isDevelopment, contentRootPath));
+        services.AddScoped<ITemporaryPasswordFile, TemporaryPasswordFile>();
+        services.AddScoped<ICoordinatorAccountService, CoordinatorAccountService>();
         services.AddScoped<IOpticalFileParser, OpticalFileParser>();
         services.AddScoped<IClassListParser, ClassListParser>();
         services.AddScoped<IStudentDataImportService, StudentDataImportService>();
@@ -70,19 +80,37 @@ public static class DependencyInjection
         services.AddScoped<IDatabaseMigrator, EfDatabaseMigrator>();
         services.AddScoped<MigrationGuard>();
         services.AddScoped<DatabaseInitializer>();
+        services.AddScoped<BolognaDevelopmentSeeder>();
         services.AddScoped<DevelopmentSeeder>();
         return services;
     }
 
-    private static BolognaOptions ReadBolognaOptions(IConfiguration configuration)
+    private static BolognaOptions ReadBolognaOptions(IConfiguration configuration, bool isDevelopment, string? contentRootPath)
     {
         var options = new BolognaOptions();
         options.BaseUrl = configuration["Bologna:BaseUrl"] ?? options.BaseUrl;
         options.ProgramId = configuration["Bologna:ProgramId"] ?? options.ProgramId;
         options.DepartmentName = configuration["Bologna:DepartmentName"] ?? options.DepartmentName;
-        options.SnapshotPath = configuration["Bologna:SnapshotPath"];
+        var snapshotPath = configuration["Bologna:SnapshotPath"];
+        if (string.IsNullOrWhiteSpace(snapshotPath) && isDevelopment) snapshotPath = DevelopmentSnapshotPath;
+        options.SnapshotPath = ResolvePath(snapshotPath, contentRootPath);
         if (int.TryParse(configuration["Bologna:DelayMilliseconds"], out var delay) && delay >= 0) options.DelayMilliseconds = delay;
         if (int.TryParse(configuration["Bologna:TimeoutSeconds"], out var timeout) && timeout > 0) options.TimeoutSeconds = timeout;
         return options;
+    }
+
+    private static CredentialOptions ReadCredentialOptions(IConfiguration configuration, bool isDevelopment, string? contentRootPath)
+    {
+        return new CredentialOptions
+        {
+            IsDevelopment = isDevelopment,
+            PasswordFilePath = ResolvePath(configuration["Credentials:PasswordFile"], contentRootPath)
+        };
+    }
+
+    private static string? ResolvePath(string? path, string? contentRootPath)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        return contentRootPath is null ? path : Path.GetFullPath(path, contentRootPath);
     }
 }

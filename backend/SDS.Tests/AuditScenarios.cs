@@ -12,6 +12,7 @@ using SDS.Application.Audit;
 using SDS.Application.Auth;
 using SDS.Application.Bologna;
 using SDS.Application.Catalog;
+using SDS.Application.Coordinators;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Grades;
@@ -89,7 +90,20 @@ internal static class AuditScenarios
             await host.Context.SaveChangesAsync();
             await host.ActAsync(() => host.Controller<CatalogController>().ChangeOutcomeSet(host.Fixture.CourseId, new ChangeOutcomeSetRequest { VersionId = version.Id, Confirm = true }, default));
         },
-        ["CoursesController.CreateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().CreateCourse(new CreateCourseRequest { Code = "YENI101", Name = "Yeni ders", AcademicYearId = host.Fixture.AcademicYearId, DepartmentId = host.Fixture.OwnDepartmentId }, default)),
+        ["CoursesController.CreateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().CreateCourse(TestCatalog.OpenRequest(host.Context, host.Fixture.OwnDepartmentId, host.Fixture.TermId, "YENI101"), default)),
+        ["CoursesController.OpenTermCourses"] = host =>
+        {
+            TestCatalog.AddCatalogCourse(host.Context, host.Fixture.OwnDepartmentId, "GUZ101", season: TermSeason.Fall);
+            return host.ActAsync(() => host.Controller<CoursesController>().OpenTermCourses(new OpenTermCoursesRequest { DepartmentId = host.Fixture.OwnDepartmentId, TermId = host.Fixture.TermId }, default));
+        },
+        ["CoordinatorsController.CreateAccounts"] = async host =>
+        {
+            var course = TestCatalog.AddCatalogCourse(host.Context, host.Fixture.OwnDepartmentId, "KOR101");
+            course.CoordinatorUsername = "kurgu.ornekoglu@sds.local";
+            course.CoordinatorName = "Kurgu Örnekoğlu";
+            await host.Context.SaveChangesAsync();
+            await host.ActAsync(() => host.Controller<CoordinatorsController>().CreateAccounts(host.Fixture.OwnDepartmentId, new CreateCoordinatorAccountsRequest { Usernames = ["kurgu.ornekoglu@sds.local"] }, default));
+        },
         ["CoursesController.UpdateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().UpdateCourse(host.Fixture.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Yeni ad", AcademicYearId = host.Fixture.AcademicYearId }, default)),
         ["CoursesController.AssignInstructor"] = host => host.ActAsync(() => host.Controller<CoursesController>().AssignInstructor(host.Fixture.CourseId, new AssignInstructorRequest(host.Fixture.SecondNewcomerId), default)),
         ["CoursesController.AddAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().AddAssistant(host.Fixture.CourseId, new AddAssistantRequest(host.Fixture.SecondNewcomerId), default)),

@@ -138,7 +138,7 @@ public sealed class CatalogOutcomeTests
         var outcomeCount = await fixture.Context.LearningOutcomes.CountAsync();
         var courses = new CourseService(fixture.Context, fixture.Dean, new AccessPolicy(fixture.Context, fixture.Dean), new AuditLog(fixture.Context, fixture.Dean));
 
-        var created = await courses.CreateCourseAsync(new CreateCourseRequest { Code = source.Code, Name = source.Name, AcademicYearId = term.AcademicYearId, DepartmentId = fixture.DepartmentId }, default);
+        var created = await courses.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = source.CatalogCourseId, TermId = term.Id }, default);
 
         Assert.Equal(source.CatalogCourseId, created.CatalogCourseId);
         Assert.Equal(source.OutcomeSetVersionId, created.OutcomeSetVersionId);
