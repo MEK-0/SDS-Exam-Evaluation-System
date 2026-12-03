@@ -350,6 +350,52 @@ public sealed class AuditQueryTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => host.Service<IAuditQueryService>().UndoAsync(entry.Id, new UndoAuditEntryRequest { Reason = "Tekrar" }, default));
     }
 
+    [Fact]
+    public async Task Y6_16_UndoneOverrideIsReplacedByRecalculatedScore()
+    {
+        await using var host = await AuditScenarioHost.CreateAsync();
+        var students = await host.AddScoredExamAsync();
+        var grades = host.Service<IGradeService>();
+        await grades.UpdateAsync(host.Fixture.ExamId, students.StudentOne, new UpdateGradeRequest { AdjustedScore = 70, Reason = Reason }, default);
+        await UndoLatestAdjustmentAsync(host, "70");
+        await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AA")), default);
+
+        var recalculated = await grades.CalculateAsync(host.Fixture.ExamId, default);
+
+        var row = recalculated!.Rows.Single(item => item.ImportedStudentId == students.StudentOne);
+        Assert.Equal(50, row.AdjustedScore);
+        Assert.False(row.IsManuallyAdjusted);
+        Assert.DoesNotContain(students.StudentOne, recalculated.ManuallyAdjustedStudentIds!);
+        Assert.Equal(2, await host.Context.GradeAdjustments.CountAsync());
+    }
+
+    [Fact]
+    public async Task Y6_16_UndoingLastOfTwoOverridesKeepsEarlierOverride()
+    {
+        await using var host = await AuditScenarioHost.CreateAsync();
+        var students = await host.AddScoredExamAsync();
+        var grades = host.Service<IGradeService>();
+        await grades.UpdateAsync(host.Fixture.ExamId, students.StudentOne, new UpdateGradeRequest { AdjustedScore = 40, Reason = Reason }, default);
+        await grades.UpdateAsync(host.Fixture.ExamId, students.StudentOne, new UpdateGradeRequest { AdjustedScore = 55, Reason = Reason }, default);
+        await UndoLatestAdjustmentAsync(host, "55");
+        await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AA")), default);
+
+        var recalculated = await grades.CalculateAsync(host.Fixture.ExamId, default);
+
+        var row = recalculated!.Rows.Single(item => item.ImportedStudentId == students.StudentOne);
+        Assert.Equal(40, row.AdjustedScore);
+        Assert.True(row.IsManuallyAdjusted);
+        Assert.Equal(3, await host.Context.GradeAdjustments.CountAsync());
+    }
+
+    private static async Task UndoLatestAdjustmentAsync(AuditScenarioHost host, string newValue)
+    {
+        var entryId = await host.Context.AuditEntries.Where(item => item.Action == AuditActions.GradeAdjusted && item.NewValue == newValue).Select(item => item.Id).SingleAsync();
+        host.As(AccessRole.DeanWithoutStaff);
+        await host.Service<IAuditQueryService>().UndoAsync(entryId, new UndoAuditEntryRequest { Reason = "Geri alındı" }, default);
+        host.As(AccessRole.DeanWhoIsStaff);
+    }
+
     private static async Task<Guid> AddSuggestionAsync(AuditScenarioHost host)
     {
         await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB"), ("B", "BA")), default);
