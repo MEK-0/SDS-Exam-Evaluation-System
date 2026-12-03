@@ -264,7 +264,7 @@ public sealed class AuditQueryTests
 
         var kinds = AuditActions.Undoable.Select(action => action switch
         {
-            AuditActions.GradeAdjusted => "grade",
+            AuditActions.GradeAdjusted or AuditActions.BonusApplied => "grade",
             AuditActions.CancellationApproved or AuditActions.CancellationRejected => "cancellation",
             _ => "match"
         }).Distinct().OrderBy(item => item).ToList();

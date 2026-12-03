@@ -112,6 +112,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         if (await dbContext.GradeAdjustments.AnyAsync(item => item.IdempotencyKey == request.IdempotencyKey || item.IdempotencyKey != null && item.IdempotencyKey.StartsWith(operationPrefix), cancellationToken)) return await GetAsync(examId, cancellationToken);
         var results = await dbContext.ExamResults.Where(item => resultIds.Contains(item.Id)).ToListAsync(cancellationToken);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        Guid? representativeId = null;
         foreach (var result in results)
         {
             var previous = result.AdjustedScore ?? result.RawScore ?? 0;
@@ -119,9 +120,11 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
             result.AdjustedScore = decimal.Round(next, 2, MidpointRounding.AwayFromZero);
             result.UpdatedAt = DateTime.UtcNow;
             await SyncFinalizedAsync(result, cancellationToken);
-            dbContext.GradeAdjustments.Add(new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.Bonus, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, IdempotencyKey = $"{operationPrefix}{result.Id}", Reason = reason, CreatedAt = DateTime.UtcNow });
+            var adjustment = new GradeAdjustment { Id = Guid.NewGuid(), ExamResultId = result.Id, UserId = GetUserId(), Type = GradeAdjustmentType.Bonus, Amount = result.AdjustedScore.Value - previous, PreviousScore = previous, NewScore = result.AdjustedScore.Value, IdempotencyKey = $"{operationPrefix}{result.Id}", Reason = reason, CreatedAt = DateTime.UtcNow };
+            dbContext.GradeAdjustments.Add(adjustment);
+            representativeId ??= adjustment.Id;
         }
-        await auditLog.WriteAsync(AuditActions.BonusApplied, "Exam", examId, null, $"Amount={FormatScore(request.Amount)};Students={results.Count}", reason, cancellationToken, new AuditContext(CourseId: data.Exam.CourseId));
+        await auditLog.WriteAsync(AuditActions.BonusApplied, AuditTargetTypes.GradeBonus, representativeId, null, $"Amount={FormatScore(request.Amount)};Students={results.Count}", reason, cancellationToken, new AuditContext(CourseId: data.Exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);

@@ -16,6 +16,11 @@ public interface IAuditLog
         AuditContext? context = null);
 }
 
+public static class AuditTargetTypes
+{
+    public const string GradeBonus = "GradeBonus";
+}
+
 public static class AuditActions
 {
     public const string AssistantAssigned = "CourseAssistantAssigned";
@@ -67,10 +72,12 @@ public static class AuditActions
     public const string UndoGradeAdjustment = "GradeAdjustmentUndone";
     public const string UndoMatchDecision = "StudentMatchDecisionUndone";
     public const string UndoCancellationDecision = "CancellationDecisionUndone";
+    public const string UndoGradeBonus = "GradeBonusUndone";
 
     public static readonly IReadOnlySet<string> Undoable = new HashSet<string>
     {
         GradeAdjusted,
+        BonusApplied,
         MatchCreated,
         MatchAbsent,
         MatchOpticalIgnored,

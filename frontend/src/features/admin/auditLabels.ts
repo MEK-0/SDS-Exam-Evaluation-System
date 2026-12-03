@@ -47,6 +47,7 @@ export const ACTION_LABELS: Record<string, string> = {
   OpticalTemplateBound: 'Optik şablon sınava bağlandı',
   OpticalTemplateCopied: 'Optik şablon kopyalandı',
   GradeAdjustmentUndone: 'Not düzeltmesi geri alındı',
+  GradeBonusUndone: 'Bonus geri alındı',
   StudentMatchDecisionUndone: 'Eşleştirme kararı geri alındı',
   CancellationDecisionUndone: 'İptal önerisi kararı geri alındı',
 };
@@ -59,6 +60,7 @@ export const TARGET_TYPE_LABELS: Record<string, string> = {
   ExamResult: 'Sınav sonucu',
   Faculty: 'Fakülte',
   GradeAdjustment: 'Not düzeltmesi',
+  GradeBonus: 'Bonus işlemi',
   GradingPolicy: 'Notlandırma yönetmeliği',
   GradingPolicyVersion: 'Notlandırma yönetmeliği sürümü',
   OpticalTemplate: 'Optik şablon',
