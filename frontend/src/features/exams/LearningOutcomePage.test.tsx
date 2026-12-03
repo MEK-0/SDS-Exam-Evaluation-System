@@ -185,3 +185,59 @@ describe('LearningOutcomePlaceholderPage outcome versions', () => {
     expect(screen.queryByRole('button', { name: 'Yeni Sürüme Geç' })).not.toBeInTheDocument();
   });
 });
+
+function sharedPage(): OutcomePage {
+  const base = page([1, 2, 3]);
+  const outcome = base.outcomes[0];
+  return {
+    ...base,
+    outcomes: [outcome, { ...outcome, id: 'o2', description: 'Çıktı 2', code: 'D.Ö.Ç.2' }, { ...outcome, id: 'o3', description: 'Çıktı 3', code: 'D.Ö.Ç.3' }],
+    questionMappings: [{ learningOutcomeId: 'o1', questionNumbers: [1], shares: [{ questionNumber: 1, sharePercent: 100 }] }],
+  };
+}
+
+describe('LearningOutcomePlaceholderPage puan payları', () => {
+  it('Y4_1_SharesMustTotalHundredBeforeSaveAndCompletion', async () => {
+    const user = userEvent.setup();
+    getPage.mockResolvedValue(sharedPage());
+    vi.mocked(examApi.saveOutcomeMappings).mockResolvedValue(sharedPage());
+    renderPage();
+    await user.click(await screen.findByRole('checkbox', { name: 'Çıktı 2 soru 1' }));
+    const complete = screen.getByRole('button', { name: 'Kaydet ve Analizi Gör' });
+    const save = screen.getAllByRole('button', { name: 'Kaydet' })[1];
+    expect(complete).toBeDisabled();
+    expect(save).toBeDisabled();
+    await user.type(screen.getByRole('textbox', { name: 'Çıktı 1 soru 1 puan payı' }), '70');
+    await user.type(screen.getByRole('textbox', { name: 'Çıktı 2 soru 1 puan payı' }), '20');
+    expect(screen.getByTestId('share-total-1')).toHaveTextContent('90');
+    expect(screen.getByRole('alert')).toHaveTextContent('Puan paylarının toplamı 100 olmayan sorular: 1.');
+    expect(complete).toBeDisabled();
+    await user.clear(screen.getByRole('textbox', { name: 'Çıktı 2 soru 1 puan payı' }));
+    await user.type(screen.getByRole('textbox', { name: 'Çıktı 2 soru 1 puan payı' }), '30');
+    expect(screen.getByTestId('share-total-1')).toHaveTextContent('100');
+    expect(complete).toBeEnabled();
+    await user.click(save);
+    await waitFor(() => expect(examApi.saveOutcomeMappings).toHaveBeenCalledWith('e1', [
+      { learningOutcomeId: 'o1', questionNumbers: [1], shares: [{ questionNumber: 1, sharePercent: 70 }] },
+      { learningOutcomeId: 'o2', questionNumbers: [1], shares: [{ questionNumber: 1, sharePercent: 30 }] },
+    ]));
+  });
+
+  it('Y4_1_EqualSplitShortcutGivesRemainderToFirstOutcome', async () => {
+    const user = userEvent.setup();
+    getPage.mockResolvedValue(sharedPage());
+    complete.mockResolvedValue(sharedPage());
+    renderPage();
+    await user.click(await screen.findByRole('checkbox', { name: 'Çıktı 3 soru 1' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Çıktı 2 soru 1' }));
+    await user.click(screen.getByRole('button', { name: 'Soru 1 paylarını eşit dağıt' }));
+    expect(screen.getByRole('textbox', { name: 'Çıktı 1 soru 1 puan payı' })).toHaveValue('33.34');
+    expect(screen.getByRole('textbox', { name: 'Çıktı 2 soru 1 puan payı' })).toHaveValue('33.33');
+    expect(screen.getByRole('textbox', { name: 'Çıktı 3 soru 1 puan payı' })).toHaveValue('33.33');
+    expect(screen.getByTestId('share-total-1')).toHaveTextContent('100');
+    await user.click(screen.getByRole('button', { name: 'Kaydet ve Analizi Gör' }));
+    await waitFor(() => expect(complete).toHaveBeenCalled());
+    const sent = complete.mock.calls[0][2];
+    expect(sent.flatMap(item => item.shares ?? []).map(item => item.sharePercent).sort()).toEqual([33.33, 33.33, 33.34]);
+  });
+});
