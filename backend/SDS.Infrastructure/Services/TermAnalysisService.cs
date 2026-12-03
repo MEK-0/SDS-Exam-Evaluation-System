@@ -65,6 +65,6 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
             .OrderBy(item => item.StudentNumber, StringComparer.Ordinal)
             .Select(item => new TermStudentResponse(item.StudentNumber, item.StudentName, item.MidtermScore, item.FinalScore, item.MakeUpScore, item.EffectiveExamScore, item.WeightedScore, item.LetterGrade, item.WeightedScore.HasValue ? "Değerlendirildi" : "Eksik veri"))
             .ToList();
-        return TermReportBuilder.BuildResponse(students, rows[0].MidtermWeight, rows[0].FinalWeight);
+        return TermReportBuilder.BuildResponse(students, rows[0].MidtermWeight, rows[0].FinalWeight) with { IsFrozen = true };
     }
 }

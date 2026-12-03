@@ -157,7 +157,7 @@ export interface AnalysisResponse { summary: AnalysisSummary; general: AnalysisG
 export interface OpenEndedSettings { examId: string; questionCount: number; maximumScore: number; updatedAt: string; }
 export interface TermAnalysisSummary { totalStudents: number; participatingStudents: number; weightedAverage: number | null; successRate: number | null; midtermAverage: number | null; finalAverage: number | null; makeUpAverage: number | null; effectiveExamLabel: string; midtermWeight: number; finalWeight: number; }
 export interface TermStudent { studentNumber: string; studentName: string; midtermScore: number | null; finalScore: number | null; makeUpScore: number | null; effectiveExamScore: number | null; weightedScore: number | null; letterGrade: string | null; status: string; }
-export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; }
+export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; }
 
 export type OpticalEncodingMode = 'Auto' | 'Utf8' | 'Windows1254';
 export interface OpticalTemplateVersion {

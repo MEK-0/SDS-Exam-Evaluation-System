@@ -40,11 +40,11 @@ function organization(status: TermStatus): Organization {
   };
 }
 
-function renderNotice() {
+function renderNotice(isFrozen: boolean) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <FrozenTermNotice courseId="c1" />
+      <FrozenTermNotice courseId="c1" isFrozen={isFrozen} />
     </QueryClientProvider>,
   );
 }
@@ -60,22 +60,37 @@ afterEach(() => authStore.clear());
 describe('FrozenTermNotice', () => {
   it.each<[TermStatus, string]>([['Closed', 'kapalı'], ['Archived', 'arşivlenmiş']])('KK7_Y6_12_%sTermShowsFrozenResultNotice', async (status, label) => {
     vi.mocked(organizationApi.getOrganization).mockResolvedValue(organization(status));
-    renderNotice();
-    expect(await screen.findByRole('status')).toHaveTextContent(`Sabitlenmiş sonuç: Bu dersin dönemi ${label}.`);
+    renderNotice(true);
+    expect(await screen.findByText(`Sabitlenmiş sonuç: Bu dersin dönemi ${label}.`, { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(`Sabitlenmiş sonuç: Bu dersin dönemi ${label}.`);
   });
 
   it('KK7_Y6_12_OpenTermShowsNoNotice', async () => {
     vi.mocked(organizationApi.getOrganization).mockResolvedValue(organization('Open'));
-    renderNotice();
+    renderNotice(false);
     await waitFor(() => expect(organizationApi.getOrganization).toHaveBeenCalled());
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('KK7_Y6_12_NonManagerDoesNotQueryOrganization', async () => {
     authStore.setSession('t', instructor());
-    renderNotice();
+    renderNotice(false);
     await waitFor(() => expect(courseApi.getCourse).toHaveBeenCalled());
     expect(organizationApi.getOrganization).not.toHaveBeenCalled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('KK7_Y6_12_CourseStaffSeesNoticeWhenReportIsFrozen', async () => {
+    authStore.setSession('t', instructor());
+    renderNotice(true);
+    expect(await screen.findByRole('status')).toHaveTextContent('Sabitlenmiş sonuç: Bu dersin dönemi sona ermiş.');
+    expect(organizationApi.getOrganization).not.toHaveBeenCalled();
+  });
+
+  it('KK7_Y6_12_ClosedTermWithoutFrozenRecordShowsNoNotice', async () => {
+    vi.mocked(organizationApi.getOrganization).mockResolvedValue(organization('Closed'));
+    renderNotice(false);
+    await waitFor(() => expect(organizationApi.getOrganization).toHaveBeenCalled());
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

@@ -230,6 +230,25 @@ public sealed class FinalizationTests
         Assert.Equal("AA", corrected.FinalizedLetterGrade);
     }
 
+    [Fact]
+    public async Task KK7_Y6_12_TermReportIsFrozenOnlyWhenReadFromStoredResults()
+    {
+        await using var setup = await TermPolicyFixture.CreateAsync();
+        await setup.CompleteExamAsync(setup.CourseId, ExamType.Midterm, ("111111111", 90m));
+        await setup.CompleteExamAsync(setup.CourseId, ExamType.Final, ("111111111", 90m));
+        Assert.False((await setup.TermReport.GetAsync(setup.CourseId, default))!.IsFrozen);
+
+        await setup.SetTermStatusAsync(setup.TermId, TermStatus.Closed);
+        Assert.False((await setup.TermReport.GetAsync(setup.CourseId, default))!.IsFrozen);
+
+        await setup.SetTermStatusAsync(setup.TermId, TermStatus.Open);
+        await setup.Organization.ChangeTermStatusAsync(setup.TermId, new ChangeTermStatusRequest { Status = TermStatus.Closed }, default);
+        Assert.True((await setup.TermReport.GetAsync(setup.CourseId, default))!.IsFrozen);
+
+        await setup.Organization.ChangeTermStatusAsync(setup.TermId, new ChangeTermStatusRequest { Status = TermStatus.Open }, default);
+        Assert.False((await setup.TermReport.GetAsync(setup.CourseId, default))!.IsFrozen);
+    }
+
     private static (string? Letter, decimal? Weighted) Row(SDS.Application.TermAnalysis.TermAnalysisResponse? report)
     {
         var student = report!.Students.Single();

@@ -1,19 +1,20 @@
-/* Kapalı veya arşiv dönemdeki ders raporunda sonuçların sabitlenmiş olduğunu bildirir. */
+/* Dönem raporu sabit kayıttan okunduğunda sonuçların sabitlenmiş olduğunu bildirir. */
 import { Lock } from 'lucide-react';
 import { canAccessManagement } from '../../app/permissions';
 import { useCourse } from '../../hooks/useCourses';
 import { useOrganization } from '../../hooks/useOrganization';
 import { authStore } from '../../services/authStore';
 
-export function FrozenTermNotice({ courseId }: { courseId: string }) {
+export function FrozenTermNotice({ courseId, isFrozen }: { courseId: string; isFrozen: boolean }) {
   const course = useCourse(courseId);
   const organization = useOrganization(canAccessManagement(authStore.getUser()));
   const term = (organization.data?.faculties ?? [])
     .flatMap(faculty => faculty.academicYears)
     .flatMap(year => year.terms)
     .find(item => item.id === course.data?.termId);
-  if (!term || term.status === 'Open') return null;
-  const status = term.status === 'Closed' ? 'kapalı' : 'arşivlenmiş';
+  if (!isFrozen) return null;
+  const labels = { Open: 'sona ermiş', Closed: 'kapalı', Archived: 'arşivlenmiş' };
+  const status = term ? labels[term.status] : 'sona ermiş';
   return (
     <p role="status" className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
       <Lock size={16} className="mt-0.5 shrink-0" />
