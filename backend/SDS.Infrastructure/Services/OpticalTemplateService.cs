@@ -12,27 +12,42 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
 {
     public async Task<IReadOnlyCollection<OpticalTemplateResponse>> GetAllAsync(CancellationToken cancellationToken)
     {
-        return await ListAsync(await GetVisibleFacultyIdsAsync(cancellationToken), cancellationToken);
+        var visibleFaculties = await GetVisibleFacultyIdsAsync(cancellationToken);
+        var deanFaculties = currentUser.Get().Id.HasValue
+            ? (await accessPolicy.GetManagementScopeAsync(cancellationToken)).DeanFacultyIds.ToList()
+            : [];
+        return await ListAsync(visibleFaculties, deanFaculties.Count > 0 ? deanFaculties : visibleFaculties, cancellationToken);
     }
 
     public async Task<IReadOnlyCollection<OpticalTemplateResponse>?> GetForCourseAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
         var facultyId = await dbContext.Courses.AsNoTracking().Where(item => item.Id == courseId).Select(item => (Guid?)item.Department.FacultyId).SingleOrDefaultAsync(cancellationToken);
-        return facultyId is null ? null : await ListAsync([facultyId.Value], cancellationToken);
+        return facultyId is null ? null : await ListAsync([facultyId.Value], [facultyId.Value], cancellationToken);
     }
 
-    private async Task<IReadOnlyCollection<OpticalTemplateResponse>> ListAsync(IReadOnlyCollection<Guid> facultyIds, CancellationToken cancellationToken)
+    private async Task<IReadOnlyCollection<OpticalTemplateResponse>> ListAsync(
+        IReadOnlyCollection<Guid> facultyIds,
+        IReadOnlyCollection<Guid> contextFacultyIds,
+        CancellationToken cancellationToken)
     {
         var templates = await dbContext.OpticalTemplates
             .AsNoTracking()
             .Include(item => item.Versions)
             .Where(item => item.FacultyId == null || facultyIds.Contains(item.FacultyId.Value))
-            .OrderByDescending(item => item.IsDefault)
-            .ThenBy(item => item.Name)
             .ToListAsync(cancellationToken);
         var facultyNames = await LoadFacultyNamesAsync(cancellationToken);
-        return templates.Select(item => ToResponse(item, facultyNames)).ToList();
+        var facultiesWithOwnDefault = templates.Where(item => item.IsDefault && item.FacultyId.HasValue).Select(item => item.FacultyId!.Value).ToHashSet();
+        var usesSystemDefault = contextFacultyIds.Count == 0 || contextFacultyIds.Any(item => !facultiesWithOwnDefault.Contains(item));
+        return templates
+            .Select(item =>
+            {
+                var isInContext = item.FacultyId.HasValue ? contextFacultyIds.Contains(item.FacultyId.Value) : usesSystemDefault;
+                return ToResponse(item, facultyNames) with { IsDefault = item.IsDefault && isInContext };
+            })
+            .OrderByDescending(item => item.IsDefault)
+            .ThenBy(item => item.Name, StringComparer.CurrentCulture)
+            .ToList();
     }
 
     public async Task<IReadOnlyCollection<OpticalTemplateVersionResponse>?> GetVersionsAsync(Guid templateId, CancellationToken cancellationToken)
@@ -57,8 +72,9 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         }
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        var makeDefault = request.IsDefault || !await dbContext.OpticalTemplates.AnyAsync(item => item.IsDefault, cancellationToken);
-        if (makeDefault) await ClearDefaultAsync(null, cancellationToken);
+        var makeDefault = request.IsDefault
+            || !await dbContext.OpticalTemplates.AnyAsync(item => item.IsDefault && (item.FacultyId == null || item.FacultyId == facultyId), cancellationToken);
+        if (makeDefault) await ClearDefaultAsync(facultyId, null, cancellationToken);
         var template = new OpticalTemplate
         {
             Id = Guid.NewGuid(),
@@ -92,7 +108,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         }
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        if (request.IsDefault && !template.IsDefault) await ClearDefaultAsync(template.Id, cancellationToken);
+        if (request.IsDefault && !template.IsDefault) await ClearDefaultAsync(template.FacultyId.Value, template.Id, cancellationToken);
         template.Name = name;
         if (request.IsDefault) template.IsDefault = true;
         var nextVersionNo = template.Versions.Max(item => item.VersionNo) + 1;
@@ -109,12 +125,16 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         await EnsureDeanAsync(cancellationToken);
         var template = await dbContext.OpticalTemplates.Include(item => item.Versions).SingleOrDefaultAsync(item => item.Id == templateId, cancellationToken);
         if (template is null || !IsVisible(template, await GetVisibleFacultyIdsAsync(cancellationToken))) return null;
+        if (template.FacultyId is null) throw new InvalidOperationException("Sistem şablonunun varsayılan işareti değiştirilemez. Fakültenizde varsayılan yapmak için şablonu fakültenize kopyalayın.");
+        var facultyId = template.FacultyId.Value;
+        var deanFaculties = (await accessPolicy.GetManagementScopeAsync(cancellationToken)).DeanFacultyIds;
+        if (!deanFaculties.Contains(facultyId)) return null;
         var facultyNames = await LoadFacultyNamesAsync(cancellationToken);
         if (template.IsDefault) return ToResponse(template, facultyNames);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        await ClearDefaultAsync(template.Id, cancellationToken);
+        await ClearDefaultAsync(facultyId, template.Id, cancellationToken);
         template.IsDefault = true;
-        await auditLog.WriteAsync(AuditActions.OpticalTemplateDefaultChanged, "OpticalTemplate", template.Id, null, "IsDefault=true", null, cancellationToken);
+        await auditLog.WriteAsync(AuditActions.OpticalTemplateDefaultChanged, "OpticalTemplate", template.Id, null, "IsDefault=true", null, cancellationToken, new AuditContext(FacultyId: facultyId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ToResponse(template, facultyNames);
@@ -182,11 +202,11 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
         return InfrastructureServiceSupport.ToResponse(exam, version);
     }
 
-    private async Task ClearDefaultAsync(Guid? exceptTemplateId, CancellationToken cancellationToken)
+    private async Task ClearDefaultAsync(Guid facultyId, Guid? exceptTemplateId, CancellationToken cancellationToken)
     {
         var exceptId = exceptTemplateId ?? Guid.Empty;
         var current = await dbContext.OpticalTemplates
-            .Where(item => item.IsDefault && item.Id != exceptId)
+            .Where(item => item.IsDefault && item.FacultyId == facultyId && item.Id != exceptId)
             .ToListAsync(cancellationToken);
         if (current.Count == 0) return;
         foreach (var item in current) item.IsDefault = false;

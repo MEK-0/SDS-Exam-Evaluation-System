@@ -127,7 +127,7 @@ function OpticalFormEditor({ template, baseTemplate, onSaved }: EditorProps) {
           <Input label="Form adı" value={name} disabled={readOnly} onChange={event => setName(event.target.value)} placeholder="Örn. Selçuk Standart Optik Form" required />
           <div className="flex flex-wrap items-center gap-3">
             {template?.isDefault ? <Badge tone="success">Aktif form</Badge> : null}
-            {template && !template.isDefault ? (
+            {template && !template.isDefault && !readOnly ? (
               <Button variant="secondary" onClick={() => setDefault.mutate(template.id)} disabled={setDefault.isPending}>Varsayılan yap</Button>
             ) : null}
             {!template ? (

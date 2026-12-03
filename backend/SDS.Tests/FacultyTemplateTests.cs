@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using SDS.Application.Admin;
 using SDS.Application.Exams;
 using SDS.Application.OpticalTemplates;
 using SDS.Domain.Entities;
@@ -97,6 +98,133 @@ public sealed class FacultyTemplateTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Templates(fixture, role).CopyAsync(fixture.TemplateId, new CopyOpticalTemplateRequest { Name = "Kopya " + role }, default));
         }
         Assert.Equal(1, await fixture.Context.OpticalTemplates.CountAsync());
+    }
+
+    [Fact]
+    public async Task K36_DeanDefaultOnlyAffectsOwnFacultyAndOthersFallBackToSystem()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        var foreignCourseId = await SeedSystemDefaultAndForeignCourseAsync(fixture);
+        var own = await CopyAsync(fixture, AccessRole.DeanWithoutStaff, "Kendi kopya");
+
+        await Templates(fixture, AccessRole.DeanWithoutStaff).SetDefaultAsync(own.Id, default);
+
+        Assert.Equal(own.Id, await DefaultExamTemplateAsync(fixture, fixture.CourseId));
+        Assert.Equal(fixture.TemplateId, await DefaultExamTemplateAsync(fixture, foreignCourseId));
+        var foreign = await CopyAsync(fixture, AccessRole.ForeignDean, "Yabancı kopya");
+        await Templates(fixture, AccessRole.ForeignDean).SetDefaultAsync(foreign.Id, default);
+        Assert.Equal(foreign.Id, await DefaultExamTemplateAsync(fixture, foreignCourseId));
+        Assert.Equal(own.Id, await DefaultExamTemplateAsync(fixture, fixture.CourseId));
+        Assert.True((await fixture.Context.OpticalTemplates.AsNoTracking().SingleAsync(item => item.Id == fixture.TemplateId)).IsDefault);
+        var audits = await fixture.Context.AuditEntries.AsNoTracking().Where(item => item.Action == SDS.Application.Security.AuditActions.OpticalTemplateDefaultChanged).ToListAsync();
+        Assert.Equal(fixture.OwnFacultyId, audits.Single(item => item.TargetId == own.Id).FacultyId);
+        Assert.Equal(fixture.ForeignFacultyId, audits.Single(item => item.TargetId == foreign.Id).FacultyId);
+    }
+
+    [Fact]
+    public async Task K36_CreatingDefaultTemplateDoesNotAffectOtherFaculty()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        var foreignCourseId = await SeedSystemDefaultAndForeignCourseAsync(fixture);
+        var request = Layout("Kendi varsayılan");
+        request.IsDefault = true;
+
+        var created = await Templates(fixture, AccessRole.DeanWithoutStaff).CreateAsync(request, default);
+
+        Assert.True(created.IsDefault);
+        Assert.Equal(created.Id, await DefaultExamTemplateAsync(fixture, fixture.CourseId));
+        Assert.Equal(fixture.TemplateId, await DefaultExamTemplateAsync(fixture, foreignCourseId));
+    }
+
+    [Fact]
+    public async Task K36_SystemTemplateDefaultFlagCannotBeChanged()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        await SeedSystemDefaultAndForeignCourseAsync(fixture);
+        TestOpticalTemplates.AddVersion(fixture.Context);
+        await fixture.Context.SaveChangesAsync();
+        var otherSystemId = await fixture.Context.OpticalTemplates.AsNoTracking().Where(item => item.FacultyId == null && !item.IsDefault).Select(item => item.Id).SingleAsync();
+
+        foreach (var role in new[] { AccessRole.DeanWithoutStaff, AccessRole.ForeignDean })
+        {
+            foreach (var templateId in new[] { fixture.TemplateId, otherSystemId })
+            {
+                var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Templates(fixture, role).SetDefaultAsync(templateId, default));
+                Assert.Contains("Sistem", error.Message);
+            }
+        }
+
+        var flags = await fixture.Context.OpticalTemplates.AsNoTracking().ToDictionaryAsync(item => item.Id, item => item.IsDefault);
+        Assert.True(flags[fixture.TemplateId]);
+        Assert.False(flags[otherSystemId]);
+    }
+
+    [Fact]
+    public async Task K36_ListShowsEffectiveDefaultForFacultyContext()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        var foreignCourseId = await SeedSystemDefaultAndForeignCourseAsync(fixture);
+        var own = await CopyAsync(fixture, AccessRole.DeanWithoutStaff, "Kendi kopya");
+        await Templates(fixture, AccessRole.DeanWithoutStaff).SetDefaultAsync(own.Id, default);
+        var responsible = Templates(fixture, AccessRole.Responsible);
+
+        var ownList = await responsible.GetForCourseAsync(fixture.CourseId, default);
+        var foreignList = await responsible.GetForCourseAsync(foreignCourseId, default);
+        var ownDeanList = await Templates(fixture, AccessRole.DeanWithoutStaff).GetAllAsync(default);
+        var foreignDeanList = await Templates(fixture, AccessRole.ForeignDean).GetAllAsync(default);
+
+        Assert.Equal(own.Id, ownList!.Single(item => item.IsDefault).Id);
+        Assert.Equal(fixture.TemplateId, foreignList!.Single(item => item.IsDefault).Id);
+        Assert.Equal(own.Id, ownDeanList.Single(item => item.IsDefault).Id);
+        Assert.Equal(fixture.TemplateId, foreignDeanList.Single(item => item.IsDefault).Id);
+    }
+
+    [Fact]
+    public async Task K36_OpticalFormSettingsNeverTouchOtherFacultyDefault()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        await SeedSystemDefaultAndForeignCourseAsync(fixture);
+        var own = await CopyAsync(fixture, AccessRole.DeanWithoutStaff, "Kendi kopya");
+        await Templates(fixture, AccessRole.DeanWithoutStaff).SetDefaultAsync(own.Id, default);
+        var request = new UpdateOpticalSystemSettingsRequest { StudentNumberStart = 0, StudentNumberLength = 7, BookletTypeStart = 7, BookletTypeLength = 1, AnswersStart = 8, AnswersLength = 12, EncodingName = "utf-8" };
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Admin(fixture, AccessRole.ForeignDean).UpdateOpticalSettingsAsync(request, default));
+
+        Assert.Equal(fixture.TemplateId, (await Admin(fixture, AccessRole.ForeignDean).GetOpticalSettingsAsync(default)).Id);
+        Assert.Equal(1, await fixture.Context.OpticalTemplateVersions.CountAsync(item => item.OpticalTemplateId == own.Id));
+        var foreign = await CopyAsync(fixture, AccessRole.ForeignDean, "Yabancı kopya");
+        await Templates(fixture, AccessRole.ForeignDean).SetDefaultAsync(foreign.Id, default);
+        Assert.Equal(foreign.Id, (await Admin(fixture, AccessRole.ForeignDean).UpdateOpticalSettingsAsync(request, default)).Id);
+        Assert.Equal(own.Id, (await Admin(fixture, AccessRole.DeanWithoutStaff).GetOpticalSettingsAsync(default)).Id);
+        Assert.Equal(1, await fixture.Context.OpticalTemplateVersions.CountAsync(item => item.OpticalTemplateId == own.Id));
+    }
+
+    private static async Task<Guid> SeedSystemDefaultAndForeignCourseAsync(AccessFixture fixture)
+    {
+        var system = await fixture.Context.OpticalTemplates.SingleAsync(item => item.Id == fixture.TemplateId);
+        system.IsDefault = true;
+        var course = new Course { Id = Guid.NewGuid(), Code = "YBN101", Name = "Yabancı ders", AcademicYearId = fixture.AcademicYearId, DepartmentId = fixture.ForeignDepartmentId, TermId = fixture.TermId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        fixture.Context.Courses.Add(course);
+        fixture.Context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = fixture.UserId(AccessRole.Responsible), Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
+        await fixture.Context.SaveChangesAsync();
+        return course.Id;
+    }
+
+    private static async Task<OpticalTemplateResponse> CopyAsync(AccessFixture fixture, AccessRole role, string name)
+    {
+        return (await Templates(fixture, role).CopyAsync(fixture.TemplateId, new CopyOpticalTemplateRequest { Name = name }, default))!;
+    }
+
+    private static async Task<Guid> DefaultExamTemplateAsync(AccessFixture fixture, Guid courseId)
+    {
+        var exams = new ExamService(fixture.Context, fixture.Policy(AccessRole.Responsible));
+        var exam = await exams.CreateExamAsync(courseId, new CreateExamRequest { ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice }, default);
+        return exam!.OpticalTemplateId;
+    }
+
+    private static AdminService Admin(AccessFixture fixture, AccessRole role)
+    {
+        return new AdminService(fixture.Context, fixture.User(role), fixture.Policy(role), new AuditLog(fixture.Context, fixture.User(role)));
     }
 
     private static OpticalTemplateService Templates(AccessFixture fixture, AccessRole role)

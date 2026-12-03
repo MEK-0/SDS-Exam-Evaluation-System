@@ -167,6 +167,14 @@ describe('OpticalFormPanel', () => {
     await waitFor(() => expect(api.copyOpticalTemplate).toHaveBeenCalledWith('s1', { name: 'Fakülte Kopyası', facultyId: undefined }));
   });
 
+  it('K36_SystemTemplateHidesSetDefaultButton', async () => {
+    getTemplates.mockResolvedValue([{ ...template('s1', 'Sistem Formu', false, 41, 30), facultyId: null, facultyName: '', isSystem: true }]);
+    renderPanel();
+    await screen.findByRole('button', { name: /Sistem Formu/ });
+    expect(screen.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Varsayılan yap' })).not.toBeInTheDocument();
+  });
+
   it('T2_Y6_11_ShowsTemplateVersionHistory', async () => {
     const current = template('t1', 'Selçuk Standart Optik Form', true, 41, 30).currentVersion;
     vi.mocked(api.getOpticalTemplateVersions).mockResolvedValue([{ ...current, createdByName: 'Dekan Kullanıcı' }]);

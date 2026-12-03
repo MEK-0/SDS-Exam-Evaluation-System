@@ -13,9 +13,20 @@ public sealed class OpticalTemplateSeeder(SdsDbContext dbContext)
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
         var seeds = await ReadSeedsAsync(cancellationToken);
-        var hasDefault = await dbContext.OpticalTemplates.AnyAsync(item => item.IsDefault, cancellationToken);
+        var hasDefault = await dbContext.OpticalTemplates.AnyAsync(item => item.IsDefault && item.FacultyId == null, cancellationToken);
         var existingNames = await dbContext.OpticalTemplates.Select(item => item.Name).ToListAsync(cancellationToken);
         var changed = false;
+        var defaultName = seeds.FirstOrDefault(item => item.Varsayilan)?.Ad;
+        if (!hasDefault && defaultName is not null)
+        {
+            var systemTemplate = await dbContext.OpticalTemplates.SingleOrDefaultAsync(item => item.Name == defaultName && item.FacultyId == null, cancellationToken);
+            if (systemTemplate is not null)
+            {
+                systemTemplate.IsDefault = true;
+                hasDefault = true;
+                changed = true;
+            }
+        }
         foreach (var seed in seeds.Where(item => !existingNames.Contains(item.Ad)))
         {
             var makeDefault = seed.Varsayilan && !hasDefault;

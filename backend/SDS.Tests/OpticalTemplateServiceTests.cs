@@ -41,7 +41,7 @@ public sealed class OpticalTemplateServiceTests
     [Fact]
     public async Task KK4_K11_SetDefaultClearsPrevious()
     {
-        await using var setup = await CreateSetupAsync(seed: true);
+        await using var setup = await CreateSetupAsync(seed: true, ownSeededTemplates: true);
         var service = setup.TemplateService(setup.AdminId, UserRole.Admin);
         var sample = (await service.GetAllAsync(default)).Single(item => item.Name == SampleLayoutName);
         var result = await service.SetDefaultAsync(sample.Id, default);
@@ -246,6 +246,21 @@ public sealed class OpticalTemplateServiceTests
         await new OpticalTemplateSeeder(setup.Context).SeedAsync(default);
         Assert.Equal(2, await setup.Context.OpticalTemplates.CountAsync());
         Assert.Equal(2, await setup.Context.OpticalTemplateVersions.CountAsync());
+    }
+
+    [Fact]
+    public async Task K36_SeederRestoresMissingSystemDefault()
+    {
+        await using var setup = await CreateSetupAsync(seed: true);
+        var standard = await setup.Context.OpticalTemplates.SingleAsync(item => item.Name == StandardName);
+        standard.IsDefault = false;
+        await setup.Context.SaveChangesAsync();
+
+        await new OpticalTemplateSeeder(setup.Context).SeedAsync(default);
+
+        var systemDefault = await setup.Context.OpticalTemplates.AsNoTracking().SingleAsync(item => item.IsDefault && item.FacultyId == null);
+        Assert.Equal(StandardName, systemDefault.Name);
+        Assert.Equal(2, await setup.Context.OpticalTemplates.CountAsync());
     }
 
     [Fact]

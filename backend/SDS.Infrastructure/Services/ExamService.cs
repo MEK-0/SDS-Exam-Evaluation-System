@@ -59,7 +59,7 @@ public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPoli
         var templates = dbContext.OpticalTemplates.AsNoTracking().Where(item => item.FacultyId == null || item.FacultyId == facultyId);
         var template = templateId.HasValue
             ? await templates.SingleOrDefaultAsync(item => item.Id == templateId.Value, cancellationToken)
-            : await templates.SingleOrDefaultAsync(item => item.IsDefault, cancellationToken);
+            : await templates.Where(item => item.IsDefault).OrderBy(item => item.FacultyId == null).FirstOrDefaultAsync(cancellationToken);
         if (template is null)
         {
             throw templateId.HasValue
