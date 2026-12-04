@@ -67,4 +67,18 @@ describe('OpenEndedExamPage', () => {
     await user.click(screen.getAllByRole('button', { name: 'Kaydet' })[1]);
     await waitFor(() => expect(examApi.saveOpenEndedGrade).toHaveBeenCalledWith('e1', 's1', 90, false, 'Yeniden okuma'));
   });
+
+  it('KK7_Y2_30_CompletedCorrectionCanBeRevertedToStoredRawScore', async () => {
+    vi.mocked(examApi.getGrades).mockResolvedValue({ ...grades, isFinalized: true, finalizedAt: '2026-02-01T00:00:00Z' });
+    vi.mocked(examApi.saveOpenEndedGrade).mockResolvedValue(grades);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Ali Veli');
+    await user.clear(screen.getByRole('textbox'));
+    await user.type(screen.getByRole('textbox'), '85');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await user.type(await screen.findByLabelText('Gerekçe'), 'İlk nota dönüş');
+    await user.click(screen.getAllByRole('button', { name: 'Kaydet' })[1]);
+    await waitFor(() => expect(examApi.saveOpenEndedGrade).toHaveBeenCalledWith('e1', 's1', 85, false, 'İlk nota dönüş'));
+  });
 });

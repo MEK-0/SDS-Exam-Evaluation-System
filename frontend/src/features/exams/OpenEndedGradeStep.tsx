@@ -75,9 +75,11 @@ function TotalScoreTable({ examId }: { examId: string }) {
       setPending({ studentId: row.importedStudentId, rawScore: null, isAbsent: true });
       return;
     }
-    const rawScore = parseScore(drafts[row.importedStudentId] ?? '');
+    const draft = drafts[row.importedStudentId];
+    const rawScore = parseScore(draft ?? (row.rawScore === null ? '' : String(row.rawScore)));
     if (rawScore === null || !Number.isFinite(rawScore)) return;
-    if (row.status === 'Graded' && row.rawScore === rawScore) return;
+    const retypedAfterCompletion = isFinalized && draft !== undefined;
+    if (row.status === 'Graded' && row.rawScore === rawScore && !retypedAfterCompletion) return;
     save.reset();
     setPending({ studentId: row.importedStudentId, rawScore, isAbsent: false });
   };
@@ -118,6 +120,7 @@ function TotalScoreTable({ examId }: { examId: string }) {
         </label>
       </div>
       {isFinalized && <FinalizedNotice finalizedAt={finalizedAt} description="Toplu not yükleme kapalıdır; notları gerekçeli olarak tek tek düzeltin." />}
+      {isFinalized && <p className="mt-3 text-sm text-slate-500">Ham not, sınav tamamlanırken kaydedilen değerdir; sonraki düzeltmeler nihai notta görünür. İlk nota dönmek için aynı değeri yeniden yazıp kaydedin.</p>}
       {rows.length === 0 ? (
         <EmptyState title="Öğrenci bulunamadı" description="Önce sınıf listesini yükleyin." />
       ) : (

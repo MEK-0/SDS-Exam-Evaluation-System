@@ -215,4 +215,17 @@ describe('GradeEditingPage', () => {
     renderPage();
     await waitFor(() => expect(examApi.calculateGrades).toHaveBeenCalledTimes(1));
   });
+
+  it('KK7_Y2_30_CompletedOpenEndedCorrectionCanBeRevertedToStoredRawScore', async () => {
+    getGrades.mockResolvedValue({ ...response(0, [row({ rawScore: 85, adjustedScore: 95, scaledScore: null })]), isFinalized: true, finalizedAt: '2026-02-01T00:00:00Z' });
+    vi.mocked(examApi.saveOpenEndedGrade).mockResolvedValue(response(0, [row({ rawScore: 85 })]));
+    const user = userEvent.setup();
+    renderPage('&mode=open-ended');
+    await screen.findByText('Ali Veli');
+    const input = screen.getByDisplayValue('85');
+    await user.clear(input);
+    await user.type(input, '85');
+    await user.tab();
+    expect(await screen.findByRole('dialog', { name: 'Not Değişikliği Gerekçesi' })).toBeInTheDocument();
+  });
 });
