@@ -11,9 +11,10 @@ public static class QuestionPaperFileInspector
     public const int MaximumFileSize = 10 * 1024 * 1024;
     private const int MaximumZipEntryCount = 1000;
     private const long MaximumZipExpandedSize = 30 * 1024 * 1024;
-    private const long MaximumPdfExpandedSize = 100 * 1024 * 1024;
+    public const long MaximumPdfExpandedSize = 100 * 1024 * 1024;
     private const int MaximumXmlDepth = 100;
-    private const string TooLargeContentMessage = "Dosya açıldığında izin verilen boyutu aşıyor; yüklenmedi.";
+    public const string TooLargeContentMessage = "Dosya açıldığında izin verilen boyutu aşıyor; yüklenmedi.";
+    private const string UnverifiableWordMessage = "Word dosyası bozuk ya da desteklenmeyen yapıda; güvenlik denetimi tamamlanamadığı için ayrıştırılamadı.";
 
     public static QuestionPaperFormat Inspect(byte[] content, string fileName)
     {
@@ -30,20 +31,27 @@ public static class QuestionPaperFileInspector
         if (!string.Equals(extension, ".docx", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Soru dosyası yalnızca .pdf veya .docx uzantılı olabilir.");
         if (IsCompoundFile(content) && content.AsSpan().IndexOf(Encoding.Unicode.GetBytes("EncryptedPackage")) >= 0) return QuestionPaperFormat.Docx;
         if (!content.AsSpan().StartsWith("PK\u0003\u0004"u8)) throw new ArgumentException("Dosya içeriği Word (.docx) biçiminde değil.");
-        EnsureArchiveIsSafe(content);
+        var violation = AuditArchive(content).Violation;
+        if (violation is not null) throw new ArgumentException(violation);
         return QuestionPaperFormat.Docx;
     }
 
     public static bool IsCompoundFile(byte[] content) => content.AsSpan().StartsWith(new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 });
 
-    private static void EnsureArchiveIsSafe(byte[] content)
+    public static string? FindArchiveProblem(byte[] content)
+    {
+        var audit = AuditArchive(content);
+        return audit.Violation ?? audit.Unverifiable;
+    }
+
+    private static ArchiveAudit AuditArchive(byte[] content)
     {
         try
         {
             using var stream = new MemoryStream(content, writable: false);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-            if (archive.Entries.Count > MaximumZipEntryCount) throw new ArgumentException(TooLargeContentMessage);
-            if (archive.Entries.All(item => item.FullName != "word/document.xml")) throw new ArgumentException("Dosya içeriği Word (.docx) biçiminde değil.");
+            if (archive.Entries.Count > MaximumZipEntryCount) return new ArchiveAudit(TooLargeContentMessage, null);
+            if (archive.Entries.All(item => item.FullName != "word/document.xml")) return new ArchiveAudit("Dosya içeriği Word (.docx) biçiminde değil.", null);
             long total = 0;
             var buffer = new byte[81920];
             foreach (var entry in archive.Entries)
@@ -54,32 +62,50 @@ public static class QuestionPaperFileInspector
                 while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     total += read;
-                    if (total > MaximumZipExpandedSize) throw new ArgumentException(TooLargeContentMessage);
+                    if (total > MaximumZipExpandedSize) return new ArchiveAudit(TooLargeContentMessage, null);
                     expanded.Write(buffer, 0, read);
                 }
 
-                if (entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) EnsureXmlDepth(expanded);
+                var audit = AuditXmlPart(expanded);
+                if (audit is not null) return audit;
             }
+
+            return new ArchiveAudit(null, null);
         }
-        catch (InvalidDataException)
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
         {
+            return new ArchiveAudit(null, UnverifiableWordMessage);
         }
     }
 
-    private static void EnsureXmlDepth(MemoryStream content)
+    private static ArchiveAudit? AuditXmlPart(MemoryStream part)
     {
-        content.Position = 0;
+        part.Position = 0;
         try
         {
-            using var reader = XmlReader.Create(content, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            using var reader = XmlReader.Create(part, new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
             while (reader.Read())
             {
-                if (reader.Depth > MaximumXmlDepth) throw new ArgumentException("Dosya yapısı izin verilen iç içe geçme sınırını aşıyor; yüklenmedi.");
+                if (reader.Depth > MaximumXmlDepth) return new ArchiveAudit("Dosya yapısı izin verilen iç içe geçme sınırını aşıyor; yüklenmedi.", null);
             }
+
+            return null;
         }
-        catch (XmlException)
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
         {
+            return LooksLikeXml(part.GetBuffer().AsSpan(0, (int)part.Length)) ? new ArchiveAudit(null, UnverifiableWordMessage) : null;
         }
+    }
+
+    private static bool LooksLikeXml(ReadOnlySpan<byte> content)
+    {
+        foreach (var value in content)
+        {
+            if (value is 0xEF or 0xBB or 0xBF or 0xFE or 0xFF or 0x00 or 0x09 or 0x0A or 0x0D or 0x20) continue;
+            return value == (byte)'<';
+        }
+
+        return false;
     }
 
     private static void EnsurePdfStreamsAreBounded(byte[] content)
@@ -110,4 +136,6 @@ public static class QuestionPaperFileInspector
             }
         }
     }
+
+    private sealed record ArchiveAudit(string? Violation, string? Unverifiable);
 }

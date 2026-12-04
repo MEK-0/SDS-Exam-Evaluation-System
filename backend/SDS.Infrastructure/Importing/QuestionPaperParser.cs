@@ -28,9 +28,10 @@ public sealed class QuestionPaperParser : IQuestionPaperParser
     {
         var lines = new List<PaperLine>();
         var warnings = new List<string>();
+        var filters = new BoundedPdfFilterProvider();
         try
         {
-            using var document = PdfDocument.Open(content);
+            using var document = PdfDocument.Open(content, new ParsingOptions { FilterProvider = filters });
             if (document.NumberOfPages > MaximumPageCount) return QuestionPaperParseResult.Failed($"Dosya {MaximumPageCount} sayfa sınırını aşıyor.");
             var characters = 0;
             for (var number = 1; number <= document.NumberOfPages; number++)
@@ -53,13 +54,14 @@ public sealed class QuestionPaperParser : IQuestionPaperParser
         }
         catch (PdfDocumentEncryptedException)
         {
-            return QuestionPaperParseResult.Failed("PDF dosyası parola korumalı olduğu için ayrıştırılamadı.");
+            return QuestionPaperParseResult.Failed(filters.Problem ?? "PDF dosyası parola korumalı olduğu için ayrıştırılamadı.");
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return QuestionPaperParseResult.Failed("PDF dosyası bozuk ya da desteklenmeyen yapıda olduğu için ayrıştırılamadı.");
+            return QuestionPaperParseResult.Failed(filters.Problem ?? "PDF dosyası bozuk ya da desteklenmeyen yapıda olduğu için ayrıştırılamadı.");
         }
 
+        if (filters.Problem is not null) return QuestionPaperParseResult.Failed(filters.Problem);
         if (lines.Count == 0) return QuestionPaperParseResult.Failed("Dosyadan metin çıkarılamadı (taranmış görsel olabilir).", warnings);
         return QuestionPaperTextParser.Parse(lines, warnings);
     }
@@ -67,6 +69,8 @@ public sealed class QuestionPaperParser : IQuestionPaperParser
     private static QuestionPaperParseResult ParseDocx(byte[] content, CancellationToken cancellationToken)
     {
         if (QuestionPaperFileInspector.IsCompoundFile(content)) return QuestionPaperParseResult.Failed("Word dosyası parola korumalı olduğu için ayrıştırılamadı.");
+        var problem = QuestionPaperFileInspector.FindArchiveProblem(content);
+        if (problem is not null) return QuestionPaperParseResult.Failed(problem);
         var lines = new List<PaperLine>();
         var warnings = new List<string>();
         try
