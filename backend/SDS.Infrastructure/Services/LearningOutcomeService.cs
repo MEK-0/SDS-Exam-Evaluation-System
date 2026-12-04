@@ -299,13 +299,28 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
             .ToList();
     }
 
+    private async Task EnsureQuestionScoresCompleteAsync(Exam exam, CancellationToken cancellationToken)
+    {
+        var questions = exam.AnswerKey?.Questions;
+        if (questions is null || questions.Count == 0 || questions.Any(item => item.Points <= 0)) return;
+        var missingCount = await dbContext.ExamImports
+            .Where(item => item.ExamId == exam.Id)
+            .SelectMany(item => item.ImportedStudents)
+            .CountAsync(student => !dbContext.ExamResults.Any(result => result.ImportedStudentId == student.Id && (result.Status == GradeStatus.Graded || result.Status == GradeStatus.Absent)), cancellationToken);
+        if (missingCount > 0) throw new InvalidOperationException($"{missingCount} öğrencinin soru puanları eksik. Puanları tamamlayın ya da öğrenciyi sınava girmedi olarak işaretleyin.");
+    }
+
     private async Task ValidatePreviousStepsAsync(Exam exam, CancellationToken cancellationToken)
     {
-        if (exam.EvaluationType == EvaluationType.OpenEnded) return;
+        if (exam.EvaluationType == EvaluationType.OpenEnded)
+        {
+            await EnsureQuestionScoresCompleteAsync(exam, cancellationToken);
+            return;
+        }
         if (!await dbContext.ExamImports.AnyAsync(item => item.ExamId == exam.Id, cancellationToken)) throw new InvalidOperationException("Sınavı tamamlamak için dosya yükleme adımını tamamlamalısınız.");
         if (exam.AnswerKey is null || exam.AnswerKey.Status != AnswerKeyStatus.Validated) throw new InvalidOperationException("Sınavı tamamlamak için cevap anahtarını doğrulamalısınız.");
         if (!exam.MatchingConfirmed) throw new InvalidOperationException("Sınavı tamamlamak için veri eşleştirmesini onaylamalısınız.");
         var statuses = await dbContext.ExamResults.Where(item => item.ExamId == exam.Id).Select(item => item.Status).ToListAsync(cancellationToken);
-        if (statuses.Count == 0 || statuses.Contains(GradeStatus.NotEntered)) throw new InvalidOperationException("Sınavı tamamlamak için not hesaplamasını tamamlamalısınız.");
+        if (statuses.Count == 0 || statuses.Contains(GradeStatus.NotEntered) || statuses.Contains(GradeStatus.Incomplete)) throw new InvalidOperationException("Sınavı tamamlamak için not hesaplamasını tamamlamalısınız.");
     }
 }

@@ -1,10 +1,12 @@
-// Açık uçlu sınav ayarları ve ham not giriş modellerini tanımlar.
+// Açık uçlu sınav ayarları, ham not ve soru puanı giriş modellerini tanımlar.
 using System.ComponentModel.DataAnnotations;
+using SDS.Application.Common;
 using SDS.Application.Grades;
+using SDS.Domain.Entities;
 
 namespace SDS.Application.OpenEnded;
 
-public sealed record OpenEndedSettingsResponse(Guid ExamId, int QuestionCount, decimal MaximumScore, DateTime UpdatedAt);
+public sealed record OpenEndedSettingsResponse(Guid ExamId, int QuestionCount, decimal MaximumScore, DateTime UpdatedAt, IReadOnlyList<decimal>? QuestionPoints = null);
 
 public sealed class SaveOpenEndedSettingsRequest
 {
@@ -12,6 +14,20 @@ public sealed class SaveOpenEndedSettingsRequest
     public int QuestionCount { get; set; }
 
     public decimal MaximumScore { get; set; }
+
+    public List<decimal>? QuestionPoints { get; set; }
+
+    public bool DistributeEqually { get; set; }
+
+    public bool ConfirmScoreReset { get; set; }
+}
+
+public sealed record ScoreResetConfirmationResponse(int EnteredStudentCount);
+
+public sealed class ScoreResetConfirmationRequiredException(ScoreResetConfirmationResponse details)
+    : ConfirmationRequiredException($"{details.EnteredStudentCount} öğrencinin girilmiş puanı silinecek. Soru ayarlarını değiştirmek için onay verin; onay verilmeden hiçbir değişiklik yapılmadı.", details)
+{
+    public ScoreResetConfirmationResponse Details { get; } = details;
 }
 
 public sealed class OpenEndedGradeRequest
@@ -26,10 +42,44 @@ public sealed class OpenEndedGradeRequest
 
 public sealed record OpenEndedGradeImportResponse(GradesResponse Grades, int ImportedCount, IReadOnlyCollection<string> Issues);
 
+public sealed class QuestionScoreInput
+{
+    public int QuestionNumber { get; set; }
+
+    public decimal? Points { get; set; }
+}
+
+public sealed class StudentQuestionScoresInput
+{
+    public Guid ImportedStudentId { get; set; }
+
+    [Required]
+    public List<QuestionScoreInput> Scores { get; set; } = [];
+}
+
+public sealed class SaveQuestionScoresRequest
+{
+    [Required]
+    public List<StudentQuestionScoresInput> Students { get; set; } = [];
+
+    public string Reason { get; set; } = string.Empty;
+}
+
+public sealed record QuestionMaximumResponse(int QuestionNumber, decimal MaximumPoints);
+
+public sealed record StudentQuestionScoreResponse(int QuestionNumber, decimal? Points);
+
+public sealed record StudentScoreRowResponse(Guid ImportedStudentId, string StudentNumber, string StudentName, GradeStatus Status, IReadOnlyList<StudentQuestionScoreResponse> Scores, decimal EnteredTotal, decimal? RawScore, decimal? AdjustedScore);
+
+public sealed record QuestionScoreSheetResponse(Guid ExamId, decimal MaximumScore, bool IsFinalized, IReadOnlyList<QuestionMaximumResponse> Questions, IReadOnlyList<StudentScoreRowResponse> Students);
+
 public interface IOpenEndedService
 {
     Task<OpenEndedSettingsResponse?> GetSettingsAsync(Guid examId, CancellationToken cancellationToken);
     Task<OpenEndedSettingsResponse?> SaveSettingsAsync(Guid examId, SaveOpenEndedSettingsRequest request, CancellationToken cancellationToken);
     Task<GradesResponse?> SaveGradeAsync(Guid examId, Guid studentId, OpenEndedGradeRequest request, CancellationToken cancellationToken);
     Task<OpenEndedGradeImportResponse?> ImportGradesAsync(Guid examId, Stream content, string fileName, CancellationToken cancellationToken);
+    Task<QuestionScoreSheetResponse?> GetQuestionScoresAsync(Guid examId, CancellationToken cancellationToken);
+    Task<QuestionScoreSheetResponse?> SaveQuestionScoresAsync(Guid examId, SaveQuestionScoresRequest request, CancellationToken cancellationToken);
+    Task<byte[]?> GetQuestionScoreTemplateAsync(Guid examId, CancellationToken cancellationToken);
 }

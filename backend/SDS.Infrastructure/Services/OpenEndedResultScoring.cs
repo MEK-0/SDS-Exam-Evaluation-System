@@ -19,7 +19,7 @@ internal static class OpenEndedResultScoring
             && result.ScaledScore == OpenEndedScoreCalculator.Scale(rawScore, maximumScore);
     }
 
-    public static void ApplyDraftEntry(ExamResult result, decimal rawScore, decimal maximumScore)
+    public static void ApplyRawScore(ExamResult result, decimal rawScore, decimal maximumScore)
     {
         if (HasSameRawScore(result, rawScore, maximumScore)) return;
         result.AdjustedScore = AdjustedFor(result, rawScore, maximumScore);

@@ -83,7 +83,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var result = await dbContext.ExamResults.Include(item => item.Exam).SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == importedStudentId, cancellationToken);
         if (result is null) throw new KeyNotFoundException("Öğrenci notu bulunamadı.");
         if (result.Status == GradeStatus.Absent) throw new InvalidOperationException("Sınava girmeyen öğrencinin notu düzenlenemez.");
-        if (result.Status == GradeStatus.NotEntered) throw new InvalidOperationException("Öğrencinin notu henüz hesaplanmadı; önce puanları hesaplayın.");
+        if (result.Status is GradeStatus.NotEntered or GradeStatus.Incomplete) throw new InvalidOperationException("Öğrencinin notu henüz hesaplanmadı; önce puanları hesaplayın.");
         var next = decimal.Round(request.AdjustedScore, 2, MidpointRounding.AwayFromZero);
         if (result.AdjustedScore == next) return await GetAsync(examId, cancellationToken);
         var previous = result.AdjustedScore ?? result.RawScore ?? 0;

@@ -1,4 +1,6 @@
 // Dosya ayrıştırma sonuçlarını ve import önizleme modellerini tanımlar.
+using SDS.Application.Common;
+
 namespace SDS.Application.Imports;
 
 public sealed record OpticalFormConfigurationInput(
@@ -30,7 +32,7 @@ public sealed record OpticalRecordResponse(Guid Id, int LineNumber, string Stude
 public sealed record GradeRemovalConfirmationResponse(int GradedStudentCount, int UngradedStudentCount);
 
 public sealed class GradeRemovalConfirmationRequiredException(GradeRemovalConfirmationResponse details)
-    : InvalidOperationException($"{details.GradedStudentCount} öğrencinin notu var, silinsin mi? Bu öğrenciler listeden çıkacak; onay verilmeden hiçbir değişiklik yapılmadı.")
+    : ConfirmationRequiredException($"{details.GradedStudentCount} öğrencinin notu var, silinsin mi? Bu öğrenciler listeden çıkacak; onay verilmeden hiçbir değişiklik yapılmadı.", details)
 {
     public GradeRemovalConfirmationResponse Details { get; } = details;
 }

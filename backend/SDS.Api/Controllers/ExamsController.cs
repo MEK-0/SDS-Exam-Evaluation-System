@@ -380,6 +380,28 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
         return response is null ? NotFound(ApiResponse<GradesResponse>.Fail("Sınav veya öğrenci bulunamadı.")) : Ok(ApiResponse<GradesResponse>.Ok(response, "Ham not kaydedildi."));
     }
 
+    [HttpGet("exams/{examId:guid}/open-ended/question-scores")]
+    public async Task<ActionResult<ApiResponse<QuestionScoreSheetResponse>>> GetOpenEndedQuestionScores(Guid examId, CancellationToken cancellationToken)
+    {
+        var response = await openEndedService.GetQuestionScoresAsync(examId, cancellationToken);
+        return response is null ? NotFound(ApiResponse<QuestionScoreSheetResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<QuestionScoreSheetResponse>.Ok(response));
+    }
+
+    [HttpPut("exams/{examId:guid}/open-ended/question-scores")]
+    [AuditedMutation]
+    public async Task<ActionResult<ApiResponse<QuestionScoreSheetResponse>>> SaveOpenEndedQuestionScores(Guid examId, SaveQuestionScoresRequest request, CancellationToken cancellationToken)
+    {
+        var response = await openEndedService.SaveQuestionScoresAsync(examId, request, cancellationToken);
+        return response is null ? NotFound(ApiResponse<QuestionScoreSheetResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<QuestionScoreSheetResponse>.Ok(response, "Soru puanları kaydedildi."));
+    }
+
+    [HttpGet("exams/{examId:guid}/open-ended/question-scores/template")]
+    public async Task<IActionResult> GetOpenEndedQuestionScoreTemplate(Guid examId, CancellationToken cancellationToken)
+    {
+        var response = await openEndedService.GetQuestionScoreTemplateAsync(examId, cancellationToken);
+        return response is null ? NotFound(ApiResponse<object>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : File(response, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "soru-puani-sablonu.xlsx");
+    }
+
     [HttpPost("exams/{examId:guid}/open-ended/grades/import")]
     [AuditedMutation]
     public async Task<ActionResult<ApiResponse<OpenEndedGradeImportResponse>>> ImportOpenEndedGrades(Guid examId, IFormFile? file, CancellationToken cancellationToken)

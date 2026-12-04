@@ -242,6 +242,13 @@ internal static class AuditScenarios
             var studentId = await host.Context.ImportedStudents.Where(item => item.ExamImport.ExamId == examId).Select(item => item.Id).SingleAsync();
             await host.ActAsync(() => host.Controller<ExamsController>().SaveOpenEndedGrade(examId, studentId, new OpenEndedGradeRequest { RawScore = 75, Reason = Reason }, default));
         },
+        ["ExamsController.SaveOpenEndedQuestionScores"] = async host =>
+        {
+            var examId = await host.AddOpenEndedExamAsync(true);
+            await host.Service<IOpenEndedService>().SaveSettingsAsync(examId, new SaveOpenEndedSettingsRequest { QuestionCount = 2, MaximumScore = 100, DistributeEqually = true }, default);
+            var studentId = await host.Context.ImportedStudents.Where(item => item.ExamImport.ExamId == examId).Select(item => item.Id).SingleAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().SaveOpenEndedQuestionScores(examId, new SaveQuestionScoresRequest { Reason = Reason, Students = [new StudentQuestionScoresInput { ImportedStudentId = studentId, Scores = [new QuestionScoreInput { QuestionNumber = 1, Points = 40 }] }] }, default));
+        },
         ["ExamsController.ImportOpenEndedGrades"] = async host =>
         {
             var examId = await host.AddOpenEndedExamAsync(true);

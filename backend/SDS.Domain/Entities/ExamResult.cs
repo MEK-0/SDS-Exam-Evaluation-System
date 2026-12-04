@@ -28,5 +28,6 @@ public enum GradeStatus
 {
     Graded,
     Absent,
-    NotEntered
+    NotEntered,
+    Incomplete
 }

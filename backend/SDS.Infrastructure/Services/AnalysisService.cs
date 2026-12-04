@@ -39,6 +39,17 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         var questions = workbook.Worksheets.Add("Soru Analizi");
         WriteHeader(questions, new[] { "Soru", "Başarı Oranı", "Doğru", "Katılan" });
         for (var index = 0; index < analysis.Questions.Count; index++) { var row = analysis.Questions.ElementAt(index); questions.Cell(index + 2, 1).Value = row.QuestionNumber; questions.Cell(index + 2, 2).Value = row.SuccessRate / 100m; questions.Cell(index + 2, 2).Style.NumberFormat.Format = "0.00%"; questions.Cell(index + 2, 3).Value = row.CorrectCount; questions.Cell(index + 2, 4).Value = row.ParticipatingCount; }
+        if (analysis.Questions.Any(item => item.MaximumPoints.HasValue))
+        {
+            questions.Cell(1, 5).Value = "Azami Puan";
+            questions.Cell(1, 6).Value = "Ortalama Puan";
+            for (var index = 0; index < analysis.Questions.Count; index++)
+            {
+                var row = analysis.Questions.ElementAt(index);
+                if (row.MaximumPoints.HasValue) questions.Cell(index + 2, 5).Value = row.MaximumPoints.Value;
+                if (row.AverageScore.HasValue) questions.Cell(index + 2, 6).Value = row.AverageScore.Value;
+            }
+        }
         var outcomes = workbook.Worksheets.Add("Öğrenme Çıktıları");
         WriteHeader(outcomes, new[] { "#", "Öğrenme Çıktısı", "Eşleşen Sorular", "Başarı Oranı", "Dağıtılan Puan" });
         for (var index = 0; index < analysis.LearningOutcomes.Count; index++) { var row = analysis.LearningOutcomes.ElementAt(index); outcomes.Cell(index + 2, 1).Value = index + 1; outcomes.Cell(index + 2, 2).Value = row.Description; outcomes.Cell(index + 2, 3).Value = string.Join(", ", row.Shares.Select(FormatShare)); if (row.SuccessRate.HasValue) { outcomes.Cell(index + 2, 4).Value = row.SuccessRate.Value / 100m; outcomes.Cell(index + 2, 4).Style.NumberFormat.Format = "0.00%"; } outcomes.Cell(index + 2, 5).Value = row.DistributedPoints; outcomes.Cell(index + 2, 5).Style.NumberFormat.Format = "0.00"; }
@@ -58,7 +69,8 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         var outcomes = await dbContext.QuestionLearningOutcomes.AsNoTracking().Include(item => item.LearningOutcome).Include(item => item.ExamQuestion).Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         var mappings = await dbContext.BookletQuestionMappings.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         if (answerKey is null || imports is null) throw new InvalidOperationException("Sınav analiz verileri henüz tamamlanmamış.");
-        return new AnalysisData(exam, answerKey, imports.ImportedStudents.ToList(), imports.OpticalExamRecords.Where(item => item.IsValid && !item.IsAnswerKey).ToList(), matches, results, outcomes, mappings.ToLookup(item => item.BookletId));
+        var questionScores = await dbContext.StudentQuestionScores.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
+        return new AnalysisData(exam, answerKey, imports.ImportedStudents.ToList(), imports.OpticalExamRecords.Where(item => item.IsValid && !item.IsAnswerKey).ToList(), matches, results, outcomes, mappings.ToLookup(item => item.BookletId), questionScores.ToLookup(item => item.ExamQuestionId));
     }
 
     private static AnalysisResponse Build(AnalysisData data, Guid? selectedStudentId)
@@ -86,12 +98,26 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         foreach (var logical in data.AnswerKey.Questions.OrderBy(item => item.CanonicalQuestionNumber))
         {
             var booklets = data.AnswerKey.Booklets.SelectMany(item => item.Questions.Where(question => question.Status == ExamQuestionStatus.Active && BookletMappingResolver.ReferenceNumber(item, question, data.Mappings) == logical.CanonicalQuestionNumber).Select(question => (item.BookletCode, question))).ToList();
+            if (logical.Source == QuestionScoreSource.Manual && logical.Points > 0 && data.AnswerKey.Booklets.All(item => item.Questions.All(question => question.ExamQuestionId != logical.Id)))
+            {
+                rows.Add(BuildManualQuestion(data, logical, graded));
+                continue;
+            }
             if (booklets.Count == 0) continue;
             var correct = 0; var participating = 0;
             foreach (var result in graded) if (matches.TryGetValue(result.ImportedStudentId, out var match) && match.OpticalExamRecord is not null && booklets.FirstOrDefault(item => item.BookletCode.Equals(match.OpticalExamRecord.BookletType, StringComparison.OrdinalIgnoreCase)).question is { } question) { participating++; var answer = AnswerAt(match.OpticalExamRecord.Answers, question.DisplayQuestionNumber); if (IsCorrect(answer, question.AcceptedAnswers)) correct++; }
             rows.Add(new QuestionAnalysisResponse(logical.CanonicalQuestionNumber, participating == 0 ? 0 : decimal.Round(correct * 100m / participating, 2), correct, participating));
         }
         return rows;
+    }
+
+    private static QuestionAnalysisResponse BuildManualQuestion(AnalysisData data, ExamQuestion question, IReadOnlyCollection<ExamResult> graded)
+    {
+        var participants = graded.Select(item => item.ImportedStudentId).ToHashSet();
+        var earned = data.QuestionScores[question.Id].Where(item => participants.Contains(item.ImportedStudentId)).Select(item => item.Points).ToList();
+        var successRate = earned.Count == 0 ? 0 : decimal.Round(earned.Sum() * 100m / (question.Points * earned.Count), 2);
+        var average = earned.Count == 0 ? (decimal?)null : decimal.Round(earned.Average(), 2);
+        return new QuestionAnalysisResponse(question.CanonicalQuestionNumber, successRate, earned.Count(item => item == question.Points), earned.Count, question.Points, average);
     }
 
     private static List<LearningOutcomeAnalysisResponse> BuildOutcomes(AnalysisData data, IReadOnlyCollection<QuestionAnalysisResponse> questionRows)
@@ -156,5 +182,5 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     private static string Format(decimal? value) => value?.ToString("0.##") ?? "—";
     private static void WriteHeader(IXLWorksheet sheet, IReadOnlyCollection<string> headers) { for (var index = 0; index < headers.Count; index++) sheet.Cell(1, index + 1).Value = headers.ElementAt(index); sheet.Row(1).Style.Font.Bold = true; }
 
-    private sealed record AnalysisData(Exam Exam, ExamAnswerKey AnswerKey, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<OpticalExamRecord> OpticalRecords, IReadOnlyCollection<StudentMatch> Matches, IReadOnlyCollection<ExamResult> Results, IReadOnlyCollection<QuestionLearningOutcome> Outcomes, ILookup<Guid, BookletQuestionMapping> Mappings);
+    private sealed record AnalysisData(Exam Exam, ExamAnswerKey AnswerKey, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<OpticalExamRecord> OpticalRecords, IReadOnlyCollection<StudentMatch> Matches, IReadOnlyCollection<ExamResult> Results, IReadOnlyCollection<QuestionLearningOutcome> Outcomes, ILookup<Guid, BookletQuestionMapping> Mappings, ILookup<Guid, StudentQuestionScore> QuestionScores);
 }

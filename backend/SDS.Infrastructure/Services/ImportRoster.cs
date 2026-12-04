@@ -14,8 +14,11 @@ internal sealed class ImportRoster
     private readonly List<ExamResult> results;
     private readonly List<ProjectGradeImport> projectGrades;
 
-    private ImportRoster(SdsDbContext dbContext, Exam exam, List<ExamResult> results, List<ProjectGradeImport> projectGrades)
+    private readonly List<StudentQuestionScore> questionScores;
+
+    private ImportRoster(SdsDbContext dbContext, Exam exam, List<ExamResult> results, List<ProjectGradeImport> projectGrades, List<StudentQuestionScore> questionScores)
     {
+        this.questionScores = questionScores;
         this.dbContext = dbContext;
         this.exam = exam;
         this.results = results;
@@ -26,7 +29,8 @@ internal sealed class ImportRoster
     {
         var results = await dbContext.ExamResults.Include(item => item.Adjustments).Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken);
         var projectGrades = await dbContext.ProjectGradeImports.Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken);
-        return new ImportRoster(dbContext, exam, results, projectGrades);
+        var questionScores = await dbContext.StudentQuestionScores.Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken);
+        return new ImportRoster(dbContext, exam, results, projectGrades, questionScores);
     }
 
     public GradeRemovalConfirmationResponse EnsureRemovalConfirmed(IReadOnlyCollection<ImportedStudent> removed, bool confirmed)
@@ -43,6 +47,7 @@ internal sealed class ImportRoster
         var ids = removed.Select(item => item.Id).ToHashSet();
         dbContext.ExamResults.RemoveRange(results.Where(item => ids.Contains(item.ImportedStudentId)));
         dbContext.ProjectGradeImports.RemoveRange(projectGrades.Where(item => ids.Contains(item.ImportedStudentId)));
+        dbContext.StudentQuestionScores.RemoveRange(questionScores.Where(item => ids.Contains(item.ImportedStudentId)));
         if (summary.GradedStudentCount > 0)
         {
             await auditLog.WriteAsync(AuditActions.GradedStudentsRemoved, "Exam", exam.Id, $"GradedStudents={summary.GradedStudentCount}", null, null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
@@ -80,6 +85,7 @@ internal sealed class ImportRoster
     private bool HasEnteredGrade(ImportedStudent student)
     {
         if (projectGrades.Any(item => item.ImportedStudentId == student.Id)) return true;
+        if (questionScores.Any(item => item.ImportedStudentId == student.Id)) return true;
         var result = results.SingleOrDefault(item => item.ImportedStudentId == student.Id);
         if (result is null) return false;
         if (result.Adjustments.Count > 0 || result.ManualScore != 0) return true;

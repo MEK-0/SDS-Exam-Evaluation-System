@@ -53,6 +53,7 @@ public sealed class CompletedExamWriteLockTests
         ["ExamsController.ImportOpenEndedGrades"] = exams => exams.ImportOpenEndedGradesAsync(),
         ["ExamsController.SaveOpenEndedGrade#newResult"] = exams => exams.OpenEnded.SaveGradeAsync(exams.OpenExamId, exams.OpenStudentWithoutResultId, new OpenEndedGradeRequest { RawScore = 50, Reason = "Sonradan giriş" }, default),
         ["ExamsController.SaveOpenEndedGrade#absent"] = exams => exams.OpenEnded.SaveGradeAsync(exams.OpenExamId, exams.OpenStudentId, new OpenEndedGradeRequest { IsAbsent = true, Reason = "Durum değişikliği" }, default),
+        ["ExamsController.SaveOpenEndedQuestionScores#newResult"] = exams => exams.OpenEnded.SaveQuestionScoresAsync(exams.OpenExamId, new SaveQuestionScoresRequest { Reason = "Sonradan giriş", Students = [new StudentQuestionScoresInput { ImportedStudentId = exams.OpenStudentWithoutResultId, Scores = [new QuestionScoreInput { QuestionNumber = 1, Points = 10 }] }] }, default),
         ["OpticalTemplatesController.BindToExam"] = exams => exams.Templates.BindToExamAsync(exams.ExamId, exams.OtherTemplateId, default)
     };
 
@@ -355,6 +356,7 @@ public sealed class CompletedExamWriteLockTests
             lines.AddRange((await context.StudentMatches.AsNoTracking().ToListAsync()).Select(item => $"match|{item.Id}|{item.Status}|{item.MatchType}"));
             lines.AddRange((await context.ExamResults.AsNoTracking().ToListAsync()).Select(item => $"result|{item.Id}|{item.Status}|{item.RawScore}|{item.AdjustedScore}|{item.FinalizedScore}"));
             lines.AddRange((await context.GradeAdjustments.AsNoTracking().ToListAsync()).Select(item => $"adjustment|{item.Id}"));
+            lines.AddRange((await context.StudentQuestionScores.AsNoTracking().ToListAsync()).Select(item => $"question-score|{item.Id}|{item.Points}"));
             lines.AddRange((await context.ProjectGradeImports.AsNoTracking().ToListAsync()).Select(item => $"project|{item.Id}|{item.ProjectScore}"));
             lines.AddRange((await context.BookletQuestionMappings.AsNoTracking().ToListAsync()).Select(item => $"booklet-map|{item.Id}"));
             lines.AddRange((await context.QuestionLearningOutcomes.AsNoTracking().ToListAsync()).Select(item => $"outcome-map|{item.Id}"));
