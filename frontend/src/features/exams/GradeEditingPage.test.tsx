@@ -145,7 +145,7 @@ describe('GradeEditingPage', () => {
     const user = userEvent.setup();
     renderPage('&mode=open-ended');
     await screen.findByText('Ali Veli');
-    const input = screen.getByDisplayValue('100');
+    const input = screen.getByDisplayValue('120');
     await user.clear(input);
     await user.type(input, '80');
     await user.tab();
@@ -185,7 +185,8 @@ describe('GradeEditingPage', () => {
     const user = userEvent.setup();
     renderPage('&mode=open-ended');
     await screen.findByText('Ali Veli');
-    await user.click(screen.getByDisplayValue('95'));
+    expect(screen.getByText('95')).toBeInTheDocument();
+    await user.click(screen.getByDisplayValue('85'));
     await user.tab();
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(screen.queryByRole('dialog', { name: 'Not Değişikliği Gerekçesi' })).not.toBeInTheDocument();

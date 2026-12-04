@@ -94,11 +94,16 @@ interface BuildInputOptions {
   allowMultipleAnswers: boolean;
   manualPoints: string[];
   booklets: BookletState[];
+  openPoints?: string[];
+  confirmScoreReset?: boolean;
 }
 
 export function buildAnswerKeyInput(options: BuildInputOptions): UpdateAnswerKeyInput {
   const { maximumScore, questionCount, dynamicScoring, allowMultipleAnswers, manualPoints, booklets } = options;
-  const even = maximumScore / questionCount;
+  const { openPoints, confirmScoreReset } = options;
+  const mixed = openPoints !== undefined;
+  const openTotal = mixed ? openPoints.reduce((total, value) => total + parsePoint(value), 0) : 0;
+  const even = (maximumScore - openTotal) / questionCount;
   return {
     maximumScore,
     questionCount,
@@ -109,7 +114,7 @@ export function buildAnswerKeyInput(options: BuildInputOptions): UpdateAnswerKey
       canonicalQuestionNumber: index + 1,
       points: dynamicScoring ? even : parsePoint(manualPoints[index] ?? '0'),
       status: 'Active',
-      ...(dynamicScoring ? {} : { source: 'Manual' as const }),
+      ...(dynamicScoring || mixed ? {} : { source: 'Manual' as const }),
     })),
     booklets: booklets.map(booklet => ({
       bookletCode: booklet.bookletCode,
@@ -121,5 +126,7 @@ export function buildAnswerKeyInput(options: BuildInputOptions): UpdateAnswerKey
         cancellationPolicy: question.cancellationPolicy,
       })),
     })),
+    ...(mixed ? { manualQuestions: openPoints.map(value => ({ points: parsePoint(value) })) } : {}),
+    ...(confirmScoreReset ? { confirmScoreReset: true } : {}),
   };
 }

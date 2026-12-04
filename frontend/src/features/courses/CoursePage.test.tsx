@@ -1,6 +1,7 @@
 /* Ders sayfasında Dönem Değerlendirme kartının termEvaluationAvailable alanına bağlı açılmasını doğrular. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as courseApi from '../../services/courseApi';
@@ -82,5 +83,16 @@ describe('CoursePage term evaluation', () => {
     const button = (await screen.findByText('Dönem Değerlendirme')).closest('button');
     expect(button).toBeDisabled();
     expect(screen.getByText('Vize ile final ya da bütünleme tamamlandığında açılır.')).toBeInTheDocument();
+  });
+
+  it('Y1_3_K24_ExamTypeModalCreatesMixedDraft', async () => {
+    getCourse.mockResolvedValue(course(false));
+    vi.mocked(examApi.createExam).mockResolvedValue({ ...exam('e3', 'Midterm', 'Draft'), evaluationType: 'Mixed' });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click((await screen.findAllByRole('button', { name: 'Sınav işlemleri' }))[0]);
+    await user.click(screen.getByRole('menuitem', { name: 'Yeni Sınav Girişi' }));
+    await user.click(screen.getByRole('button', { name: 'Karma' }));
+    await waitFor(() => expect(examApi.createExam).toHaveBeenCalledWith('c1', { examType: 'Midterm', evaluationType: 'Mixed' }));
   });
 });

@@ -48,7 +48,8 @@ describe('OpenEndedExamPage', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Ali Veli');
-    expect(screen.getByRole('textbox')).toHaveValue('95');
+    expect(screen.getByRole('textbox')).toHaveValue('85');
+    expect(screen.getByRole('cell', { name: '95' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(screen.queryByRole('dialog', { name: 'Not Değişikliği Gerekçesi' })).not.toBeInTheDocument();
     expect(examApi.saveOpenEndedGrade).not.toHaveBeenCalled();
