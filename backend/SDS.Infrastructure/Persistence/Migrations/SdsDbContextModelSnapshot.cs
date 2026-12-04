@@ -1407,6 +1407,82 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("QuestionLearningOutcomes");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.QuestionPaperApproval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("QuestionPaperVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("QuestionsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuestionPaperVersionId", "ApprovedAt");
+
+                    b.ToTable("QuestionPaperApprovals");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.QuestionPaperVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<bool>("IsParseable")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ParseError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UploadedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "VersionNo")
+                        .IsUnique();
+
+                    b.ToTable("QuestionPaperVersions");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.RoleAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2254,6 +2330,28 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("ExamQuestion");
 
                     b.Navigation("LearningOutcome");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.QuestionPaperApproval", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.QuestionPaperVersion", "QuestionPaperVersion")
+                        .WithMany()
+                        .HasForeignKey("QuestionPaperVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("QuestionPaperVersion");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.QuestionPaperVersion", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.RoleAssignment", b =>

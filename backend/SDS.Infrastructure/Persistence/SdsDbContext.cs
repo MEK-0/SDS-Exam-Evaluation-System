@@ -44,6 +44,8 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<GradingPolicyVersion> GradingPolicyVersions => Set<GradingPolicyVersion>();
     public DbSet<ExamAnswerKeyVersion> ExamAnswerKeyVersions => Set<ExamAnswerKeyVersion>();
     public DbSet<TermResult> TermResults => Set<TermResult>();
+    public DbSet<QuestionPaperVersion> QuestionPaperVersions => Set<QuestionPaperVersion>();
+    public DbSet<QuestionPaperApproval> QuestionPaperApprovals => Set<QuestionPaperApproval>();
     public DbSet<CourseAssessmentPlanVersion> CourseAssessmentPlanVersions => Set<CourseAssessmentPlanVersion>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -453,6 +455,23 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.MaximumScore).HasPrecision(8, 2);
             entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.HasOne(item => item.Exam).WithMany().HasForeignKey(item => item.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<QuestionPaperVersion>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.ExamId, item.VersionNo }).IsUnique();
+            entity.Property(item => item.FileName).HasMaxLength(200).IsRequired();
+            entity.Property(item => item.Format).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Content).IsRequired();
+            entity.Property(item => item.ParseError).HasMaxLength(500);
+            entity.HasOne(item => item.Exam).WithMany().HasForeignKey(item => item.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<QuestionPaperApproval>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.QuestionPaperVersionId, item.ApprovedAt });
+            entity.Property(item => item.QuestionsJson).IsRequired();
+            entity.HasOne(item => item.QuestionPaperVersion).WithMany().HasForeignKey(item => item.QuestionPaperVersionId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<TermResult>(entity =>
         {
