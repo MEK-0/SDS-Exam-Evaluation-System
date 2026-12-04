@@ -1,5 +1,6 @@
 // Denetim kaydı işlem ve hedef türü değerlerini Türkçe etiketlere çevirir.
 export const ACTION_LABELS: Record<string, string> = {
+  AssessmentPlanChanged: 'Değerlendirme planı değişti',
   CourseAssistantAssigned: 'Ders asistanı atandı',
   CourseAssistantRemoved: 'Ders asistanı kaldırıldı',
   CourseResponsibleAssigned: 'Ders sorumlusu atandı',
@@ -60,6 +61,7 @@ export const ACTION_LABELS: Record<string, string> = {
 export const TARGET_TYPE_LABELS: Record<string, string> = {
   CancellationSuggestion: 'İptal önerisi',
   Course: 'Ders',
+  CourseAssessmentPlanVersion: 'Değerlendirme planı sürümü',
   Department: 'Bölüm',
   Exam: 'Sınav',
   ExamResult: 'Sınav sonucu',

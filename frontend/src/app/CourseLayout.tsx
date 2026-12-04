@@ -2,10 +2,11 @@
 import type { PropsWithChildren } from 'react';
 import { useParams } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
+import { EXAM_TYPE_LABELS } from '../features/exams/examTypes';
 import { useCourse } from '../hooks/useCourses';
 import type { BreadcrumbItem } from '../types/models';
 
-const examTypeLabels: Record<string, string> = { Midterm: 'Vize', Final: 'Final', MakeUp: 'Bütünleme' };
+const examTypeLabels: Record<string, string> = EXAM_TYPE_LABELS;
 
 export function buildCourseBreadcrumbs(courseId: string, courseName: string, examType: string | undefined, step: string | undefined): BreadcrumbItem[] {
   const items: BreadcrumbItem[] = [{ label: courseName, href: step || examType ? `/course/${courseId}` : undefined }];

@@ -71,7 +71,43 @@ export interface DepartmentNode { id: string; facultyId: string; name: string; h
 export interface FacultyNode { id: string; name: string; deans: OrganizationUserRef[]; departments: DepartmentNode[]; academicYears: AcademicYearNode[]; }
 export interface Organization { faculties: FacultyNode[]; }
 export interface AcademicYear { id: string; name: string; isActive: boolean; }
-export type ExamType = 'Midterm' | 'Final' | 'MakeUp';
+export type ExamType = 'Midterm' | 'Final' | 'MakeUp' | 'Project' | 'Homework' | 'Practice' | 'Quiz';
+export type PlanMakeUpRule = 'FacultyRule' | 'ReplacesFinal' | 'OnlyIfHigher';
+export type ComponentCombineRule = 'Average' | 'Latest';
+export interface AssessmentPlanWeights {
+  midtermWeight: number;
+  finalWeight: number;
+  projectWeight: number;
+  homeworkWeight: number;
+  practiceWeight: number;
+  quizWeight: number;
+}
+export interface SaveAssessmentPlanInput extends AssessmentPlanWeights {
+  makeUpRule: PlanMakeUpRule;
+  combineRule: ComponentCombineRule;
+  reason: string;
+}
+export interface AssessmentPlanVersion extends AssessmentPlanWeights {
+  id: string;
+  versionNo: number;
+  makeUpRule: PlanMakeUpRule;
+  combineRule: ComponentCombineRule;
+  reason: string;
+  createdAt: string;
+  createdByName: string;
+}
+export interface AssessmentPlan extends AssessmentPlanWeights {
+  courseId: string;
+  isDefault: boolean;
+  versionId: string | null;
+  versionNo: number;
+  makeUpRule: PlanMakeUpRule;
+  effectiveMakeUpPolicy: MakeUpPolicy;
+  combineRule: ComponentCombineRule;
+  canEdit: boolean;
+  isLocked: boolean;
+  versions: AssessmentPlanVersion[];
+}
 export type EvaluationType = 'MultipleChoice' | 'OpenEnded' | 'Mixed';
 export interface Exam { id: string; courseId: string; examType: ExamType; evaluationType: EvaluationType; status: 'Draft' | 'Completed'; createdAt: string; opticalTemplateId: string; opticalTemplateName: string; opticalTemplateVersionId: string; opticalTemplateVersionNo: number; }
 export interface OpticalRecordPreview { lineNumber: number; studentNumber: string; studentName: string; bookletType: string; answers: string; isValid: boolean; errorMessage: string | null; isAnswerKey: boolean; examTypeValue: string; }
@@ -193,9 +229,10 @@ export interface QuestionScoreSheet {
   students: StudentScoreRow[];
   conflictCount: number;
 }
-export interface TermAnalysisSummary { totalStudents: number; participatingStudents: number; weightedAverage: number | null; successRate: number | null; midtermAverage: number | null; finalAverage: number | null; makeUpAverage: number | null; effectiveExamLabel: string; midtermWeight: number; finalWeight: number; }
-export interface TermStudent { studentNumber: string; studentName: string; midtermScore: number | null; finalScore: number | null; makeUpScore: number | null; effectiveExamScore: number | null; weightedScore: number | null; letterGrade: string | null; status: string; }
-export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; outcomeNotice?: OutcomeDefinitionNotice | null; }
+export interface TermAnalysisSummary { totalStudents: number; participatingStudents: number; weightedAverage: number | null; successRate: number | null; midtermAverage: number | null; finalAverage: number | null; makeUpAverage: number | null; effectiveExamLabel: string; midtermWeight: number; finalWeight: number; neverAttendedStudents?: number | null; }
+export interface TermStudent { studentNumber: string; studentName: string; midtermScore: number | null; finalScore: number | null; makeUpScore: number | null; effectiveExamScore: number | null; weightedScore: number | null; letterGrade: string | null; status: string; projectScore?: number | null; homeworkScore?: number | null; practiceScore?: number | null; quizScore?: number | null; neverAttended?: boolean | null; }
+export interface TermComponent { component: ExamType; weight: number; average: number | null; }
+export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; outcomeNotice?: OutcomeDefinitionNotice | null; components?: TermComponent[] | null; }
 export interface OutcomeDefinitionNotice { message: string; exams: Array<{ examType: ExamType; versionNo: number }>; }
 
 export type OpticalEncodingMode = 'Auto' | 'Utf8' | 'Windows1254';

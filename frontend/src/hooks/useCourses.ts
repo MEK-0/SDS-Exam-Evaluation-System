@@ -1,6 +1,7 @@
 /* Ders ve akademik yıl sorgularını TanStack Query ile sunar. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { addAssistant, createCourse, getAcademicYears, getAssistantCandidates, getCourse, getCourses, getCourseStaff, openTermCourses, removeAssistant } from '../services/courseApi';
+import { addAssistant, createCourse, getAcademicYears, getAssessmentPlan, getAssistantCandidates, getCourse, getCourses, getCourseStaff, openTermCourses, removeAssistant, saveAssessmentPlan } from '../services/courseApi';
+import type { SaveAssessmentPlanInput } from '../types/api';
 
 export function useCourses() { return useQuery({ queryKey: ['courses'], queryFn: getCourses, retry: false }); }
 export function useCourse(courseId: string) { return useQuery({ queryKey: ['courses', courseId], queryFn: () => getCourse(courseId), enabled: Boolean(courseId), retry: false }); }
@@ -36,5 +37,17 @@ export function useAssistantCandidates(courseId: string, search: string) {
     queryFn: () => getAssistantCandidates(courseId, search),
     enabled: Boolean(courseId) && search.length >= ASSISTANT_SEARCH_MIN_LENGTH,
     retry: false,
+  });
+}
+
+export function useAssessmentPlan(courseId: string) {
+  return useQuery({ queryKey: ['courses', courseId, 'assessment-plan'], queryFn: () => getAssessmentPlan(courseId), enabled: Boolean(courseId), retry: false });
+}
+
+export function useSaveAssessmentPlan(courseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveAssessmentPlanInput) => saveAssessmentPlan(courseId, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses'] }),
   });
 }

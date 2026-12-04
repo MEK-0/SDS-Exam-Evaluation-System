@@ -4,9 +4,9 @@ import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { useChangeOutcomeSet, useCourseOutcomeSet } from '../../hooks/useCatalog';
-import type { ChangeOutcomeSetResult, ExamType } from '../../types/api';
+import type { ChangeOutcomeSetResult } from '../../types/api';
+import { EXAM_TYPE_LABELS } from './examTypes';
 
-const EXAM_TYPE_LABELS: Record<ExamType, string> = { Midterm: 'Vize', Final: 'Final', MakeUp: 'Bütünleme' };
 
 export function OutcomeSetPanel({ courseId }: { courseId: string }) {
   const outcomeSet = useCourseOutcomeSet(courseId, true);
