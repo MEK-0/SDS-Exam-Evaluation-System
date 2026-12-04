@@ -37,8 +37,11 @@ public sealed class TermAnalysisServiceTests
         await setup.AddExamAsync(ExamType.Final, ExamStatus.Completed, 1, ("111111111", 50m));
         await setup.AddExamAsync(ExamType.Final, ExamStatus.Draft, 2, ("111111111", 100m));
         var report = await setup.Service(setup.InstructorId).GetAsync(setup.CourseId, default);
-        Assert.Equal(50m, report!.Students.Single().FinalScore);
-        Assert.Equal(50m, report.Summary.WeightedAverage);
+        var student = report!.Students.Single();
+        Assert.Null(student.FinalScore);
+        Assert.Null(student.WeightedScore);
+        Assert.Equal("Eksik veri", student.Status);
+        Assert.Null(report.Summary.WeightedAverage);
     }
 
     [Fact]
@@ -49,7 +52,7 @@ public sealed class TermAnalysisServiceTests
         await setup.AddExamAsync(ExamType.Midterm, ExamStatus.Completed, 3, ("111111111", 60m));
         await setup.AddExamAsync(ExamType.Final, ExamStatus.Completed, 1, ("111111111", 60m));
         var report = await setup.Service(setup.InstructorId).GetAsync(setup.CourseId, default);
-        Assert.Equal(60m, report!.Students.Single().MidtermScore);
+        Assert.Equal(35m, report!.Students.Single().MidtermScore);
     }
 
     [Fact]

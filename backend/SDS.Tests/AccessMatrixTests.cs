@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Xunit;
 using System.Reflection;
 using SDS.Application.AnswerKeys;
+using SDS.Application.AssessmentPlans;
 using SDS.Application.Bologna;
 using SDS.Application.Catalog;
 using SDS.Application.Coordinators;
@@ -96,6 +97,8 @@ public sealed class AccessMatrixTests
         Probe.Of("CoordinatorAccountService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Coordinators(f, r).CreateAccountsAsync(f.OwnDepartmentId, new CreateCoordinatorAccountsRequest { Usernames = ["kurgu.ornekoglu@sds.local"] }, default)),
         Probe.Of("CourseService", "Personel atama", ManagementOnlyScope, async (f, r) => await Rig.Courses(f, r).AssignInstructorAsync(f.CourseId, new AssignInstructorRequest(f.SecondNewcomerId), default) ? new object() : null),
         Probe.Of("CourseService", "Personel listesi", ReadCourse, (f, r) => Rig.Courses(f, r).GetStaffAsync(f.CourseId, default)),
+        Probe.Of("CourseService", "Değerlendirme planı okuma", ReadCourse, (f, r) => Rig.Courses(f, r).GetAssessmentPlanAsync(f.CourseId, default)),
+        Probe.Of("CourseService", "Değerlendirme planı yazma", ManageStaff, (f, r) => Rig.Courses(f, r).SaveAssessmentPlanAsync(f.CourseId, new SaveAssessmentPlanRequest { MidtermWeight = 40, FinalWeight = 60, Reason = "Test gerekçesi" }, default)),
         Probe.Of("CourseService", "Aday arama", ManageStaff, (f, r) => Rig.Courses(f, r).SearchAssistantCandidatesAsync(f.CourseId, "yeni", default)),
         Probe.Of("CourseService", "Yardımcı atama", ManageStaff, async (f, r) => await Rig.Courses(f, r).AddAssistantAsync(f.CourseId, new AddAssistantRequest(f.SecondNewcomerId), default) ? new object() : null),
         Probe.Of("CourseService", "Yardımcı kaldırma", ManageStaff, async (f, r) => await Rig.Courses(f, r).RemoveAssistantAsync(f.CourseId, f.NewcomerId, default) ? new object() : null),

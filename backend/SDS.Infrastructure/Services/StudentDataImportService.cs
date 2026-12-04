@@ -260,6 +260,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
     {
         if (!exam.OpticalTemplateVersion.ExamTypeStart.HasValue) return [];
         var expectedValue = ExamTypeCodes.GetCode(exam.ExamType);
+        if (expectedValue is null) return [];
         var mismatched = records
             .Where(item => item.IsValid && !item.IsAnswerKey && !string.Equals(item.ExamTypeValue, expectedValue, StringComparison.Ordinal))
             .ToList();

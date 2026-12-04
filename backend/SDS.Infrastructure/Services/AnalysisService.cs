@@ -2,6 +2,7 @@
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Analysis;
+using SDS.Application.Imports;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
@@ -197,7 +198,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     private static string AnswerAt(string answers, int number) => number > 0 && number <= answers.Length ? answers[number - 1].ToString().Trim().ToUpperInvariant() : string.Empty;
     private static bool IsCorrect(string answer, string accepted) => !string.IsNullOrWhiteSpace(answer) && accepted.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(answer, StringComparer.OrdinalIgnoreCase);
     private static string ExamFormatText(EvaluationType type) => type switch { EvaluationType.MultipleChoice => "Çoktan Seçmeli", EvaluationType.OpenEnded => "Açık Uçlu", EvaluationType.Mixed => "Karma", _ => type.ToString() };
-    private static string ExamTypeText(ExamType type) => type switch { ExamType.Midterm => "Vize", ExamType.Final => "Final", ExamType.MakeUp => "Bütünleme", _ => type.ToString() };
+    private static string ExamTypeText(ExamType type) => ExamTypeCodes.GetDisplayName(type);
     private static string Format(decimal? value) => value?.ToString("0.##") ?? "—";
     private static void WriteHeader(IXLWorksheet sheet, IReadOnlyCollection<string> headers) { for (var index = 0; index < headers.Count; index++) sheet.Cell(1, index + 1).Value = headers.ElementAt(index); sheet.Row(1).Style.Font.Bold = true; }
 

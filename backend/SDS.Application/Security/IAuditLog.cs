@@ -42,6 +42,7 @@ public static class AuditActions
     public const string UserUpdated = "UserUpdated";
     public const string CourseCreated = "CourseCreated";
     public const string CourseUpdated = "CourseUpdated";
+    public const string AssessmentPlanChanged = "AssessmentPlanChanged";
     public const string ExamCompleted = "ExamCompleted";
     public const string CoordinatorLinked = "CoordinatorLinked";
     public const string LearningOutcomeAdded = "LearningOutcomeAdded";

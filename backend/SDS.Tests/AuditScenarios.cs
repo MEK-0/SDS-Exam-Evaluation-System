@@ -8,6 +8,7 @@ using SDS.Api.Controllers;
 using SDS.Api.Models;
 using SDS.Application.Admin;
 using SDS.Application.AnswerKeys;
+using SDS.Application.AssessmentPlans;
 using SDS.Application.Audit;
 using SDS.Application.Auth;
 using SDS.Application.Bologna;
@@ -90,6 +91,7 @@ internal static class AuditScenarios
             await host.Context.SaveChangesAsync();
             await host.ActAsync(() => host.Controller<CatalogController>().ChangeOutcomeSet(host.Fixture.CourseId, new ChangeOutcomeSetRequest { VersionId = version.Id, Confirm = true }, default));
         },
+        ["CoursesController.SaveAssessmentPlan"] = host => host.ActAsync(() => host.Controller<CoursesController>().SaveAssessmentPlan(host.Fixture.CourseId, new SaveAssessmentPlanRequest { MidtermWeight = 30, FinalWeight = 70, Reason = Reason }, default)),
         ["CoursesController.CreateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().CreateCourse(TestCatalog.OpenRequest(host.Context, host.Fixture.OwnDepartmentId, host.Fixture.TermId, "YENI101"), default)),
         ["CoursesController.OpenTermCourses"] = host =>
         {
