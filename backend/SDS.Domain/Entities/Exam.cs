@@ -25,7 +25,11 @@ public enum ExamType
 {
     Midterm,
     Final,
-    MakeUp
+    MakeUp,
+    Project,
+    Homework,
+    Practice,
+    Quiz
 }
 
 public enum EvaluationType

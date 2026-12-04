@@ -16,6 +16,16 @@ public sealed class TermResult
     public string? LetterGrade { get; set; }
     public decimal MidtermWeight { get; set; }
     public decimal FinalWeight { get; set; }
+    public decimal? ProjectScore { get; set; }
+    public decimal? HomeworkScore { get; set; }
+    public decimal? PracticeScore { get; set; }
+    public decimal? QuizScore { get; set; }
+    public decimal ProjectWeight { get; set; }
+    public decimal HomeworkWeight { get; set; }
+    public decimal PracticeWeight { get; set; }
+    public decimal QuizWeight { get; set; }
+    public Guid? AssessmentPlanVersionId { get; set; }
+    public bool? NeverAttended { get; set; }
     public Guid? GradingPolicyVersionId { get; set; }
     public DateTime FinalizedAt { get; set; }
     public Course Course { get; set; } = null!;

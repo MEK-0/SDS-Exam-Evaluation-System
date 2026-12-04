@@ -44,11 +44,13 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<GradingPolicyVersion> GradingPolicyVersions => Set<GradingPolicyVersion>();
     public DbSet<ExamAnswerKeyVersion> ExamAnswerKeyVersions => Set<ExamAnswerKeyVersion>();
     public DbSet<TermResult> TermResults => Set<TermResult>();
+    public DbSet<CourseAssessmentPlanVersion> CourseAssessmentPlanVersions => Set<CourseAssessmentPlanVersion>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         EnsureAuditEntriesAreAppendOnly();
         EnsureOutcomeVersionsAreImmutable();
+        EnsureAssessmentPlanVersionsAreImmutable();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -56,6 +58,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     {
         EnsureAuditEntriesAreAppendOnly();
         EnsureOutcomeVersionsAreImmutable();
+        EnsureAssessmentPlanVersionsAreImmutable();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
@@ -70,6 +73,12 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
         var changed = ChangeTracker.Entries<LearningOutcome>().Any(item => item.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<LearningOutcomeSetVersion>().Any(item => item.State is EntityState.Modified or EntityState.Deleted);
         if (changed) throw new InvalidOperationException("Öğrenme çıktıları ve sürümleri değiştirilemez veya silinemez; yeni sürüm oluşturulmalıdır.");
+    }
+
+    private void EnsureAssessmentPlanVersionsAreImmutable()
+    {
+        var changed = ChangeTracker.Entries<CourseAssessmentPlanVersion>().Any(item => item.State is EntityState.Modified or EntityState.Deleted);
+        if (changed) throw new InvalidOperationException("Değerlendirme planı sürümleri değiştirilemez veya silinemez; yeni sürüm oluşturulmalıdır.");
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -458,7 +467,30 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.WeightedScore).HasPrecision(8, 2);
             entity.Property(item => item.MidtermWeight).HasPrecision(5, 2);
             entity.Property(item => item.FinalWeight).HasPrecision(5, 2);
+            entity.Property(item => item.ProjectScore).HasPrecision(8, 2);
+            entity.Property(item => item.HomeworkScore).HasPrecision(8, 2);
+            entity.Property(item => item.PracticeScore).HasPrecision(8, 2);
+            entity.Property(item => item.QuizScore).HasPrecision(8, 2);
+            entity.Property(item => item.ProjectWeight).HasPrecision(5, 2);
+            entity.Property(item => item.HomeworkWeight).HasPrecision(5, 2);
+            entity.Property(item => item.PracticeWeight).HasPrecision(5, 2);
+            entity.Property(item => item.QuizWeight).HasPrecision(5, 2);
             entity.Property(item => item.LetterGrade).HasMaxLength(8);
+            entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<CourseAssessmentPlanVersion>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.CourseId, item.VersionNo }).IsUnique();
+            entity.Property(item => item.MidtermWeight).HasPrecision(5, 2);
+            entity.Property(item => item.FinalWeight).HasPrecision(5, 2);
+            entity.Property(item => item.ProjectWeight).HasPrecision(5, 2);
+            entity.Property(item => item.HomeworkWeight).HasPrecision(5, 2);
+            entity.Property(item => item.PracticeWeight).HasPrecision(5, 2);
+            entity.Property(item => item.QuizWeight).HasPrecision(5, 2);
+            entity.Property(item => item.MakeUpRule).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.CombineRule).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.Reason).HasMaxLength(1000).IsRequired();
             entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
         });
     }
