@@ -8,7 +8,7 @@ public sealed record BookletQuestionMappingResponse(string ReferenceBookletCode,
 public sealed record BookletQuestionMappingItem(int ReferenceQuestionNumber, int BookletQuestionNumber);
 public sealed record QuestionShareResponse(int QuestionNumber, decimal SharePercent);
 public sealed record LearningOutcomeQuestionMapResponse(Guid LearningOutcomeId, IReadOnlyCollection<int> QuestionNumbers, IReadOnlyCollection<QuestionShareResponse> Shares);
-public sealed record LearningOutcomePageResponse(IReadOnlyCollection<LearningOutcomeResponse> Outcomes, IReadOnlyCollection<BookletQuestionMappingResponse> BookletMappings, IReadOnlyCollection<LearningOutcomeQuestionMapResponse> QuestionMappings, int QuestionCount, bool IsMultipleChoice, bool IsComplete);
+public sealed record LearningOutcomePageResponse(IReadOnlyCollection<LearningOutcomeResponse> Outcomes, IReadOnlyCollection<BookletQuestionMappingResponse> BookletMappings, IReadOnlyCollection<LearningOutcomeQuestionMapResponse> QuestionMappings, int QuestionCount, bool IsMultipleChoice, bool IsComplete, int OpticalQuestionCount = 0);
 
 public sealed class CreateLearningOutcomeRequest
 {

@@ -1,4 +1,4 @@
-// Açık uçlu sınavda soru bazlı puan okuma, kaydetme ve XLSX şablonu işlemlerini yürütür.
+// Açık uçlu ve karma sınavda soru bazlı puan okuma, kaydetme ve XLSX şablonu işlemlerini yürütür.
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.OpenEnded;
 using SDS.Application.Security;
@@ -15,8 +15,8 @@ public sealed partial class OpenEndedService
     {
         var exam = await GetAccessibleExamAsync(examId, false, cancellationToken);
         if (exam is null) return null;
-        EnsureOpenEnded(exam);
-        var key = await LoadScoredKeyAsync(examId, cancellationToken);
+        EnsureHasOpenSection(exam);
+        var key = await LoadScoredKeyAsync(exam, cancellationToken);
         return await BuildSheetAsync(exam, key, cancellationToken);
     }
 
@@ -25,14 +25,14 @@ public sealed partial class OpenEndedService
         var sheet = await GetQuestionScoresAsync(examId, cancellationToken);
         if (sheet is null) return null;
         var rows = sheet.Students.Select(student => new QuestionScoreTemplateRow(student.StudentNumber, student.Scores.Select(item => item.Points).ToList())).ToList();
-        return QuestionScoreWorkbook.CreateTemplate(sheet.Questions.Count, rows);
+        return QuestionScoreWorkbook.CreateTemplate(sheet.Questions.Select(item => item.QuestionNumber).ToList(), rows);
     }
 
     public async Task<QuestionScoreSheetResponse?> SaveQuestionScoresAsync(Guid examId, SaveQuestionScoresRequest request, CancellationToken cancellationToken)
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
-        EnsureOpenEnded(exam);
+        EnsureHasOpenSection(exam);
         var reason = RequireReason(request.Reason);
         if (request.Students.Count == 0) throw new ArgumentException("Kaydedilecek soru puanı bulunamadı.");
         var studentIds = request.Students.Select(item => item.ImportedStudentId).ToList();
@@ -42,8 +42,8 @@ public sealed partial class OpenEndedService
         var results = await LoadResultsAsync(examId, studentIds, cancellationToken);
         var isCompleted = exam.Status == ExamStatus.Completed;
         if (isCompleted && studentIds.Any(id => !results.TryGetValue(id, out var found) || found.Status is not (GradeStatus.Graded or GradeStatus.Absent))) throw new InvalidOperationException(CompletedQuestionMessage);
-        var key = await LoadScoredKeyAsync(examId, cancellationToken);
-        var questions = key.Questions.ToDictionary(item => item.CanonicalQuestionNumber);
+        var key = await LoadScoredKeyAsync(exam, cancellationToken);
+        var questions = MixedExamState.ManualQuestions(key).ToDictionary(item => item.CanonicalQuestionNumber);
         var changes = request.Students.ToDictionary(item => item.ImportedStudentId, item => ValidateScores(item.Scores, questions));
         var scores = await LoadScoresAsync(examId, studentIds, cancellationToken);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -53,19 +53,22 @@ public sealed partial class OpenEndedService
             var write = new StudentScoreWrite(exam, key, studentId, result, scores[studentId].ToList(), studentChanges);
             var outcome = await ApplyScoresAsync(write, cancellationToken);
             if (outcome is null) continue;
-            if (isCompleted) AddCorrection(outcome.Result.Id, outcome.PreviousScore, outcome.Result.AdjustedScore!.Value, reason);
-            await auditLog.WriteAsync(AuditActions.OpenEndedGradeSaved, "ExamResult", outcome.Result.Id, outcome.PreviousValue, outcome.NewValue, reason, cancellationToken, new AuditContext(CourseId: exam.CourseId));
+            if (isCompleted) AddCorrection(outcome.Result!.Id, outcome.PreviousScore, outcome.Result.AdjustedScore!.Value, reason);
+            var targetType = outcome.Result is null ? "ImportedStudent" : "ExamResult";
+            await auditLog.WriteAsync(AuditActions.OpenEndedGradeSaved, targetType, outcome.Result?.Id ?? studentId, outcome.PreviousValue, outcome.NewValue, reason, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         }
         await dbContext.SaveChangesAsync(cancellationToken);
+        await RecalculateMixedAsync(exam, key, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await BuildSheetAsync(exam, key, cancellationToken);
     }
 
     private async Task<(int ImportedCount, IReadOnlyCollection<string> Issues)> ImportQuestionScoresAsync(Exam exam, ExamAnswerKey key, Stream content, string fileName, CancellationToken cancellationToken)
     {
-        var rows = QuestionScoreWorkbook.Read(content, fileName, key.Questions.Count);
+        var scored = MixedExamState.ManualQuestions(key);
+        var rows = QuestionScoreWorkbook.Read(content, fileName, scored.Select(item => item.CanonicalQuestionNumber).ToList());
         var students = await dbContext.ExamImports.Where(item => item.ExamId == exam.Id).SelectMany(item => item.ImportedStudents).ToDictionaryAsync(item => item.StudentNumber, StringComparer.Ordinal, cancellationToken);
-        var questions = key.Questions.ToDictionary(item => item.CanonicalQuestionNumber);
+        var questions = scored.ToDictionary(item => item.CanonicalQuestionNumber);
         var issues = new List<string>();
         var changes = new Dictionary<Guid, Dictionary<Guid, decimal?>>();
         var seenNumbers = new HashSet<string>(StringComparer.Ordinal);
@@ -95,13 +98,22 @@ public sealed partial class OpenEndedService
         }
         await auditLog.WriteAsync(AuditActions.OpenEndedGradesImported, "Exam", exam.Id, null, $"Students={changes.Count}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
+        await RecalculateMixedAsync(exam, key, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (changes.Count, issues);
     }
 
+    private async Task RecalculateMixedAsync(Exam exam, ExamAnswerKey key, CancellationToken cancellationToken)
+    {
+        if (exam.EvaluationType != EvaluationType.Mixed || exam.Status == ExamStatus.Completed) return;
+        if (!exam.MatchingConfirmed || key.Status != AnswerKeyStatus.Validated) return;
+        await gradeService.CalculateAsync(exam.Id, cancellationToken);
+    }
+
     private async Task<StudentScoreOutcome?> ApplyScoresAsync(StudentScoreWrite write, CancellationToken cancellationToken)
     {
-        var questionIds = write.Key.Questions.Select(item => item.Id).ToList();
+        var questions = MixedExamState.ManualQuestions(write.Key);
+        var questionIds = questions.Select(item => item.Id).ToList();
         var current = write.Existing.ToDictionary(item => item.ExamQuestionId, item => item.Points);
         var next = new Dictionary<Guid, decimal>(current);
         foreach (var (questionId, points) in write.Changes)
@@ -110,34 +122,45 @@ public sealed partial class OpenEndedService
             else next.Remove(questionId);
         }
         var total = QuestionScoring.Total(questionIds, next);
-        if (write.Exam.Status == ExamStatus.Completed && !total.IsComplete) throw new InvalidOperationException("Tamamlanmış sınavda öğrencinin tüm soru puanları dolu olmalıdır.");
+        var isCompleted = write.Exam.Status == ExamStatus.Completed;
+        if (isCompleted && !total.IsComplete) throw new InvalidOperationException("Tamamlanmış sınavda öğrencinin tüm soru puanları dolu olmalıdır.");
         var changedIds = questionIds.Where(id => current.ContainsKey(id) != next.ContainsKey(id) || current.GetValueOrDefault(id) != next.GetValueOrDefault(id)).ToList();
         if (changedIds.Count == 0) return null;
 
         var result = write.Result;
-        if (result is null)
+        var isMixed = write.Exam.EvaluationType == EvaluationType.Mixed;
+        if (result is null && !isMixed)
         {
             result = new ExamResult { Id = Guid.NewGuid(), ExamId = write.Exam.Id, ImportedStudentId = write.StudentId, Status = GradeStatus.NotEntered };
             dbContext.ExamResults.Add(result);
         }
-        var previousScore = result.AdjustedScore ?? 0;
-        var previousValue = DescribeScores(write.Key, result, current, changedIds);
+        var previousScore = result?.AdjustedScore ?? 0;
+        var previousValue = DescribeScores(questions, result, current, changedIds);
         StoreScores(write, next, changedIds);
-        if (total.IsComplete)
+        if (isMixed && !isCompleted) return new StudentScoreOutcome(result, previousScore, previousValue, DescribeScores(questions, null, next, changedIds));
+
+        var scored = result!;
+        if (isMixed)
         {
-            OpenEndedResultScoring.ApplyRawScore(result, total.Sum, write.Key.MaximumScore);
+            var opticalScore = scored.Status == GradeStatus.Graded ? (scored.RawScore ?? 0) - scored.ManualScore : 0;
+            scored.ManualScore = total.Sum;
+            OpenEndedResultScoring.ApplyRawScore(scored, OpenEndedScoreCalculator.Round(opticalScore + total.Sum), write.Key.MaximumScore);
+        }
+        else if (total.IsComplete)
+        {
+            OpenEndedResultScoring.ApplyRawScore(scored, total.Sum, write.Key.MaximumScore);
         }
         else
         {
-            result.RawScore = null;
-            result.ScaledScore = null;
-            result.AdjustedScore = null;
-            result.Status = total.EnteredCount > 0 ? GradeStatus.Incomplete : GradeStatus.NotEntered;
+            scored.RawScore = null;
+            scored.ScaledScore = null;
+            scored.AdjustedScore = null;
+            scored.Status = total.EnteredCount > 0 ? GradeStatus.Incomplete : GradeStatus.NotEntered;
         }
-        result.CalculatedAt = DateTime.UtcNow;
-        result.UpdatedAt = DateTime.UtcNow;
-        await ResultFinalizer.SyncAsync(result, policies, cancellationToken);
-        return new StudentScoreOutcome(result, previousScore, previousValue, DescribeScores(write.Key, result, next, changedIds));
+        scored.CalculatedAt = DateTime.UtcNow;
+        scored.UpdatedAt = DateTime.UtcNow;
+        await ResultFinalizer.SyncAsync(scored, policies, cancellationToken);
+        return new StudentScoreOutcome(scored, previousScore, previousValue, DescribeScores(questions, scored, next, changedIds));
     }
 
     private void StoreScores(StudentScoreWrite write, IReadOnlyDictionary<Guid, decimal> next, IReadOnlyCollection<Guid> changedIds)
@@ -160,12 +183,13 @@ public sealed partial class OpenEndedService
         }
     }
 
-    private static string DescribeScores(ExamAnswerKey key, ExamResult result, IReadOnlyDictionary<Guid, decimal> scores, IReadOnlyCollection<Guid> changedIds)
+    private static string DescribeScores(IReadOnlyCollection<ExamQuestion> questions, ExamResult? result, IReadOnlyDictionary<Guid, decimal> scores, IReadOnlyCollection<Guid> changedIds)
     {
-        var total = result.Status == GradeStatus.Graded && result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : result.Status.ToString();
-        var details = key.Questions
+        var total = result is null
+            ? $"Manual={FormatScore(scores.Values.Sum())}"
+            : result.Status == GradeStatus.Graded && result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : result.Status.ToString();
+        var details = questions
             .Where(item => changedIds.Contains(item.Id))
-            .OrderBy(item => item.CanonicalQuestionNumber)
             .Select(item => $"S{item.CanonicalQuestionNumber}={(scores.TryGetValue(item.Id, out var points) ? FormatScore(points) : "-")}");
         return $"{total} ({string.Join("; ", details)})";
     }
@@ -183,9 +207,13 @@ public sealed partial class OpenEndedService
         return changes;
     }
 
-    private async Task<ExamAnswerKey> LoadScoredKeyAsync(Guid examId, CancellationToken cancellationToken)
+    private async Task<ExamAnswerKey> LoadScoredKeyAsync(Exam exam, CancellationToken cancellationToken)
     {
-        var key = await LoadKeyAsync(examId, cancellationToken);
+        var key = await LoadKeyAsync(exam.Id, cancellationToken);
+        if (exam.EvaluationType == EvaluationType.Mixed)
+        {
+            return MixedExamState.ManualQuestions(key).Count > 0 ? key : throw new InvalidOperationException("Önce cevap anahtarında açık uçlu soruları ve azami puanlarını tanımlayın.");
+        }
         return HasQuestionPoints(key) ? key : throw new InvalidOperationException(NoQuestionPointsMessage);
     }
 
@@ -212,22 +240,30 @@ public sealed partial class OpenEndedService
 
     private async Task<QuestionScoreSheetResponse> BuildSheetAsync(Exam exam, ExamAnswerKey key, CancellationToken cancellationToken)
     {
-        var questions = key.Questions.OrderBy(item => item.CanonicalQuestionNumber).ToList();
+        var questions = MixedExamState.ManualQuestions(key);
         var students = await dbContext.ExamImports.Where(item => item.ExamId == exam.Id).SelectMany(item => item.ImportedStudents).AsNoTracking().ToListAsync(cancellationToken);
         var results = await dbContext.ExamResults.AsNoTracking().Where(item => item.ExamId == exam.Id).ToDictionaryAsync(item => item.ImportedStudentId, cancellationToken);
         var scores = (await dbContext.StudentQuestionScores.AsNoTracking().Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken)).ToLookup(item => item.ImportedStudentId);
+        var isMixed = exam.EvaluationType == EvaluationType.Mixed;
+        var matches = isMixed
+            ? await dbContext.StudentMatches.AsNoTracking().Where(item => item.ExamId == exam.Id && item.ImportedStudentId != null).ToDictionaryAsync(item => item.ImportedStudentId!.Value, cancellationToken)
+            : [];
         var rows = students.OrderBy(item => item.StudentNumber, StringComparer.Ordinal).Select(student =>
         {
             results.TryGetValue(student.Id, out var result);
+            matches.TryGetValue(student.Id, out var match);
             var values = scores[student.Id].ToDictionary(item => item.ExamQuestionId, item => item.Points);
             var cells = questions.Select(question => new StudentQuestionScoreResponse(question.CanonicalQuestionNumber, values.TryGetValue(question.Id, out var points) ? points : null)).ToList();
-            return new StudentScoreRowResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), result?.Status ?? GradeStatus.NotEntered, cells, values.Values.Sum(), result?.RawScore, result?.ReportedScore);
+            bool? hasOpticalRecord = match is null ? null : match.OpticalExamRecordId.HasValue;
+            var hasConflict = exam.Status != ExamStatus.Completed && hasOpticalRecord == false && values.Count > 0;
+            var opticalScore = isMixed && result?.Status == GradeStatus.Graded ? result.RawScore - result.ManualScore : null;
+            return new StudentScoreRowResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), result?.Status ?? GradeStatus.NotEntered, cells, values.Values.Sum(), result?.RawScore, result?.ReportedScore, values.Count == questions.Count, hasOpticalRecord, hasConflict, opticalScore);
         }).ToList();
         var maximums = questions.Select(item => new QuestionMaximumResponse(item.CanonicalQuestionNumber, item.Points)).ToList();
-        return new QuestionScoreSheetResponse(exam.Id, key.MaximumScore, exam.Status == ExamStatus.Completed, maximums, rows);
+        return new QuestionScoreSheetResponse(exam.Id, key.MaximumScore, exam.Status == ExamStatus.Completed, maximums, rows, rows.Count(item => item.HasConflict));
     }
 
     private sealed record StudentScoreWrite(Exam Exam, ExamAnswerKey Key, Guid StudentId, ExamResult? Result, List<StudentQuestionScore> Existing, IReadOnlyDictionary<Guid, decimal?> Changes);
 
-    private sealed record StudentScoreOutcome(ExamResult Result, decimal PreviousScore, string PreviousValue, string NewValue);
+    private sealed record StudentScoreOutcome(ExamResult? Result, decimal PreviousScore, string PreviousValue, string NewValue);
 }

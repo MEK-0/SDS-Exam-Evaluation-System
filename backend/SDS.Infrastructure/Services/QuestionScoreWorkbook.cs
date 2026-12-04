@@ -14,12 +14,12 @@ internal static class QuestionScoreWorkbook
 {
     private const string NumberHeader = "Öğrenci No";
 
-    public static byte[] CreateTemplate(int questionCount, IReadOnlyCollection<QuestionScoreTemplateRow> rows)
+    public static byte[] CreateTemplate(IReadOnlyList<int> questionNumbers, IReadOnlyCollection<QuestionScoreTemplateRow> rows)
     {
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("Soru Puanları");
         sheet.Cell(1, 1).Value = NumberHeader;
-        for (var number = 1; number <= questionCount; number++) sheet.Cell(1, number + 1).Value = $"S{number}";
+        for (var index = 0; index < questionNumbers.Count; index++) sheet.Cell(1, index + 2).Value = $"S{questionNumbers[index]}";
         var rowNumber = 1;
         foreach (var row in rows)
         {
@@ -38,7 +38,7 @@ internal static class QuestionScoreWorkbook
         return stream.ToArray();
     }
 
-    public static IReadOnlyList<QuestionScoreFileRow> Read(Stream content, string fileName, int questionCount)
+    public static IReadOnlyList<QuestionScoreFileRow> Read(Stream content, string fileName, IReadOnlyList<int> questionNumbers)
     {
         try
         {
@@ -52,7 +52,7 @@ internal static class QuestionScoreWorkbook
             var numberColumn = headers.FirstOrDefault(item => item.Key is "öğrencino" or "ogrencino" or "öğrencinumarası" or "ogrencinumarasi").Value;
             if (numberColumn == 0) throw new ArgumentException("Dosyada \"Öğrenci No\" sütunu bulunamadı. Soru puanı şablonunu indirip kullanın.");
             var questionColumns = new List<int>();
-            for (var number = 1; number <= questionCount; number++)
+            foreach (var number in questionNumbers)
             {
                 if (!headers.TryGetValue($"s{number}", out var column)) throw new ArgumentException($"Dosyada S{number} sütunu bulunamadı. Soru puanı şablonunu indirip kullanın.");
                 questionColumns.Add(column);
@@ -61,7 +61,7 @@ internal static class QuestionScoreWorkbook
             for (var row = headerRow + 1; row <= range.LastRow().RowNumber(); row++)
             {
                 var studentNumber = sheet.Cell(row, numberColumn).GetFormattedString().Trim();
-                var cells = questionColumns.Select((column, index) => ReadCell(sheet.Cell(row, column), index + 1)).ToList();
+                var cells = questionColumns.Select((column, index) => ReadCell(sheet.Cell(row, column), questionNumbers[index])).ToList();
                 if (studentNumber.Length == 0 && cells.All(item => item.Points is null && !item.IsInvalid)) continue;
                 rows.Add(new QuestionScoreFileRow(row, studentNumber, cells));
             }

@@ -89,7 +89,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         var choices = BuildChoices(data, graded, matches);
         var outcomeRows = BuildOutcomes(data, questionRows);
         var selected = selectedStudentId.HasValue && students.ContainsKey(selectedStudentId.Value) ? BuildStudentDetail(data, students[selectedStudentId.Value], results.GetValueOrDefault(selectedStudentId.Value), matches.GetValueOrDefault(selectedStudentId.Value)) : null;
-        return new AnalysisResponse(summary, new AnalysisGeneralResponse(data.Exam.Course.Code, data.Exam.Course.Name, ExamTypeText(data.Exam.ExamType), data.Exam.EvaluationType == EvaluationType.MultipleChoice ? "Çoktan Seçmeli" : "Açık Uçlu", data.AnswerKey.QuestionCount, data.AnswerKey.MaximumScore), studentRows, selected, BuildDistribution(scores), questionRows, choices, outcomeRows);
+        return new AnalysisResponse(summary, new AnalysisGeneralResponse(data.Exam.Course.Code, data.Exam.Course.Name, ExamTypeText(data.Exam.ExamType), ExamFormatText(data.Exam.EvaluationType), data.AnswerKey.QuestionCount, data.AnswerKey.MaximumScore), studentRows, selected, BuildDistribution(scores), questionRows, choices, outcomeRows);
     }
 
     private static IReadOnlyCollection<QuestionAnalysisResponse> BuildQuestions(AnalysisData data, IReadOnlyCollection<ExamResult> graded, IReadOnlyDictionary<Guid, StudentMatch> matches)
@@ -164,6 +164,24 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
 
     private static AnalysisStudentDetailResponse BuildStudentDetail(AnalysisData data, ImportedStudent student, ExamResult? result, StudentMatch? match)
     {
+        var detail = BuildOpticalStudentDetail(data, student, result, match);
+        var manualQuestions = MixedExamState.ManualQuestions(data.AnswerKey);
+        if (data.Exam.EvaluationType == EvaluationType.MultipleChoice || manualQuestions.Count == 0) return detail;
+        var cells = manualQuestions.Select(question => new StudentManualQuestionResponse(question.CanonicalQuestionNumber, data.QuestionScores[question.Id].Where(item => item.ImportedStudentId == student.Id).Select(item => (decimal?)item.Points).SingleOrDefault(), question.Points)).ToList();
+        detail = detail with { ManualQuestions = cells };
+        if (data.Exam.EvaluationType != EvaluationType.Mixed || result?.Status != GradeStatus.Graded) return detail;
+        return detail with
+        {
+            Status = "Değerlendirildi",
+            RawScore = result.RawScore,
+            AdjustedScore = result.ReportedScore,
+            OpticalScore = result.RawScore - result.ManualScore,
+            ManualScore = result.ManualScore
+        };
+    }
+
+    private static AnalysisStudentDetailResponse BuildOpticalStudentDetail(AnalysisData data, ImportedStudent student, ExamResult? result, StudentMatch? match)
+    {
         if (data.Exam.EvaluationType == EvaluationType.OpenEnded)
         {
             var openEndedStatus = result?.Status == GradeStatus.Graded ? "Değerlendirildi" : result?.Status == GradeStatus.Absent ? "Sınava Girmedi" : "Not Girilmedi";
@@ -178,6 +196,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     private static IReadOnlyCollection<ScoreDistributionResponse> BuildDistribution(IReadOnlyCollection<decimal> scores) => Enumerable.Range(0, 10).Select(index => { var lower = index * 10; var upper = lower + 10; return new ScoreDistributionResponse($"{lower}–{upper}", scores.Count(score => index == 9 ? score >= lower && score <= upper : score >= lower && score < upper)); }).ToList();
     private static string AnswerAt(string answers, int number) => number > 0 && number <= answers.Length ? answers[number - 1].ToString().Trim().ToUpperInvariant() : string.Empty;
     private static bool IsCorrect(string answer, string accepted) => !string.IsNullOrWhiteSpace(answer) && accepted.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(answer, StringComparer.OrdinalIgnoreCase);
+    private static string ExamFormatText(EvaluationType type) => type switch { EvaluationType.MultipleChoice => "Çoktan Seçmeli", EvaluationType.OpenEnded => "Açık Uçlu", EvaluationType.Mixed => "Karma", _ => type.ToString() };
     private static string ExamTypeText(ExamType type) => type switch { ExamType.Midterm => "Vize", ExamType.Final => "Final", ExamType.MakeUp => "Bütünleme", _ => type.ToString() };
     private static string Format(decimal? value) => value?.ToString("0.##") ?? "—";
     private static void WriteHeader(IXLWorksheet sheet, IReadOnlyCollection<string> headers) { for (var index = 0; index < headers.Count; index++) sheet.Cell(1, index + 1).Value = headers.ElementAt(index); sheet.Row(1).Style.Font.Bold = true; }

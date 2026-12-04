@@ -15,7 +15,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     {
         var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
-        EnsureMultipleChoice(data.Exam);
+        EnsureHasOpticalSection(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var manualMatches = data.Matches.Where(item => item.MatchType == StudentMatchType.Manual).ToList();
@@ -47,7 +47,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     {
         var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
-        EnsureMultipleChoice(data.Exam);
+        EnsureHasOpticalSection(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
         var student = data.Import.ImportedStudents.SingleOrDefault(item => item.Id == request.ImportedStudentId);
         var opticalRecord = data.Import.OpticalExamRecords.SingleOrDefault(item => item.Id == request.OpticalExamRecordId);
@@ -127,7 +127,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     {
         var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
-        EnsureMultipleChoice(data.Exam);
+        EnsureHasOpticalSection(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
         var opticalRecord = data.Import.OpticalExamRecords.SingleOrDefault(item => item.Id == request.OpticalExamRecordId);
         if (opticalRecord is null || !opticalRecord.IsValid || opticalRecord.IsAnswerKey) throw new KeyNotFoundException("Geçerli optik kaydı bulunamadı.");
@@ -148,7 +148,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     {
         var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
-        EnsureMultipleChoice(data.Exam);
+        EnsureHasOpticalSection(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
         var current = BuildResponse(data.Exam, data.Import, data.Matches);
         var isSuggested = current.Suggestions.Any(item => item.Kind == MatchSuggestionKind.SimilarNumber && item.ImportedStudentId == request.ImportedStudentId && item.OpticalExamRecordId == request.OpticalExamRecordId);
@@ -160,7 +160,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     {
         var data = await GetDataAsync(examId, true, cancellationToken);
         if (data is null) return null;
-        EnsureMultipleChoice(data.Exam);
+        EnsureHasOpticalSection(data.Exam);
         if (data.Import is null) throw new InvalidOperationException("Eşleştirme için önce dosya import işlemi tamamlanmalıdır.");
         if (!data.Exam.MatchingCalculated) throw new InvalidOperationException("Önce otomatik eşleştirme çalıştırılmalıdır.");
         var absentSuggestions = BuildResponse(data.Exam, data.Import, data.Matches).Suggestions.Where(item => item.Kind == MatchSuggestionKind.Absent).ToList();
@@ -348,7 +348,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     private const string CompletedMessage = "Tamamlanmış sınavın öğrenci eşleştirmesi değiştirilemez. Not değişikliği gerekiyorsa gerekçeli not düzeltmesi kullanın.";
     private static AuditContext AuditScope(MatchingData data) => new(CourseId: data.Exam.CourseId);
     private Guid GetUserId() => currentUser.Get().Id ?? throw new InvalidOperationException("Oturum kullanıcısı bulunamadı.");
-    private static void EnsureMultipleChoice(Exam exam) { if (exam.EvaluationType != EvaluationType.MultipleChoice) throw new InvalidOperationException("Öğrenci eşleştirme yalnızca çoktan seçmeli sınavlarda kullanılabilir."); }
+    private static void EnsureHasOpticalSection(Exam exam) { if (exam.EvaluationType == EvaluationType.OpenEnded) throw new InvalidOperationException("Öğrenci eşleştirme yalnızca çoktan seçmeli ve karma sınavlarda kullanılabilir."); }
     private static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC).Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.Format)).Trim();
     private StudentMatchAudit CreateAudit(Guid examId, Guid? matchId, Guid? previousStudentId, Guid? previousOpticalId, Guid? newStudentId, Guid? newOpticalId, string action) => new() { Id = Guid.NewGuid(), ExamId = examId, StudentMatchId = matchId, PreviousImportedStudentId = previousStudentId, PreviousOpticalExamRecordId = previousOpticalId, NewImportedStudentId = newStudentId, NewOpticalExamRecordId = newOpticalId, UserId = GetUserId(), OccurredAt = DateTime.UtcNow, Action = action };
     private sealed record MatchingData(Exam Exam, ExamImport? Import, IReadOnlyCollection<StudentMatch> Matches);

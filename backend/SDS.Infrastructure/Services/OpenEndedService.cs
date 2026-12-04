@@ -154,10 +154,10 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
-        EnsureOpenEnded(exam);
+        EnsureHasOpenSection(exam);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavda toplu not içe aktarılamaz; notları gerekçeli olarak tek tek düzeltin.");
         var key = await LoadKeyAsync(examId, cancellationToken);
-        if (HasQuestionPoints(key))
+        if (exam.EvaluationType == EvaluationType.Mixed || HasQuestionPoints(key))
         {
             var imported = await ImportQuestionScoresAsync(exam, key, content, fileName, cancellationToken);
             var current = await gradeService.GetAsync(examId, cancellationToken);
@@ -240,6 +240,11 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
     private static void EnsureOpenEnded(Exam exam)
     {
         if (exam.EvaluationType != EvaluationType.OpenEnded) throw new InvalidOperationException("Bu işlem yalnızca açık uçlu sınavlarda kullanılabilir.");
+    }
+
+    private static void EnsureHasOpenSection(Exam exam)
+    {
+        if (exam.EvaluationType == EvaluationType.MultipleChoice) throw new InvalidOperationException("Bu işlem yalnızca açık uçlu ve karma sınavlarda kullanılabilir.");
     }
 
     private static IReadOnlyCollection<GradeRow> ParseGrades(Stream content, string fileName)

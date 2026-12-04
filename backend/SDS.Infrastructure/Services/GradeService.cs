@@ -34,6 +34,9 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var matches = data.Matches.Where(item => item.ImportedStudentId.HasValue).ToDictionary(item => item.ImportedStudentId!.Value);
         var booklets = data.AnswerKey!.Booklets.ToDictionary(item => item.BookletCode, StringComparer.OrdinalIgnoreCase);
         var neutralizedIds = await ManualOverrideState.GetNeutralizedIdsAsync(dbContext, existing.Values, cancellationToken);
+        var isMixed = data.Exam.EvaluationType == EvaluationType.Mixed;
+        var openQuestionCount = isMixed ? MixedExamState.ManualQuestions(data.AnswerKey).Count : 0;
+        var openScores = (await dbContext.StudentQuestionScores.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken)).ToLookup(item => item.ImportedStudentId);
         foreach (var student in data.Students)
         {
             matches.TryGetValue(student.Id, out var match);
@@ -43,12 +46,20 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
                 result = new ExamResult { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = student.Id, CalculatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
                 dbContext.ExamResults.Add(result);
             }
+            if (isMixed) result.ManualScore = openScores[student.Id].Sum(item => item.Points);
             if (match is null || match.Status == StudentMatchStatus.Absent || match.OpticalExamRecord is null)
             {
                 result.RawScore = null;
                 result.ScaledScore = null;
                 result.AdjustedScore = null;
                 result.Status = GradeStatus.Absent;
+            }
+            else if (isMixed && openScores[student.Id].Count() < openQuestionCount)
+            {
+                result.RawScore = null;
+                result.ScaledScore = null;
+                if (!ManualOverrideState.HasActiveOverride(result, neutralizedIds)) result.AdjustedScore = null;
+                result.Status = GradeStatus.Incomplete;
             }
             else
             {
@@ -180,14 +191,17 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var maximumScore = await dbContext.ExamAnswerKeys.Where(item => item.ExamId == examId).Select(item => (decimal?)item.MaximumScore).SingleOrDefaultAsync(cancellationToken) ?? 100m;
         var thresholds = (await policies.GetForCourseAsync(exam.CourseId, cancellationToken)).Thresholds;
         var neutralizedIds = await ManualOverrideState.GetNeutralizedIdsAsync(dbContext, results, cancellationToken);
-        return new GradeData(exam, students, results, projectGrades, calculatedAt, pendingCount, maximumScore, thresholds, neutralizedIds);
+        IReadOnlyList<Guid> conflicts = exam.EvaluationType == EvaluationType.Mixed && exam.Status != ExamStatus.Completed
+            ? await MixedExamState.GetConflictStudentIdsAsync(dbContext, examId, cancellationToken)
+            : [];
+        return new GradeData(exam, students, results, projectGrades, calculatedAt, pendingCount, maximumScore, thresholds, neutralizedIds, conflicts);
     }
 
     private async Task<CalculationData?> LoadCalculationDataAsync(Guid examId, CancellationToken cancellationToken)
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
-        var answerKey = await dbContext.ExamAnswerKeys.AsNoTracking().Include(item => item.Booklets).ThenInclude(item => item.Questions).ThenInclude(item => item.ExamQuestion).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
+        var answerKey = await dbContext.ExamAnswerKeys.AsNoTracking().Include(item => item.Questions).Include(item => item.Booklets).ThenInclude(item => item.Questions).ThenInclude(item => item.ExamQuestion).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var import = await dbContext.ExamImports.AsNoTracking().Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         if (import is null) throw new InvalidOperationException("Puanlama için dosya import işlemi tamamlanmalıdır.");
         var matches = await dbContext.StudentMatches.AsNoTracking().Include(item => item.OpticalExamRecord).Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
@@ -206,7 +220,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
 
     private static void EnsureReady(Exam exam, ExamAnswerKey? answerKey)
     {
-        if (exam.EvaluationType != EvaluationType.MultipleChoice) throw new InvalidOperationException("Puanlama yalnızca çoktan seçmeli sınavlarda kullanılabilir.");
+        if (exam.EvaluationType == EvaluationType.OpenEnded) throw new InvalidOperationException("Puanlama yalnızca çoktan seçmeli ve karma sınavlarda kullanılabilir.");
         if (answerKey is null || answerKey.Status != AnswerKeyStatus.Validated) throw new InvalidOperationException("Puanlama için cevap anahtarı doğrulanmalıdır.");
         if (!exam.MatchingConfirmed) throw new InvalidOperationException("Puanlama için öğrenci eşleştirmesi onaylanmalıdır.");
     }
@@ -261,7 +275,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         if (score is < 0 or > 100) throw new ArgumentException("Düzeltilmiş puan 0 ile 100 arasında olmalıdır.");
     }
 
-    private static GradesResponse ToResponse(GradeData data) => ToResponse(data.Results, data.Students, data.ProjectGrades, data.CalculatedAt, data.PendingSuggestionCount, data.MaximumScore, data.Thresholds, data.Exam.Status == ExamStatus.Completed, data.NeutralizedAdjustmentIds);
+    private static GradesResponse ToResponse(GradeData data) => ToResponse(data.Results, data.Students, data.ProjectGrades, data.CalculatedAt, data.PendingSuggestionCount, data.MaximumScore, data.Thresholds, data.Exam.Status == ExamStatus.Completed, data.NeutralizedAdjustmentIds) with { ManualScoreConflictStudentIds = data.ManualScoreConflictStudentIds };
 
     private static GradesResponse ToResponse(IReadOnlyCollection<ExamResult> results, IReadOnlyCollection<ImportedStudent> students, IReadOnlyCollection<ProjectGradeImport> projectGrades, DateTime? calculatedAt, int pendingSuggestionCount, decimal maximumScore, GradeThresholds thresholds, bool isCompleted, IReadOnlySet<Guid> neutralizedIds)
     {
@@ -320,7 +334,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
 
     private static string Normalize(string value) => value.Trim().ToLowerInvariant().Replace(" ", string.Empty).Replace("_", string.Empty).Replace("-", string.Empty);
     private Guid GetUserId() => currentUser.Get().Id ?? throw new InvalidOperationException("Oturum kullanıcısı bulunamadı.");
-    private sealed record GradeData(Exam Exam, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<ExamResult> Results, IReadOnlyCollection<ProjectGradeImport> ProjectGrades, DateTime? CalculatedAt, int PendingSuggestionCount, decimal MaximumScore, GradeThresholds Thresholds, IReadOnlySet<Guid> NeutralizedAdjustmentIds);
+    private sealed record GradeData(Exam Exam, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<ExamResult> Results, IReadOnlyCollection<ProjectGradeImport> ProjectGrades, DateTime? CalculatedAt, int PendingSuggestionCount, decimal MaximumScore, GradeThresholds Thresholds, IReadOnlySet<Guid> NeutralizedAdjustmentIds, IReadOnlyList<Guid> ManualScoreConflictStudentIds);
     private sealed record CalculationData(Exam Exam, ExamAnswerKey? AnswerKey, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<StudentMatch> Matches);
     private sealed record ProjectRow(string Number, decimal? Score, int RowNumber);
 }

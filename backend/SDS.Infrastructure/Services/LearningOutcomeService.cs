@@ -116,13 +116,13 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedBookletMessage);
-        if (exam.EvaluationType != EvaluationType.MultipleChoice || exam.AnswerKey is null) throw new InvalidOperationException("Kitapçık eşleştirmesi için çoktan seçmeli sınavın cevap anahtarı hazırlanmalıdır.");
+        if (exam.EvaluationType == EvaluationType.OpenEnded || exam.AnswerKey is null) throw new InvalidOperationException("Kitapçık eşleştirmesi için çoktan seçmeli sınavın cevap anahtarı hazırlanmalıdır.");
         var referenceCode = GetReferenceBookletCode(exam.AnswerKey);
         var code = request.BookletCode.Trim().ToUpperInvariant();
         var booklet = exam.AnswerKey.Booklets.FirstOrDefault(item => item.BookletCode == code);
         if (booklet is null) throw new ArgumentException("Kitapçık bulunamadı.");
         if (code == referenceCode) throw new ArgumentException("Referans kitapçık için eşleştirme yapılamaz.");
-        var count = exam.AnswerKey.QuestionCount;
+        var count = MixedExamState.OpticalQuestionCount(exam, exam.AnswerKey);
         var reference = exam.AnswerKey.Booklets.Single(item => item.BookletCode == referenceCode);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existing = await dbContext.BookletQuestionMappings.Where(item => item.ExamId == examId && item.BookletId == booklet.Id).ToListAsync(cancellationToken);
@@ -155,7 +155,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         if (exam.Status == ExamStatus.Completed) return await BuildPageAsync(exam, cancellationToken);
         await EnsureNoPendingCancellationSuggestionsAsync(examId, cancellationToken);
         await ValidatePreviousStepsAsync(exam, cancellationToken);
-        if (exam.EvaluationType == EvaluationType.MultipleChoice) ValidateBookletMappings(exam, request.BookletMappings);
+        if (exam.EvaluationType != EvaluationType.OpenEnded) ValidateBookletMappings(exam, request.BookletMappings);
         var links = await ResolveOutcomeLinksAsync(exam, request.LearningOutcomeMappings, cancellationToken);
         var outcomes = await LoadVersionOutcomesAsync(exam.Course.OutcomeSetVersionId, cancellationToken);
         if (outcomes.Count == 0) throw new InvalidOperationException("Sınavı tamamlamak için en az bir öğrenme çıktısı eklemelisiniz.");
@@ -214,7 +214,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         var referenceCode = exam.AnswerKey is null || exam.AnswerKey.Booklets.Count == 0 ? "A" : GetReferenceBookletCode(exam.AnswerKey);
         var bookletResponses = exam.AnswerKey?.Booklets.Where(item => item.BookletCode != referenceCode).OrderBy(item => item.BookletCode).Select(booklet => new BookletQuestionMappingResponse(referenceCode, booklet.BookletCode, BuildMappingItems(booklet, mappings))).ToList() ?? [];
         var outcomeResponses = BuildOutcomeResponses(exam, outcomeMappings);
-        return new LearningOutcomePageResponse(outcomes.Select(item => ToResponse(item, exam.CourseId)).ToList(), bookletResponses, outcomeResponses, questionCount, exam.EvaluationType == EvaluationType.MultipleChoice, exam.Status == ExamStatus.Completed);
+        return new LearningOutcomePageResponse(outcomes.Select(item => ToResponse(item, exam.CourseId)).ToList(), bookletResponses, outcomeResponses, questionCount, exam.EvaluationType != EvaluationType.OpenEnded, exam.Status == ExamStatus.Completed, exam.EvaluationType == EvaluationType.OpenEnded || exam.AnswerKey is null ? 0 : MixedExamState.OpticalQuestionCount(exam, exam.AnswerKey));
     }
 
     private static IReadOnlyCollection<BookletQuestionMappingItem> BuildMappingItems(ExamBooklet booklet, IReadOnlyCollection<BookletQuestionMapping> mappings)
@@ -239,17 +239,18 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
 
     private void ValidateBookletMappings(Exam exam, SaveBookletQuestionMappingsRequest request)
     {
-        if (exam.EvaluationType != EvaluationType.MultipleChoice || exam.AnswerKey is null) throw new InvalidOperationException("Kitapçık eşleştirmesi için çoktan seçmeli sınavın cevap anahtarı hazırlanmalıdır.");
+        if (exam.EvaluationType == EvaluationType.OpenEnded || exam.AnswerKey is null) throw new InvalidOperationException("Kitapçık eşleştirmesi için çoktan seçmeli sınavın cevap anahtarı hazırlanmalıdır.");
         var booklets = exam.AnswerKey.Booklets.ToList();
         if (booklets.Count <= 1) return;
         var reference = booklets.FirstOrDefault(item => item.BookletCode == "A")?.BookletCode ?? booklets.OrderBy(item => item.BookletCode).First().BookletCode;
         if (request.Mappings.Count != booklets.Count - 1 || request.Mappings.Select(item => item.BookletCode).Distinct().Count() != request.Mappings.Count) throw new ArgumentException("Her referans dışı kitapçık için eşleştirme yapılmalıdır.");
+        var questionCount = MixedExamState.OpticalQuestionCount(exam, exam.AnswerKey);
         foreach (var mapping in request.Mappings)
         {
             if (mapping.ReferenceBookletCode != reference || mapping.BookletCode == reference || !booklets.Any(item => item.BookletCode == mapping.BookletCode)) throw new ArgumentException("Kitapçık soru eşleştirmesi geçersiz.");
-            if (mapping.Items.Count != exam.AnswerKey.QuestionCount) throw new ArgumentException("Kitapçık soru eşleştirmesi tüm sorular için yapılmalıdır.");
+            if (mapping.Items.Count != questionCount) throw new ArgumentException("Kitapçık soru eşleştirmesi tüm sorular için yapılmalıdır.");
             var values = mapping.Items.Select(item => item.BookletQuestionNumber).ToList();
-            if (mapping.Items.Select(item => item.ReferenceQuestionNumber).Distinct().Count() != exam.AnswerKey.QuestionCount || values.Distinct().Count() != exam.AnswerKey.QuestionCount || values.Any(item => item < 1 || item > exam.AnswerKey.QuestionCount) || mapping.Items.Any(item => item.ReferenceQuestionNumber < 1 || item.ReferenceQuestionNumber > exam.AnswerKey.QuestionCount)) throw new ArgumentException("Kitapçık soruları tekrar edemez ve geçerli soru aralığında olmalıdır.");
+            if (mapping.Items.Select(item => item.ReferenceQuestionNumber).Distinct().Count() != questionCount || values.Distinct().Count() != questionCount || values.Any(item => item < 1 || item > questionCount) || mapping.Items.Any(item => item.ReferenceQuestionNumber < 1 || item.ReferenceQuestionNumber > questionCount)) throw new ArgumentException("Kitapçık soruları tekrar edemez ve geçerli soru aralığında olmalıdır.");
         }
     }
 
@@ -320,6 +321,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         if (!await dbContext.ExamImports.AnyAsync(item => item.ExamId == exam.Id, cancellationToken)) throw new InvalidOperationException("Sınavı tamamlamak için dosya yükleme adımını tamamlamalısınız.");
         if (exam.AnswerKey is null || exam.AnswerKey.Status != AnswerKeyStatus.Validated) throw new InvalidOperationException("Sınavı tamamlamak için cevap anahtarını doğrulamalısınız.");
         if (!exam.MatchingConfirmed) throw new InvalidOperationException("Sınavı tamamlamak için veri eşleştirmesini onaylamalısınız.");
+        if (exam.EvaluationType == EvaluationType.Mixed) await MixedExamState.EnsureReadyToCompleteAsync(dbContext, exam, cancellationToken);
         var statuses = await dbContext.ExamResults.Where(item => item.ExamId == exam.Id).Select(item => item.Status).ToListAsync(cancellationToken);
         if (statuses.Count == 0 || statuses.Contains(GradeStatus.NotEntered) || statuses.Contains(GradeStatus.Incomplete)) throw new InvalidOperationException("Sınavı tamamlamak için not hesaplamasını tamamlamalısınız.");
     }

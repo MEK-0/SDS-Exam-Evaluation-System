@@ -16,7 +16,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
         var exam = await dbContext.Exams.Include(item => item.OpticalTemplateVersion).SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) throw new KeyNotFoundException("Sınav bulunamadı veya erişim yetkiniz yok.");
         InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedUploadMessage);
-        if (exam.EvaluationType != EvaluationType.MultipleChoice) throw new InvalidOperationException("Optik dosyası yalnızca çoktan seçmeli sınavlarda kullanılabilir.");
+        if (exam.EvaluationType == EvaluationType.OpenEnded) throw new InvalidOperationException("Optik dosyası yalnızca çoktan seçmeli ve karma sınavlarda kullanılabilir.");
         var configuration = CreateConfiguration(exam.OpticalTemplateVersion);
         var opticalResult = await opticalFileParser.ParseAsync(opticalFile, configuration, cancellationToken);
         var classListResults = new List<(ClassListFileInput File, ClassListParseResult Result)>();
