@@ -49,11 +49,9 @@ export function GradeEditingPage() {
   const grades = gradesQuery.data;
   useEffect(() => {
     if (openEnded || wizard.isLoading || !grades || grades.isFinalized || calculationStarted.current || calculateMutation.isPending) return;
-    const hasUncalculated = grades.rows.some(row => row.status === 'NotEntered');
-    if (!wizard.isMixed && !hasUncalculated) return;
     calculationStarted.current = true;
     calculateMutation.mutate();
-  }, [calculateMutation, grades, openEnded, wizard.isLoading, wizard.isMixed]);
+  }, [calculateMutation, grades, openEnded, wizard.isLoading]);
   useEffect(() => {
     if (!grades) return;
     setDraftScores(storedDrafts(grades.rows, openEnded));

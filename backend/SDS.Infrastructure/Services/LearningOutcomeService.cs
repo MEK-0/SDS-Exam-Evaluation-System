@@ -322,7 +322,8 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         if (exam.AnswerKey is null || exam.AnswerKey.Status != AnswerKeyStatus.Validated) throw new InvalidOperationException("Sınavı tamamlamak için cevap anahtarını doğrulamalısınız.");
         if (!exam.MatchingConfirmed) throw new InvalidOperationException("Sınavı tamamlamak için veri eşleştirmesini onaylamalısınız.");
         if (exam.EvaluationType == EvaluationType.Mixed) await MixedExamState.EnsureReadyToCompleteAsync(dbContext, exam, cancellationToken);
-        var statuses = await dbContext.ExamResults.Where(item => item.ExamId == exam.Id).Select(item => item.Status).ToListAsync(cancellationToken);
-        if (statuses.Count == 0 || statuses.Contains(GradeStatus.NotEntered) || statuses.Contains(GradeStatus.Incomplete)) throw new InvalidOperationException("Sınavı tamamlamak için not hesaplamasını tamamlamalısınız.");
+        var results = await dbContext.ExamResults.AsNoTracking().Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken);
+        if (results.Count == 0 || results.Any(item => item.Status is GradeStatus.NotEntered or GradeStatus.Incomplete)) throw new InvalidOperationException("Sınavı tamamlamak için not hesaplamasını tamamlamalısınız.");
+        if (results.Any(item => ResultFreshness.IsOutdated(item, exam, exam.AnswerKey))) throw new InvalidOperationException(ResultFreshness.StaleMessage);
     }
 }

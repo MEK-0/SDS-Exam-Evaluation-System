@@ -208,4 +208,11 @@ describe('GradeEditingPage', () => {
     await screen.findByText('Ali Veli');
     expect(screen.queryByText('Kesinleşti')).not.toBeInTheDocument();
   });
+
+  it('H20_DraftExamWithGradedRowsRecalculatesOnEntry', async () => {
+    getGrades.mockResolvedValue(response(0, [row({})]));
+    vi.mocked(examApi.calculateGrades).mockResolvedValue(response(0, [row({})]));
+    renderPage();
+    await waitFor(() => expect(examApi.calculateGrades).toHaveBeenCalledTimes(1));
+  });
 });

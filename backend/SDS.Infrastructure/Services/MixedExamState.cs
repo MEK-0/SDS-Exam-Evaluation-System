@@ -47,10 +47,9 @@ internal static class MixedExamState
         var studentCount = await dbContext.ExamImports.Where(item => item.ExamId == exam.Id).SelectMany(item => item.ImportedStudents).CountAsync(cancellationToken);
         var isStale = results.Count != studentCount || results.Any(result =>
             result.Status is GradeStatus.NotEntered or GradeStatus.Incomplete
-            || result.CalculatedAt < exam.MatchingUpdatedAt
-            || result.CalculatedAt < key.UpdatedAt
+            || ResultFreshness.IsOutdated(result, exam, key)
             || matchedIds.Contains(result.ImportedStudentId) != (result.Status == GradeStatus.Graded)
             || result.Status == GradeStatus.Graded && result.ManualScore != scores[result.ImportedStudentId].Sum(item => item.Points));
-        if (isStale) throw new InvalidOperationException("Notlar güncel değil. Sınavı tamamlamadan önce Not Düzenleme adımında notları yeniden hesaplayın.");
+        if (isStale) throw new InvalidOperationException(ResultFreshness.StaleMessage);
     }
 }
