@@ -59,6 +59,8 @@ public static class AuditActions
     public const string AnswerKeySaved = "AnswerKeySaved";
     public const string CancellationApproved = "CancellationSuggestionApproved";
     public const string CancellationRejected = "CancellationSuggestionRejected";
+    public const string QuestionPaperUploaded = "QuestionPaperUploaded";
+    public const string QuestionPaperApproved = "QuestionPaperApproved";
     public const string FilesImported = "FilesImported";
     public const string ClassListImported = "ClassListImported";
     public const string FilesRemoved = "FilesRemoved";

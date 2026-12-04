@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Threading.Tasks;
 using Xunit;
 using System.Reflection;
@@ -15,6 +16,7 @@ using SDS.Application.Exams;
 using SDS.Application.Grades;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.OpenEnded;
+using SDS.Application.QuestionPapers;
 using SDS.Application.Organization;
 using SDS.Application.Admin;
 using SDS.Application.Audit;
@@ -74,6 +76,11 @@ public sealed class AccessMatrixTests
         Probe.Of("OpenEndedService", "Soru puanı okuma", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetQuestionScoresAsync(f.ExamId, default)),
         Probe.Of("OpenEndedService", "Soru puanı şablonu", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetQuestionScoreTemplateAsync(f.ExamId, default)),
         Probe.Of("OpenEndedService", "Soru puanı yazma", EditCourse, (f, r) => Rig.OpenEnded(f, r).SaveQuestionScoresAsync(f.ExamId, new SaveQuestionScoresRequest { Reason = "Test gerekçesi", Students = [] }, default)),
+        Probe.Of("QuestionPaperService", "Okuma", ReadCourse, (f, r) => Rig.QuestionPapers(f, r).ListAsync(f.ExamId, default)),
+        Probe.Of("QuestionPaperService", "Yazma", EditCourse, (f, r) => Rig.QuestionPapers(f, r).UploadAsync(f.ExamId, new MemoryStream(), "soru.pdf", default)),
+        Probe.Of("QuestionPaperService", "İndirme", ReadCourse, async (f, r) => await Rig.QuestionPapers(f, r).DownloadAsync(f.ExamId, await AddQuestionPaperAsync(f), default)),
+        Probe.Of("QuestionPaperService", "Önizleme", ReadCourse, async (f, r) => await Rig.QuestionPapers(f, r).PreviewAsync(f.ExamId, await AddQuestionPaperAsync(f), default)),
+        Probe.Of("QuestionPaperService", "Onay", EditCourse, async (f, r) => await Rig.QuestionPapers(f, r).ApproveAsync(f.ExamId, await AddQuestionPaperAsync(f), new ApproveQuestionPaperRequest(), default)),
         Probe.Of("AnalysisService", "Okuma", ReadCourse, (f, r) => Rig.Analysis(f, r).GetAsync(f.ExamId, null, default)),
         Probe.Of("TermAnalysisService", "Okuma", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).GetAsync(f.CourseId, default)),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
@@ -123,6 +130,14 @@ public sealed class AccessMatrixTests
         Probe.Of("AdminService", "Personel kaldırma", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).RemoveCourseAsync(f.NewcomerId, f.CourseId, default) ? new object() : null)
     ];
 
+    private static async Task<Guid> AddQuestionPaperAsync(AccessFixture fixture)
+    {
+        var paper = new QuestionPaperVersion { Id = Guid.NewGuid(), ExamId = fixture.ExamId, VersionNo = 1, FileName = "soru.pdf", Format = QuestionPaperFormat.Pdf, SizeBytes = 1, Content = [1], IsParseable = true, UploadedAt = DateTime.UtcNow };
+        fixture.Context.QuestionPaperVersions.Add(paper);
+        await fixture.Context.SaveChangesAsync();
+        return paper.Id;
+    }
+
     public static IEnumerable<object[]> MatrixCases()
     {
         for (var index = 0; index < Probes.Count; index++)
@@ -156,7 +171,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(18, controlled.Count);
+        Assert.Equal(19, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -219,6 +234,8 @@ public sealed class AccessMatrixTests
         public static CoordinatorAccountService Coordinators(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)), new TemporaryPasswordFile(new CredentialOptions()), new CredentialOptions());
 
         public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
+
+        public static QuestionPaperService QuestionPapers(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), f.User(r), new QuestionPaperParser(), new AuditLog(f.Context, f.User(r)));
 
         public static AnalysisService Analysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 

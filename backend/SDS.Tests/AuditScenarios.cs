@@ -1,4 +1,7 @@
 // K29 kapsam testi için her controller eyleminin sentetik istek senaryosunu tanımlar.
+using System.IO;
+using Microsoft.AspNetCore.Http;
+using SDS.Application.QuestionPapers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -111,6 +114,13 @@ internal static class AuditScenarios
         ["CoursesController.AddAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().AddAssistant(host.Fixture.CourseId, new AddAssistantRequest(host.Fixture.SecondNewcomerId), default)),
         ["CoursesController.RemoveAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().RemoveAssistant(host.Fixture.CourseId, host.Fixture.NewcomerId, default)),
         ["ExamsController.CreateExam"] = host => host.ActAsync(() => host.Controller<ExamsController>().CreateExam(host.Fixture.CourseId, new CreateExamRequest { ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateId = host.Fixture.TemplateId }, default)),
+        ["QuestionPapersController.Upload"] = host => host.ActAsync(() => host.Controller<QuestionPapersController>().Upload(host.Fixture.ExamId, QuestionPaperFile(), default)),
+        ["QuestionPapersController.Approve"] = async host =>
+        {
+            using var content = QuestionPaperFile().OpenReadStream();
+            var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
+            await host.ActAsync(() => host.Controller<QuestionPapersController>().Approve(host.Fixture.ExamId, upload!.Paper.Id, new ApproveQuestionPaperRequest { Questions = [new ApprovedQuestionInput { Number = 1, Answer = "A" }] }, default));
+        },
         ["ExamsController.UploadFiles"] = host => host.ActAsync(() => host.Controller<ExamsController>().UploadFiles(host.Fixture.ExamId, new ExamFileUploadRequest
         {
             OpticalFile = AuditScenarioHost.TextFile("optik.txt", "100000001AABABABABABABABABABABABABA\n"),
@@ -322,5 +332,11 @@ internal static class AuditScenarios
         host.Context.QuestionCancellationSuggestions.Add(suggestion);
         await host.Context.SaveChangesAsync();
         return suggestion.Id;
+    }
+
+    private static IFormFile QuestionPaperFile()
+    {
+        var bytes = QuestionPaperFixtures.Read("soru-kagidi.pdf");
+        return new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "soru-kagidi.pdf");
     }
 }

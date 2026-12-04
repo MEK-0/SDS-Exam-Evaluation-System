@@ -18,7 +18,11 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
         InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedUploadMessage);
         if (exam.EvaluationType == EvaluationType.OpenEnded) throw new InvalidOperationException("Optik dosyası yalnızca çoktan seçmeli ve karma sınavlarda kullanılabilir.");
         var configuration = CreateConfiguration(exam.OpticalTemplateVersion);
-        var opticalResult = await opticalFileParser.ParseAsync(opticalFile, configuration, cancellationToken);
+        using var opticalBuffer = new MemoryStream();
+        await opticalFile.CopyToAsync(opticalBuffer, cancellationToken);
+        var opticalContent = opticalBuffer.ToArray();
+        opticalBuffer.Position = 0;
+        var opticalResult = await opticalFileParser.ParseAsync(opticalBuffer, configuration, cancellationToken);
         var classListResults = new List<(ClassListFileInput File, ClassListParseResult Result)>();
         foreach (var classListFile in classListFiles)
         {
@@ -38,6 +42,9 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
         var classNumbers = classListStudents.Select(item => item.StudentNumber).ToHashSet(StringComparer.Ordinal);
         issues.AddRange(opticalResult.Records.Where(item => item.IsValid && !item.IsAnswerKey && !classNumbers.Contains(item.StudentNumber)).Select(item => new ImportIssue("matching", item.LineNumber, "Optik kaydındaki öğrenci numarası sınıf listesinde bulunamadı.")));
         issues.AddRange(CreateExamTypeWarnings(opticalResult.Records, exam));
+        var suggestion = opticalResult.Records.Any(item => item.IsValid && !item.IsAnswerKey)
+            ? null
+            : await OpticalTemplateSuggestionFinder.FindAsync(dbContext, opticalFileParser, exam, opticalContent, classNumbers, CreateConfiguration, cancellationToken);
         var (import, replacement) = await ReplaceImportAsync(exam, classListStudents, issues, confirmGradeRemoval, async (target, roster, kept) =>
         {
             await roster.ResetCalculatedResultsAsync(kept, cancellationToken);
@@ -52,7 +59,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
         await auditLog.WriteAsync(AuditActions.FilesImported, "Exam", examId, null, $"OpticalRecords={import.TotalOpticalRecordCount};Students={classListStudents.Count};Issues={issues.Count}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return WithRemoval(ToResponse(import, opticalResult.Records, classListStudents, issues), replacement.Removal);
+        return WithRemoval(ToResponse(import, opticalResult.Records, classListStudents, issues), replacement.Removal) with { TemplateSuggestion = suggestion };
     }
 
     public async Task<ImportPreviewResponse> ImportClassListAsync(Guid examId, IReadOnlyCollection<ClassListFileInput> classListFiles, CancellationToken cancellationToken, bool confirmGradeRemoval = false)
