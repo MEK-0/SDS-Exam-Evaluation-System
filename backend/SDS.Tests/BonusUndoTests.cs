@@ -157,7 +157,7 @@ public sealed class BonusUndoTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => host.Service<IAuditQueryService>().UndoAsync(entry.Id, new UndoAuditEntryRequest { Reason = "Geri alma" }, default));
 
-        Assert.Equal(85m, await ScoreAsync(host, studentId));
+        Assert.Equal(90m, await ScoreAsync(host, studentId));
     }
 
     private static async Task ApplyBonusAsync(AuditScenarioHost host, string key, params Guid[] studentIds)

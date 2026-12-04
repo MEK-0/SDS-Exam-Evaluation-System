@@ -22,10 +22,18 @@ public sealed record ParsedStudent(int RowNumber, string StudentNumber, string F
 public sealed record ClassListParseResult(IReadOnlyCollection<ParsedStudent> Students, IReadOnlyCollection<ImportIssue> Issues);
 public sealed record ImportIssue(string Source, int? RowNumber, string Message);
 public sealed record ClassListFileInput(Stream Content, string FileName);
-public sealed record ImportPreviewResponse(Guid ImportId, string OpticalFileName, string ClassListFileName, IReadOnlyCollection<string> ClassListFileNames, int TotalOpticalRecordCount, int ValidOpticalRecordCount, int InvalidOpticalRecordCount, int StudentCount, IReadOnlyCollection<OpticalRecordPreview> OpticalRecords, IReadOnlyCollection<StudentPreview> Students, IReadOnlyCollection<ImportIssue> Issues, DateTime CreatedAt, IReadOnlyCollection<ImportIssue> Warnings);
+public sealed record ImportPreviewResponse(Guid ImportId, string OpticalFileName, string ClassListFileName, IReadOnlyCollection<string> ClassListFileNames, int TotalOpticalRecordCount, int ValidOpticalRecordCount, int InvalidOpticalRecordCount, int StudentCount, IReadOnlyCollection<OpticalRecordPreview> OpticalRecords, IReadOnlyCollection<StudentPreview> Students, IReadOnlyCollection<ImportIssue> Issues, DateTime CreatedAt, IReadOnlyCollection<ImportIssue> Warnings, int RemovedUngradedStudentCount = 0, int RemovedGradedStudentCount = 0);
 public sealed record OpticalRecordPreview(int LineNumber, string StudentNumber, string StudentName, string BookletType, string Answers, bool IsValid, string? ErrorMessage, bool IsAnswerKey = false, string ExamTypeValue = "");
 public sealed record StudentPreview(int RowNumber, string StudentNumber, string FirstName, string LastName, string SourceFileName);
 public sealed record OpticalRecordResponse(Guid Id, int LineNumber, string StudentNumber, string StudentName, string BookletType, string Answers, bool IsValid, string? ErrorMessage, bool IsAnswerKey = false, string ExamTypeValue = "");
+
+public sealed record GradeRemovalConfirmationResponse(int GradedStudentCount, int UngradedStudentCount);
+
+public sealed class GradeRemovalConfirmationRequiredException(GradeRemovalConfirmationResponse details)
+    : InvalidOperationException($"{details.GradedStudentCount} öğrencinin notu var, silinsin mi? Bu öğrenciler listeden çıkacak; onay verilmeden hiçbir değişiklik yapılmadı.")
+{
+    public GradeRemovalConfirmationResponse Details { get; } = details;
+}
 
 public interface IOpticalFileParser
 {
@@ -39,9 +47,9 @@ public interface IClassListParser
 
 public interface IStudentDataImportService
 {
-    Task<ImportPreviewResponse> ImportAsync(Guid examId, Stream opticalFile, string opticalFileName, IReadOnlyCollection<ClassListFileInput> classListFiles, CancellationToken cancellationToken);
-    Task<ImportPreviewResponse> ImportClassListAsync(Guid examId, IReadOnlyCollection<ClassListFileInput> classListFiles, CancellationToken cancellationToken);
-    Task<bool?> RemoveAsync(Guid examId, string fileType, string? fileName, CancellationToken cancellationToken);
+    Task<ImportPreviewResponse> ImportAsync(Guid examId, Stream opticalFile, string opticalFileName, IReadOnlyCollection<ClassListFileInput> classListFiles, CancellationToken cancellationToken, bool confirmGradeRemoval = false);
+    Task<ImportPreviewResponse> ImportClassListAsync(Guid examId, IReadOnlyCollection<ClassListFileInput> classListFiles, CancellationToken cancellationToken, bool confirmGradeRemoval = false);
+    Task<bool?> RemoveAsync(Guid examId, string fileType, string? fileName, CancellationToken cancellationToken, bool confirmGradeRemoval = false);
     Task<ImportPreviewResponse?> GetPreviewAsync(Guid examId, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<ImportIssue>?> GetIssuesAsync(Guid examId, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<OpticalRecordResponse>?> GetOpticalRecordsAsync(Guid examId, CancellationToken cancellationToken);

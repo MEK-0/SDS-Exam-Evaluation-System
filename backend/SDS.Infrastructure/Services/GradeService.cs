@@ -83,6 +83,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var result = await dbContext.ExamResults.Include(item => item.Exam).SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == importedStudentId, cancellationToken);
         if (result is null) throw new KeyNotFoundException("Öğrenci notu bulunamadı.");
         if (result.Status == GradeStatus.Absent) throw new InvalidOperationException("Sınava girmeyen öğrencinin notu düzenlenemez.");
+        if (result.Status == GradeStatus.NotEntered) throw new InvalidOperationException("Öğrencinin notu henüz hesaplanmadı; önce puanları hesaplayın.");
         var next = decimal.Round(request.AdjustedScore, 2, MidpointRounding.AwayFromZero);
         if (result.AdjustedScore == next) return await GetAsync(examId, cancellationToken);
         var previous = result.AdjustedScore ?? result.RawScore ?? 0;
@@ -174,7 +175,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var results = await dbContext.ExamResults.AsNoTracking().Include(item => item.Adjustments).Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         var students = await dbContext.ExamImports.Where(item => item.ExamId == examId).SelectMany(item => item.ImportedStudents).AsNoTracking().ToListAsync(cancellationToken);
         var projectGrades = await dbContext.ProjectGradeImports.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
-        var calculatedAt = results.Count == 0 ? null : results.Max(item => (DateTime?)item.CalculatedAt);
+        var calculatedAt = results.Where(item => item.Status != GradeStatus.NotEntered).Max(item => (DateTime?)item.CalculatedAt);
         var pendingCount = await dbContext.QuestionCancellationSuggestions.CountAsync(item => item.ExamId == examId && item.Status == CancellationSuggestionStatus.Pending, cancellationToken);
         var maximumScore = await dbContext.ExamAnswerKeys.Where(item => item.ExamId == examId).Select(item => (decimal?)item.MaximumScore).SingleOrDefaultAsync(cancellationToken) ?? 100m;
         var thresholds = (await policies.GetForCourseAsync(exam.CourseId, cancellationToken)).Thresholds;

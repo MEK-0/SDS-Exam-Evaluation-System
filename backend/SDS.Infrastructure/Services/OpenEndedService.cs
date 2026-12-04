@@ -33,6 +33,7 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
         if (request.QuestionCount <= 0 || request.MaximumScore <= 0) throw new ArgumentException("Soru sayısı ve maksimum puan pozitif olmalıdır.");
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existing = await dbContext.ExamAnswerKeys.Include(item => item.Questions).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
+        if (existing is not null && existing.QuestionCount == request.QuestionCount && existing.MaximumScore == request.MaximumScore) return new OpenEndedSettingsResponse(examId, existing.QuestionCount, existing.MaximumScore, existing.UpdatedAt);
         if (existing is not null) dbContext.ExamAnswerKeys.Remove(existing);
         var key = new ExamAnswerKey { Id = Guid.NewGuid(), ExamId = examId, MaximumScore = request.MaximumScore, QuestionCount = request.QuestionCount, DynamicScoring = false, AllowMultipleAnswers = false, Status = AnswerKeyStatus.Validated, UpdatedAt = DateTime.UtcNow };
         key.Questions = Enumerable.Range(1, request.QuestionCount).Select(number => new ExamQuestion { Id = Guid.NewGuid(), ExamAnswerKeyId = key.Id, CanonicalQuestionNumber = number, Points = 0, Status = ExamQuestionStatus.Active }).ToList();
@@ -55,21 +56,36 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
         var studentExists = await dbContext.ExamImports.Where(item => item.ExamId == examId).SelectMany(item => item.ImportedStudents).AnyAsync(item => item.Id == studentId, cancellationToken);
         if (!studentExists) throw new KeyNotFoundException("Öğrenci bulunamadı.");
         if (!request.IsAbsent && (!request.RawScore.HasValue || request.RawScore < 0 || request.RawScore > key.MaximumScore)) throw new ArgumentException($"Not 0 ile {key.MaximumScore:0.##} arasında olmalıdır.");
-        var result = await dbContext.ExamResults.SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == studentId, cancellationToken);
+        var result = await dbContext.ExamResults.Include(item => item.Adjustments).SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == studentId, cancellationToken);
         var isCompleted = exam.Status == ExamStatus.Completed;
-        if (isCompleted && (result is null || result.Status != GradeStatus.Graded || request.IsAbsent)) throw new InvalidOperationException("Tamamlanmış sınavda yalnız notlandırılmış öğrencinin notu gerekçeli olarak düzeltilebilir; yeni not girişi yapılamaz ve sınava girmeme durumu değiştirilemez.");
-        if (result is not null && IsUnchanged(result, request)) return await gradeService.GetAsync(examId, cancellationToken);
+        if (isCompleted && (result is null || result.Status == GradeStatus.NotEntered || request.IsAbsent)) throw new InvalidOperationException("Tamamlanmış sınavda yalnız notlandırılmış ya da sınava girmedi işaretlenmiş öğrencinin notu gerekçeli olarak girilebilir; yeni sonuç oluşturulamaz ve öğrenci sınava girmedi olarak işaretlenemez.");
+        decimal? rawScore = request.IsAbsent ? null : OpenEndedScoreCalculator.Round(request.RawScore!.Value);
+        if (result is not null && IsUnchanged(result, rawScore, key.MaximumScore, isCompleted)) return await gradeService.GetAsync(examId, cancellationToken);
         if (result is null) { result = new ExamResult { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = studentId }; dbContext.ExamResults.Add(result); }
         var previousScore = result.AdjustedScore ?? result.RawScore ?? 0;
         var previousValue = result.Status == GradeStatus.Absent ? "Absent" : result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : null;
-        result.Status = request.IsAbsent ? GradeStatus.Absent : GradeStatus.Graded;
-        if (!isCompleted) result.RawScore = request.IsAbsent ? null : request.RawScore;
-        result.AdjustedScore = request.IsAbsent ? null : request.RawScore;
+        if (rawScore is null)
+        {
+            result.Status = GradeStatus.Absent;
+            result.RawScore = null;
+            result.ScaledScore = null;
+            result.AdjustedScore = null;
+        }
+        else
+        {
+            result.AdjustedScore = OpenEndedResultScoring.AdjustedFor(result, rawScore.Value, key.MaximumScore);
+            if (!isCompleted || result.RawScore is null)
+            {
+                result.RawScore = rawScore;
+                result.ScaledScore = OpenEndedScoreCalculator.Scale(rawScore.Value, key.MaximumScore);
+            }
+            result.Status = GradeStatus.Graded;
+        }
         result.CalculatedAt = DateTime.UtcNow;
         result.UpdatedAt = DateTime.UtcNow;
         await ResultFinalizer.SyncAsync(result, policies, cancellationToken);
-        if (isCompleted) AddCorrection(result.Id, previousScore, request.RawScore!.Value, reason);
-        var newValue = request.IsAbsent ? "Absent" : FormatScore(request.RawScore!.Value);
+        if (isCompleted) AddCorrection(result.Id, previousScore, result.AdjustedScore!.Value, reason);
+        var newValue = result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : "Absent";
         await auditLog.WriteAsync(AuditActions.OpenEndedGradeSaved, "ExamResult", result.Id, previousValue, newValue, reason, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         return await gradeService.GetAsync(examId, cancellationToken);
@@ -97,11 +113,9 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
         foreach (var row in validRows)
         {
             var student = students[row.Key];
-            var result = await dbContext.ExamResults.SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == student.Id, cancellationToken);
+            var result = await dbContext.ExamResults.Include(item => item.Adjustments).SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == student.Id, cancellationToken);
             if (result is null) { result = new ExamResult { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = student.Id }; dbContext.ExamResults.Add(result); }
-            result.RawScore = row.Value.Score;
-            result.AdjustedScore = row.Value.Score;
-            result.Status = GradeStatus.Graded;
+            OpenEndedResultScoring.ApplyDraftEntry(result, OpenEndedScoreCalculator.Round(row.Value.Score), key.MaximumScore);
             result.CalculatedAt = DateTime.UtcNow;
             result.UpdatedAt = DateTime.UtcNow;
         }
@@ -112,11 +126,13 @@ public sealed class OpenEndedService(SdsDbContext dbContext, ICurrentUser curren
         return grades is null ? null : new OpenEndedGradeImportResponse(grades, validRows.Count, issues);
     }
 
-    private static bool IsUnchanged(ExamResult result, OpenEndedGradeRequest request)
+    private static bool IsUnchanged(ExamResult result, decimal? rawScore, decimal maximumScore, bool isCompleted)
     {
-        return request.IsAbsent
-            ? result.Status == GradeStatus.Absent
-            : result.Status == GradeStatus.Graded && result.AdjustedScore == request.RawScore;
+        if (rawScore is null) return result.Status == GradeStatus.Absent;
+        if (!isCompleted) return OpenEndedResultScoring.HasSameRawScore(result, rawScore.Value, maximumScore);
+        if (result.Status != GradeStatus.Graded) return false;
+        var isUnscaledRecord = result.ScaledScore is null && result.RawScore == rawScore;
+        return isUnscaledRecord || result.AdjustedScore == OpenEndedResultScoring.AdjustedFor(result, rawScore.Value, maximumScore);
     }
 
     private void AddCorrection(Guid examResultId, decimal previousScore, decimal newScore, string reason)

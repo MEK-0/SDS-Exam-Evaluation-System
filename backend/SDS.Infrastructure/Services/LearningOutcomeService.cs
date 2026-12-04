@@ -185,7 +185,11 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
             .OrderByDescending(item => item.VersionNo)
             .Select(item => (Guid?)item.Id)
             .FirstOrDefaultAsync(cancellationToken);
-        var results = await dbContext.ExamResults.Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken);
+        var results = await dbContext.ExamResults.Include(item => item.Adjustments).Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken);
+        if (exam.EvaluationType == EvaluationType.OpenEnded && exam.AnswerKey is not null)
+        {
+            foreach (var result in results) OpenEndedResultScoring.CompleteMissingScale(result, exam.AnswerKey.MaximumScore);
+        }
         var finalizedAt = DateTime.UtcNow;
         foreach (var result in results) ResultFinalizer.Finalize(result, policy, answerKeyVersionId, finalizedAt);
         return results.Count;
@@ -301,6 +305,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         if (!await dbContext.ExamImports.AnyAsync(item => item.ExamId == exam.Id, cancellationToken)) throw new InvalidOperationException("Sınavı tamamlamak için dosya yükleme adımını tamamlamalısınız.");
         if (exam.AnswerKey is null || exam.AnswerKey.Status != AnswerKeyStatus.Validated) throw new InvalidOperationException("Sınavı tamamlamak için cevap anahtarını doğrulamalısınız.");
         if (!exam.MatchingConfirmed) throw new InvalidOperationException("Sınavı tamamlamak için veri eşleştirmesini onaylamalısınız.");
-        if (!await dbContext.ExamResults.AnyAsync(item => item.ExamId == exam.Id, cancellationToken)) throw new InvalidOperationException("Sınavı tamamlamak için not hesaplamasını tamamlamalısınız.");
+        var statuses = await dbContext.ExamResults.Where(item => item.ExamId == exam.Id).Select(item => item.Status).ToListAsync(cancellationToken);
+        if (statuses.Count == 0 || statuses.Contains(GradeStatus.NotEntered)) throw new InvalidOperationException("Sınavı tamamlamak için not hesaplamasını tamamlamalısınız.");
     }
 }
