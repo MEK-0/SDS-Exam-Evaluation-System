@@ -1,6 +1,7 @@
 /* Cevap anahtarı ekranında tek kitapçığın optik seçimi, soru cevapları, puanı ve iptal durumunu sunar. */
-import { Ban, ChevronDown, Undo2 } from 'lucide-react';
+import { Ban, ChevronDown, FileText, Undo2 } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '../../components/ui/Button';
 import type { OpticalRecord, QuestionCancellationPolicy } from '../../types/api';
 import { answerOptions, formatPoint, type BookletQuestionState, type BookletState } from './answerKeyState';
 
@@ -11,6 +12,8 @@ interface BookletCardProps {
   evenPoint: number;
   manualPoints: string[];
   records: OpticalRecord[];
+  fillDisabled: boolean;
+  onFillFromPaper: (bookletIndex: number) => void;
   onRecordSelect: (bookletIndex: number, recordId: string) => void;
   onAnswerToggle: (bookletIndex: number, questionIndex: number, answer: string) => void;
   onPointChange: (questionNumber: number, value: string) => void;
@@ -49,6 +52,10 @@ export function AnswerKeyBookletCard(props: BookletCardProps) {
         </label>
         <p className="mt-2 text-xs text-slate-500">Cevap anahtarı veya örnek öğrenci kaydı seçilebilir; kesinleştirme Kaydet ile yapılır.</p>
       </div>
+      <Button variant="secondary" className="mt-3 w-full sm:w-auto" disabled={props.fillDisabled} onClick={() => props.onFillFromPaper(bookletIndex)} aria-label={`Kitapçık ${booklet.bookletCode} için soru dosyasından doldur`}>
+        <FileText size={16} />
+        Soru dosyasından doldur
+      </Button>
       <p className="mt-4 text-sm font-medium text-ink">Sorular ({booklet.questions.length})</p>
       <div className="mt-3 grid gap-3">
         {booklet.questions.map((question, questionIndex) => <QuestionRow key={`${booklet.bookletCode}-${questionIndex}`} {...props} question={question} questionIndex={questionIndex} />)}

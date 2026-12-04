@@ -11,6 +11,7 @@ import { useImportPreview, useUploadOpenEndedClassList } from '../../hooks/useEx
 import { readGradeRemovalCount } from '../../services/apiError';
 import { OpenEndedGradeStep } from './OpenEndedGradeStep';
 import { OpenEndedSettingsStep } from './OpenEndedSettingsStep';
+import { QuestionPaperSection } from './QuestionPaperSection';
 import { RemovalNotice } from './RemovalNotice';
 import { openEndedSteps } from './wizardSteps';
 
@@ -84,6 +85,7 @@ function OpenEndedClassListStep({ examId, onNext }: { examId: string; onNext: ()
           <Button onClick={onNext} disabled={!hasSavedList}>İleri</Button>
         </div>
       </Card>
+      <QuestionPaperSection examId={examId} />
       <ConfirmDialog
         open={removalCount !== null}
         title="Notlu öğrenciler silinecek"

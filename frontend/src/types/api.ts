@@ -113,7 +113,7 @@ export interface Exam { id: string; courseId: string; examType: ExamType; evalua
 export interface OpticalRecordPreview { lineNumber: number; studentNumber: string; studentName: string; bookletType: string; answers: string; isValid: boolean; errorMessage: string | null; isAnswerKey: boolean; examTypeValue: string; }
 export interface StudentPreview { rowNumber: number; studentNumber: string; firstName: string; lastName: string; sourceFileName: string; }
 export interface ImportIssue { source: string; rowNumber: number | null; message: string; }
-export interface ImportPreview { importId: string; opticalFileName: string; classListFileName: string; classListFileNames: string[]; totalOpticalRecordCount: number; validOpticalRecordCount: number; invalidOpticalRecordCount: number; studentCount: number; opticalRecords: OpticalRecordPreview[]; students: StudentPreview[]; issues: ImportIssue[]; warnings: ImportIssue[]; createdAt: string; removedUngradedStudentCount?: number; removedGradedStudentCount?: number; }
+export interface ImportPreview { importId: string; opticalFileName: string; classListFileName: string; classListFileNames: string[]; totalOpticalRecordCount: number; validOpticalRecordCount: number; invalidOpticalRecordCount: number; studentCount: number; opticalRecords: OpticalRecordPreview[]; students: StudentPreview[]; issues: ImportIssue[]; warnings: ImportIssue[]; createdAt: string; removedUngradedStudentCount?: number; removedGradedStudentCount?: number; templateSuggestion?: OpticalTemplateSuggestion | null; }
 export type AnswerKeyStatus = 'Draft' | 'Validated';
 export type ExamQuestionStatus = 'Active' | 'Cancelled';
 export type CancelledQuestionPolicy = 'ExcludeFromTotal' | 'RedistributeToActiveQuestions';
@@ -368,3 +368,76 @@ export interface CoordinatorAccountsResult { passwordDelivery: PasswordDelivery;
 export interface CreateCourseInput { catalogCourseId: string; termId: string; responsibleUserId?: string; }
 export interface CourseWithoutResponsible { courseId: string; code: string; name: string; coordinatorName: string | null; }
 export interface OpenTermCoursesResult { candidateCount: number; openedCount: number; skippedCount: number; withoutResponsible: CourseWithoutResponsible[]; }
+
+export interface OpticalTemplateSuggestion {
+  templateId: string;
+  templateName: string;
+  versionNo: number;
+  validRecordCount: number;
+  totalRecordCount: number;
+  matchedStudentCount: number;
+  message: string;
+}
+
+export type QuestionPaperFormat = 'Pdf' | 'Docx';
+
+export interface UnreadableField {
+  field: string;
+  reason: string;
+}
+
+export interface PaperOption {
+  label: string;
+  text: string | null;
+}
+
+export interface ApprovedQuestion {
+  number: number;
+  text: string | null;
+  options: PaperOption[];
+  answer: string | null;
+  points: number | null;
+}
+
+export interface ParsedPaperQuestion extends ApprovedQuestion {
+  unreadable: UnreadableField[];
+  notes: string[];
+}
+
+export interface QuestionPaperParseResult {
+  parsed: boolean;
+  error: string | null;
+  questions: ParsedPaperQuestion[];
+  warnings: string[];
+}
+
+export interface QuestionPaper {
+  id: string;
+  versionNo: number;
+  fileName: string;
+  format: QuestionPaperFormat;
+  sizeBytes: number;
+  isParseable: boolean;
+  parseError: string | null;
+  uploadedAt: string;
+  uploadedByName: string;
+}
+
+export interface QuestionPaperApproval {
+  id: string;
+  questionPaperId: string;
+  versionNo: number;
+  approvedAt: string;
+  approvedByName: string;
+  questions: ApprovedQuestion[];
+}
+
+export interface QuestionPaperList {
+  papers: QuestionPaper[];
+  approval: QuestionPaperApproval | null;
+}
+
+export interface QuestionPaperPreview {
+  paper: QuestionPaper;
+  result: QuestionPaperParseResult;
+}

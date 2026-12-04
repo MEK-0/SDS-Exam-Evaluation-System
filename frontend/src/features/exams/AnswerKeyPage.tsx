@@ -9,6 +9,8 @@ import { StepIndicator } from '../../components/ui/StepIndicator';
 import { useAnswerKey, useDecideCancellationSuggestion, useExam, useOpticalRecords, useUpdateAnswerKey } from '../../hooks/useExams';
 import type { AnswerKey, QuestionCancellationPolicy } from '../../types/api';
 import { AnswerKeyBookletCard } from './AnswerKeyBookletCard';
+import { useLoadQuestionPaperApproval } from '../../hooks/useQuestionPapers';
+import { applyPaperAnswers, applyPaperPoints, describePaperFill } from './questionPaperState';
 import {
   answerOptions,
   bookletsFromKey,
@@ -41,6 +43,8 @@ export function AnswerKeyPage() {
   const updateMutation = useUpdateAnswerKey(examId);
   const decideMutation = useDecideCancellationSuggestion(examId);
   const examQuery = useExam(examId);
+  const approvalMutation = useLoadQuestionPaperApproval(examId);
+  const [fillMessages, setFillMessages] = useState<string[]>([]);
   const wizard = useExamWizard(examId);
   const mixed = wizard.isMixed;
   const [openPoints, setOpenPoints] = useState<string[]>([]);
@@ -158,8 +162,23 @@ export function AnswerKeyPage() {
     }));
   };
 
+  const fillFromPaper = async (bookletIndex: number) => {
+    setFillMessages([]);
+    const approval = await approvalMutation.mutateAsync().catch(() => undefined);
+    const booklet = booklets[bookletIndex];
+    if (approval === undefined || !booklet) return;
+    if (approval === null) {
+      setFillMessages(['Onaylanmış soru dosyası yok. Dosya Yükleme adımında soru dosyasını yükleyip onaylayın.']);
+      return;
+    }
+    setBooklets(current => current.map((item, index) => (index === bookletIndex ? applyPaperAnswers(item, approval.questions) : item)));
+    if (!dynamicScoring) setManualPoints(current => applyPaperPoints(current, booklet, approval.questions));
+    setFillMessages(describePaperFill(booklet, approval, { dynamicScoring, mixed }));
+  };
+
   const save = async (confirmScoreReset = false) => {
     if (!canSave) return;
+    setFillMessages([]);
     const input = buildAnswerKeyInput({
       maximumScore: parsedMaximumScore,
       questionCount: count,
@@ -204,6 +223,13 @@ export function AnswerKeyPage() {
         {mixed && openPoints.length === 0 && !completed && <p role="status" className="mt-4 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">Karma sınavda ilerlemek için en az bir açık uçlu soru tanımlayın.</p>}
         {pointsError && <p className="mt-4 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{pointsError}</p>}
         {booklets.length === 0 && <div className="mt-6 rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm text-brand-700">Soru sayısını ve kitapçık sayısını seçip soruları oluşturun.</div>}
+        {approvalMutation.isPending && <LoadingState label="Onaylı soru dosyası alınıyor..." />}
+        {approvalMutation.isError && <p role="alert" className="mt-5 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">Onaylı soru dosyası alınamadı. Cevap anahtarı değiştirilmedi; yeniden deneyin.</p>}
+        {fillMessages.length > 0 && (
+          <div role="status" className="mt-5 grid gap-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            {fillMessages.map(message => <p key={message}>{message}</p>)}
+          </div>
+        )}
         <div className="mt-6 grid gap-6 xl:grid-cols-2">
           {booklets.map((booklet, bookletIndex) => (
             <AnswerKeyBookletCard
@@ -214,6 +240,8 @@ export function AnswerKeyPage() {
               evenPoint={maximumScoreValid && booklet.questions.length > 0 ? opticalMaximum / booklet.questions.length : 0}
               manualPoints={manualPoints}
               records={opticalRecordsQuery.data ?? []}
+              fillDisabled={completed || approvalMutation.isPending}
+              onFillFromPaper={index => void fillFromPaper(index)}
               onRecordSelect={selectOpticalRecord}
               onAnswerToggle={toggleAnswer}
               onPointChange={changePoint}

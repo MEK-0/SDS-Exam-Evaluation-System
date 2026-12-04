@@ -35,6 +35,8 @@ export const ACTION_LABELS: Record<string, string> = {
   AnswerKeySaved: 'Cevap anahtarı kaydedildi',
   CancellationSuggestionApproved: 'Soru iptal önerisi onaylandı',
   CancellationSuggestionRejected: 'Soru iptal önerisi reddedildi',
+  QuestionPaperUploaded: 'Soru dosyası yüklendi',
+  QuestionPaperApproved: 'Soru dosyası soruları onaylandı',
   FilesImported: 'Dosyalar içe aktarıldı',
   ClassListImported: 'Sınıf listesi içe aktarıldı',
   FilesRemoved: 'Dosyalar kaldırıldı',
