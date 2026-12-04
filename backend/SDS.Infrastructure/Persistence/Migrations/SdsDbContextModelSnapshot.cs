@@ -1470,6 +1470,40 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("StudentMatchAudits");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.StudentQuestionScore", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ExamQuestionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ImportedStudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Points")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId");
+
+                    b.HasIndex("ExamQuestionId");
+
+                    b.HasIndex("ImportedStudentId", "ExamQuestionId")
+                        .IsUnique();
+
+                    b.ToTable("StudentQuestionScores");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.Term", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2190,6 +2224,33 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("StudentMatch");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.StudentQuestionScore", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.ExamQuestion", "ExamQuestion")
+                        .WithMany()
+                        .HasForeignKey("ExamQuestionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.ImportedStudent", "ImportedStudent")
+                        .WithMany()
+                        .HasForeignKey("ImportedStudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+
+                    b.Navigation("ExamQuestion");
+
+                    b.Navigation("ImportedStudent");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.Term", b =>

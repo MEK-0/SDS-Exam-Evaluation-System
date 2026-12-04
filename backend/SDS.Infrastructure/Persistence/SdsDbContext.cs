@@ -30,6 +30,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<StudentMatchAudit> StudentMatchAudits => Set<StudentMatchAudit>();
     public DbSet<ExamResult> ExamResults => Set<ExamResult>();
     public DbSet<GradeAdjustment> GradeAdjustments => Set<GradeAdjustment>();
+    public DbSet<StudentQuestionScore> StudentQuestionScores => Set<StudentQuestionScore>();
     public DbSet<ProjectGradeImport> ProjectGradeImports => Set<ProjectGradeImport>();
     public DbSet<CatalogCourse> CatalogCourses => Set<CatalogCourse>();
     public DbSet<LearningOutcomeSetVersion> LearningOutcomeSetVersions => Set<LearningOutcomeSetVersion>();
@@ -300,6 +301,16 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasOne(item => item.ImportedStudent).WithMany().HasForeignKey(item => item.ImportedStudentId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<GradingPolicyVersion>().WithMany().HasForeignKey(item => item.GradingPolicyVersionId).OnDelete(DeleteBehavior.SetNull);
             entity.HasOne<ExamAnswerKeyVersion>().WithMany().HasForeignKey(item => item.AnswerKeyVersionId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<StudentQuestionScore>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.ImportedStudentId, item.ExamQuestionId }).IsUnique();
+            entity.HasIndex(item => item.ExamId);
+            entity.Property(item => item.Points).HasPrecision(8, 2).IsRequired();
+            entity.HasOne(item => item.Exam).WithMany().HasForeignKey(item => item.ExamId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.ImportedStudent).WithMany().HasForeignKey(item => item.ImportedStudentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.ExamQuestion).WithMany().HasForeignKey(item => item.ExamQuestionId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<GradeAdjustment>(entity =>
         {
