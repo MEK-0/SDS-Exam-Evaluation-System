@@ -17,160 +17,178 @@ SDS, Selçuk Üniversitesi bağlamında öğretim üyelerinin sınav değerlendi
 - Otomatik puanlama, not düzenleme, bonus ve proje notu yükleme
 - Açık uçlu sınav not girişi
 - Öğrenme çıktısı ve soru ilişkilendirme
-- Sınav başarı analizi ve dönem değerlendirme raporları, Excel dışa aktarma
+- Sınav başarı analizi ve dönem değerlendirme raporları
+- Bologna ders ve öğrenme çıktısı içe aktarma, soru bankası, denetim kaydı
+- Dönem kapatma ve arşivleme, dönem karşılaştırma; PDF, Excel ve Word raporları
 - Yönetim paneli: kullanıcı ve ders ataması, şifre sıfırlama talepleri, notlandırma ve optik form ayarları
 
 ## Teknoloji yığını
 
-### Backend
+- **Backend:** ASP.NET Core 8 Web API, Entity Framework Core, PostgreSQL 16, JWT, xUnit
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Axios, Lucide React, Recharts, Vitest
+- **Altyapı:** Docker Compose, Nginx, GitHub Actions
 
-- ASP.NET Core 8 Web API
-- Entity Framework Core
-- PostgreSQL
-- JWT Authentication
-- xUnit
+## Docker ile kurulum
 
-### Frontend
-
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-- React Router
-- TanStack Query
-- Axios
-- Lucide React
-- Recharts
-
-### Geliştirme araçları
-
-- Docker Compose
-- Git
-- .NET CLI
-- npm
-
-## Gereksinimler
-
-- Node.js 20 veya üzeri
-- .NET 8 SDK
-- Docker Desktop
-
-## Kurulum
-
-Yerel ortam dosyasını oluşturun:
+Gereken tek araç Docker'dır (Compose eklentisiyle). Depo kökünde ortam dosyasını oluşturun:
 
 ```bash
 cp .env.example .env
 ```
 
-`.env` dosyasındaki veritabanı, JWT ve development seed değerlerini yalnızca yerel ortam için güvenli değerlerle doldurun. `.env` Git takibine alınmaz.
+`.env` içinde en az şu değerleri doldurun:
 
-PostgreSQL'i başlatın:
+| Değişken | Açıklama |
+| --- | --- |
+| `POSTGRES_PASSWORD` | Veritabanı parolası |
+| `Jwt__Key` | En az 32 karakterlik rastgele anahtar |
+| `Bootstrap__AdminUsername` | İlk yöneticinin e-posta biçimindeki kullanıcı adı |
+| `Bootstrap__AdminPassword` | En az 12 karakterlik ilk şifre |
+
+Rastgele değer için `openssl rand -hex 32` kullanabilirsiniz. Değerlerin içinde tırnak ve `$` karakteri kullanmayın. Ardından:
 
 ```bash
-docker compose up -d
+docker compose up --build -d --wait
 ```
 
-Backend'i Development ortamında çalıştırın. `backend/SDS.Api/Properties/launchSettings.json` dosyası bu ortamı otomatik seçer. JWT anahtarı, veritabanı bağlantısı ve seed parolaları Git'e alınmayan `.env` dosyasından yüklenir:
+Arayüz `http://127.0.0.1:8080` adresinde açılır (`SDS_WEB_BIND` ve `SDS_WEB_PORT` ile değiştirilir).
+
+- Veritabanında hiç kullanıcı yoksa `Bootstrap__*` değerleriyle Dekanlık rolünde bir yönetici oluşturulur. İlk girişte şifre değiştirmek zorunludur.
+- İlk girişten sonra `Bootstrap__AdminUsername` ve `Bootstrap__AdminPassword` değerlerini `.env` dosyasından silin. Kullanıcı varken bu değerler yok sayılır.
+- Kurulumda demo veri yoktur; yönetim panelinden akademik yıl, dönem, kullanıcı ve ders açılır.
+- Boş, örnek ya da yer tutucu bir `Jwt__Key` ile API açılmaz.
+- **Kurulumda HTTPS yoktur.** Arayüzü ağa açmadan önce önüne TLS sonlandıran bir ters vekil koyun.
+
+Durdurmak için `docker compose down` kullanın; veritabanı ve yedekler volume'larda kalır. `down -v` volume'ları ve içindeki tüm veriyi siler. Güncellemek için kodu çekip `docker compose up --build -d --wait` komutunu yeniden çalıştırın.
+
+## Yerel geliştirme
+
+Gereksinimler: .NET 8 SDK, Node.js 24.15 veya üzeri, Docker.
+
+```bash
+cp .env.example .env
+```
+
+`.env` içinde `POSTGRES_PASSWORD`, `ConnectionStrings__SdsDatabase`, `Jwt__Key` ve üç `Seed__*Password` değerini doldurun. Bağlantı cümlesi `;` içerdiği için çift tırnak içine alınmalıdır. Yalnız veritabanını başlatın:
+
+```bash
+docker compose -f docker-compose.dev.yml up -d
+```
+
+API'yi Development ortamında çalıştırın (`launchSettings.json` bu ortamı seçer):
 
 ```bash
 set -a
 source .env
 set +a
 cd backend
-dotnet restore
 dotnet run --project SDS.Api
 ```
 
-İsterseniz aynı hassas ayarları `.env` yerine .NET User Secrets ile tanımlayabilirsiniz. Değerleri yerel ve güvenli değerlerle doldurun; gerçek parolaları terminal çıktısına veya kaynak koda eklemeyin:
-
-```bash
-cd backend
-dotnet user-secrets set "ConnectionStrings:SdsDatabase" "<yerel-postgresql-bağlantı-cümlesi>" --project SDS.Api
-dotnet user-secrets set "Jwt:Key" "<en-az-32-karakterlik-yerel-anahtar>" --project SDS.Api
-dotnet user-secrets set "Jwt:Issuer" "SDS.Api" --project SDS.Api
-dotnet user-secrets set "Jwt:Audience" "SDS.Frontend" --project SDS.Api
-dotnet user-secrets set "Seed:AdminPassword" "<yerel-admin-parolası>" --project SDS.Api
-dotnet user-secrets set "Seed:AdminInstructorPassword" "<yerel-admin-instructor-parolası>" --project SDS.Api
-dotnet user-secrets set "Seed:InstructorPassword" "<yerel-instructor-parolası>" --project SDS.Api
-dotnet run --project SDS.Api
-```
-
-Frontend'i ayrı bir terminalde çalıştırın:
+Arayüzü ayrı bir terminalde çalıştırın:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-API sağlık kontrolü için `http://localhost:5000/api/health` adresini kullanabilirsiniz.
+Arayüz `http://localhost:5173`, API sağlık kontrolü `http://localhost:5000/api/health` adresindedir. Hassas ayarları `.env` yerine .NET User Secrets ile de tanımlayabilirsiniz.
 
-## Migration ve development seed
+Geliştirme veritabanı ile Docker kurulumu ayrı volume kullanır; demo hesapları Docker kurulumuna taşınmaz.
 
-Development ortamında API başlarken mevcut EF Core migration'ları uygulanır. Development seed yalnızca development ortamında ve veritabanında kullanıcı bulunmuyorsa çalışır.
+## Demo hesapları
 
-Yeni migration üretmek için:
+Demo verisi **yalnız Development ortamında** oluşturulur. Şifreler depoda tutulmaz; kendi `.env` dosyanızdaki değerlerden alınır.
+
+| Kullanıcı adı | Rol | Şifrenin alındığı değişken |
+| --- | --- | --- |
+| `admin@sds.local` | Dekanlık | `Seed__AdminPassword` |
+| `admin.instructor@sds.local` | Dekanlık ve ders sorumlusu | `Seed__AdminInstructorPassword` |
+| `department.head@sds.local` | Bölüm Başkanı | `Seed__AdminPassword` |
+| `instructor@sds.local` | Ders sorumlusu | `Seed__InstructorPassword` |
+| `assistant@sds.local` | Ders yardımcısı | `Seed__InstructorPassword` |
+
+`Bologna__SnapshotPath` ile bir Bologna kopyası verilirse koordinatör hesapları da açılır. Geçici şifreleri `Credentials__PasswordFile` ile belirtilen, git dışında tutulması gereken dosyaya yazılır.
+
+## Yedekleme ve geri yükleme
+
+### Docker kurulumu
+
+Yığın çalışırken, depo kökünde:
 
 ```bash
-cd backend
-dotnet tool install --global dotnet-ef --version 8.0.11
-dotnet ef migrations add MigrationName --project SDS.Infrastructure --startup-project SDS.Api --output-dir Persistence/Migrations
-dotnet ef database update --project SDS.Infrastructure --startup-project SDS.Api
+scripts/yedek-al.sh                       # yedek volume içine yedek alır
+scripts/yedek-al.sh <dizin>               # ayrıca yerel bir kopya yazar
+scripts/geri-yukle.sh                     # volume içindeki yedekleri listeler
+scripts/geri-yukle.sh <yedek-adı>         # onay için EVET ister
+scripts/geri-yukle.sh <yerel-dosya-yolu>  # yerel kopyadan geri yükler
 ```
+
+Geri yükleme önce mevcut verinin `sds-geri-yukleme-oncesi-*.dump` yedeğini alır, işlem sırasında `api` ve `web` servislerini durdurur. Yedek volume aynı makinededir; kalıcı güvence için yerel kopyayı başka bir yere de saklayın. Zamanlanmış yedek yoktur. Yedekler kişisel veri içerir, erişimi sınırlayın.
 
 ### Migration öncesi otomatik yedek
 
-Veritabanında uygulanmış migration varken yeni (bekleyen) bir migration bulunursa API, uygulamadan önce `pg_dump` ile yedek alır. Yedek alınamazsa migration uygulanmaz ve açılış hata vererek durur. Boş veritabanında yedek alınmaz.
+Veritabanında uygulanmış migration varken bekleyen bir migration bulunursa API, uygulamadan önce `pg_dump` ile yedek alır. Yedek alınamazsa migration uygulanmaz ve açılış hata vererek durur. Boş veritabanında yedek alınmaz.
 
-- `pg_dump` PostgreSQL istemci araçlarıyla gelir (ör. `brew install libpq` ya da `postgresql-client-16`) ve API'yi çalıştıran makinede kurulu olmalıdır.
-- `Backup:Directory` (varsayılan `backups/`) yedek klasörünü, `Backup:PgDumpPath` (varsayılan `pg_dump`) çalıştırılabilir dosya yolunu belirler. Ortam değişkeni olarak `Backup__Directory` ve `Backup__PgDumpPath` kullanılır.
+- Docker kurulumunda `pg_dump` API imajındadır ve yedekler yedek volume'una yazılır.
+- Yerelde PostgreSQL 16 istemci araçları kurulu olmalıdır. `Backup__Directory` (varsayılan `backups/`) ve `Backup__PgDumpPath` ile ayarlanır.
 - Parola komut satırına değil `PGPASSWORD` ortam değişkenine konur; `backups/` git'e girmez.
 
-Seed kullanıcılarının kullanıcı adları ve parolaları yalnızca yerel `.env` yapılandırmasından okunur. Parolalar kaynak kodda veya README içinde tutulmaz.
+## Migration
 
-### Kimlik sağlayıcı ve kurumsal girişin eklenmesi
+API her ortamda açılışta bekleyen migration'ları uygular. Yeni migration üretmek için:
+
+```bash
+dotnet tool install --global dotnet-ef --version 8.0.11
+cd backend
+dotnet ef migrations add MigrationName --project SDS.Infrastructure --startup-project SDS.Api --output-dir Persistence/Migrations
+```
+
+## Kimlik sağlayıcı ve kurumsal girişin eklenmesi
 
 Kimlik doğrulama `IIdentityProvider` (SDS.Application/Auth) arkasındadır; sağlayıcı yalnızca "bu kullanıcı kim?" sorusunu yanıtlar ve `AuthenticatedIdentity(UserId)` döner. Rol ve kapsam her zaman `RoleAssignment` ve `CourseStaff` kayıtlarından gelir, JWT üretimi `AuthService` içinde sağlayıcıdan bağımsızdır. Mevcut tek uygulama `LocalPasswordIdentityProvider`'dır (`User.AuthSource = Local`).
 
 Kurumsal sağlayıcı eklemek için: `IIdentityProvider`'ı uygulayan yeni bir sınıf yazın (dış sistemden gelen kimliği `User.ExternalSubject` ile eşleyin ve `User.AuthSource` değerini genişletin), `DependencyInjection.cs` içindeki kaydı değiştirin ya da sağlayıcıları birleştiren bir sınıf kaydedin. Yetki kodunda değişiklik gerekmez.
 
-## Proje mimarisi
+## Mimari
 
 Backend Clean Architecture yaklaşımını izler:
 
-- `SDS.Domain`: Framework bağımsız domain varlıkları ve kurallar
-- `SDS.Application`: Kullanım senaryoları, DTO'lar ve uygulama sözleşmeleri
-- `SDS.Infrastructure`: EF Core, PostgreSQL, parser ve teknik servisler
-- `SDS.Api`: HTTP endpoint'leri, authentication ve dependency injection composition
+- `SDS.Domain`: Framework bağımsız varlıklar ve enum'lar
+- `SDS.Application`: DTO'lar, servis arayüzleri ve saf hesaplayıcılar
+- `SDS.Infrastructure`: EF Core, PostgreSQL, dosya ayrıştırıcıları, servisler ve rapor üretimi
+- `SDS.Api`: HTTP endpoint'leri, kimlik doğrulama ve dependency injection composition
 - `SDS.Tests`: Uygulama ve altyapı davranış testleri
 
-Frontend özellik bazlı yapılandırılmıştır. Ortak layout ve UI bileşenleri `components`, özellik akışları `features`, API çağrıları `services` ve sorgu yönetimi `hooks` altında bulunur.
+Frontend özellik bazlı yapılandırılmıştır. Ortak arayüz `components`, özellik akışları `features`, API çağrıları `services` ve sorgu yönetimi `hooks` altında bulunur.
 
-Ayrıntılı mimari açıklama için [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) dosyasına bakabilirsiniz.
+Docker kurulumunda Nginx derlenmiş arayüzü sunar ve `/api` isteklerini API konteynerine iletir; yalnız web portu yayımlanır. Ayrıntı: [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md).
 
 ## Test ve doğrulama
 
-Backend:
-
 ```bash
-cd backend
-dotnet restore
-dotnet build
-dotnet test
-```
-
-Frontend:
-
-```bash
+dotnet build backend/SDS.sln
+dotnet test backend/SDS.sln
 cd frontend
 npm run typecheck
+npm test
 npm run build
 ```
 
-## Geliştirme kapsamı
+Testler PostgreSQL gerektirmez. GitHub Actions her pull request'te `backend` ve `frontend` kontrollerini çalıştırır.
 
-Kodlama standartları ve yerel çalışma talimatları public repository dışında tutulur. Public repository yalnızca uygulamanın çalışması için gerekli kaynak kodu ve kullanıcı dokümantasyonunu içerir.
+## Geliştirme süreci
+
+Proje, yapay zekâ kodlama ajanlarıyla, insan onayına dayalı turlar hâlinde geliştirilmektedir:
+
+1. Her tur, test edilebilir kabul ölçütleri olan görev kartlarıyla planlanır; plan onaylanmadan işe başlanmaz.
+2. Geliştirici ajanlar kodu testleriyle birlikte yazar; mevcut testler zayıflatılmaz.
+3. Commit öncesinde build, test ve tip denetimi otomatik çalışır.
+4. Tur sonunda ayrı ve salt okunur bir denetçi ajan değişiklikleri inceler.
+5. Değişiklikler `main` dalına yalnız pull request ile ve proje sahibinin onayıyla girer.
+
+Ajan yönergeleri ve çalışma notları bu depoya dahil edilmez.
 
 ## Lisans
 
