@@ -64,7 +64,8 @@ public sealed class CompletedExamWriteLockTests
     [
         "ExamsController.UpdateGrade",
         "ExamsController.AddBonus",
-        "ExamsController.CompleteExam"
+        "ExamsController.CompleteExam",
+        "ExamsController.SaveReportInfo"
     ];
 
     public static IEnumerable<object[]> BlockedWriteNames() => BlockedWrites.Keys.Select(key => new object[] { key });

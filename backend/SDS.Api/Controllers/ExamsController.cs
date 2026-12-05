@@ -441,6 +441,16 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
         return response is null ? NotFound(ApiResponse<ExamReportInfoResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<ExamReportInfoResponse>.Ok(response));
     }
 
+    [HttpPut("exams/{examId:guid}/report-info")]
+    [AuditedMutation]
+    public async Task<ActionResult<ApiResponse<ExamReportInfoResponse>>> SaveReportInfo(Guid examId, SaveExamReportInfoRequest request, CancellationToken cancellationToken)
+    {
+        var response = await examReportInfoService.SaveAsync(examId, request, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<ExamReportInfoResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<ExamReportInfoResponse>.Ok(response, "Rapor bilgileri kaydedildi."));
+    }
+
     private IActionResult Download(ReportFile? file, string notFoundMessage)
     {
         return file is null

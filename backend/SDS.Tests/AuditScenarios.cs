@@ -23,6 +23,7 @@ using SDS.Application.Grades;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.Matching;
 using SDS.Application.OpenEnded;
+using SDS.Application.Reports;
 using SDS.Application.Organization;
 using SDS.Application.OpticalTemplates;
 using SDS.Application.Security;
@@ -113,6 +114,7 @@ internal static class AuditScenarios
         ["CoursesController.AssignInstructor"] = host => host.ActAsync(() => host.Controller<CoursesController>().AssignInstructor(host.Fixture.CourseId, new AssignInstructorRequest(host.Fixture.SecondNewcomerId), default)),
         ["CoursesController.AddAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().AddAssistant(host.Fixture.CourseId, new AddAssistantRequest(host.Fixture.SecondNewcomerId), default)),
         ["CoursesController.RemoveAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().RemoveAssistant(host.Fixture.CourseId, host.Fixture.NewcomerId, default)),
+        ["ExamsController.SaveReportInfo"] = host => host.ActAsync(() => host.Controller<ExamsController>().SaveReportInfo(host.Fixture.ExamId, new SaveExamReportInfoRequest { EvaluationNote = "Düşük başarılı konular tekrar edilecek" }, default)),
         ["ExamsController.CreateExam"] = host => host.ActAsync(() => host.Controller<ExamsController>().CreateExam(host.Fixture.CourseId, new CreateExamRequest { ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateId = host.Fixture.TemplateId }, default)),
         ["QuestionPapersController.Upload"] = host => host.ActAsync(() => host.Controller<QuestionPapersController>().Upload(host.Fixture.ExamId, QuestionPaperFile(), default)),
         ["QuestionPapersController.Approve"] = async host =>
