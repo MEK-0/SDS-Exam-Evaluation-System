@@ -4,9 +4,12 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Grades;
 using SDS.Application.GradingPolicies;
+using SDS.Application.Imports;
+using SDS.Application.Reports;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
+using SDS.Infrastructure.Reports;
 
 namespace SDS.Infrastructure.Services;
 
@@ -177,6 +180,19 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var data = await LoadAsync(examId, false, cancellationToken);
         return data is null ? null : ToResponse(data).Summary;
+    }
+
+    public async Task<ReportFile?> ExportAsync(Guid examId, ReportFormat format, CancellationToken cancellationToken)
+    {
+        var data = await LoadAsync(examId, false, cancellationToken);
+        if (data is null) return null;
+        var course = await ReportCourseReader.ReadAsync(dbContext, data.Exam.CourseId, cancellationToken);
+        var examType = ExamTypeCodes.GetDisplayName(data.Exam.ExamType);
+        var input = new GradeListReportInput(course, examType, data.Exam.ExamDate, ReportCourseReader.Today(), ToResponse(data));
+        return new ReportFile(
+            ReportRenderer.Render(GradeListReportBuilder.Build(input), format),
+            ReportFormats.ContentType(format),
+            ReportFormats.FileName(format, course.CourseCode, examType, "not-listesi"));
     }
 
     private async Task<GradeData?> LoadAsync(Guid examId, bool edit, CancellationToken cancellationToken)

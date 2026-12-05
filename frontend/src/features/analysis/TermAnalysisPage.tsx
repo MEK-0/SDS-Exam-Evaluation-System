@@ -1,14 +1,16 @@
 /* Değerlendirme planındaki bileşenlere göre dönem raporunu gösterir. */
-import { Download, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { LoadingState } from '../../components/ui/State';
-import { useDownloadTermAnalysisExcel, useTermAnalysis } from '../../hooks/useExams';
+import { useTermAnalysis } from '../../hooks/useExams';
 import { formatWeight } from '../courses/assessmentPlan';
+import { formatNumber, formatPercent } from './formatNumber';
 import { FrozenTermNotice } from './FrozenTermNotice';
+import { ReportDownloads } from './ReportDownloads';
 import { buildTermColumns, componentAverages, formatScore } from './termReportColumns';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
 
@@ -16,7 +18,6 @@ export function TermAnalysisPage() {
   const { courseId = '' } = useParams();
   const navigate = useNavigate();
   const query = useTermAnalysis(courseId);
-  const download = useDownloadTermAnalysisExcel();
   const [search, setSearch] = useState('');
   const [letter, setLetter] = useState('Tümü');
   const rows = useMemo(
@@ -25,16 +26,6 @@ export function TermAnalysisPage() {
       && (letter === 'Tümü' || row.letterGrade === letter)),
     [query.data, search, letter],
   );
-
-  const exportExcel = async () => {
-    const blob = await download.mutateAsync(courseId);
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'donem-degerlendirme.xlsx';
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
 
   if (query.isLoading) return <LoadingState label="Dönem raporu yükleniyor..." />;
   if (query.isError || !query.data) {
@@ -64,16 +55,22 @@ export function TermAnalysisPage() {
           <h1 className="text-[28px] font-semibold text-ink">Dönem Analiz Raporu</h1>
           <p className="mt-1 text-sm text-slate-500">{weightText}</p>
         </div>
-        <Button variant="secondary" onClick={exportExcel} disabled={download.isPending}><Download size={16} /> Excel İndir</Button>
+        <ReportDownloads target="term" id={courseId} />
       </div>
       <FrozenTermNotice courseId={courseId} isFrozen={query.data.isFrozen} />
       {query.data.outcomeNotice && <p role="note" className="rounded-lg border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">{query.data.outcomeNotice.message}</p>}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Metric label="Toplam öğrenci" value={String(summary.totalStudents)} />
-        <Metric label="Değerlendirilen" value={String(summary.participatingStudents)} />
-        <Metric label="Hiçbir sınava girmeyen" value={String(summary.neverAttendedStudents ?? '-')} />
+        <Metric label="Toplam öğrenci" value={formatNumber(summary.totalStudents)} />
+        <Metric label="Değerlendirilen" value={formatNumber(summary.participatingStudents)} />
+        <Metric label="Hiçbir sınava girmeyen" value={formatNumber(summary.neverAttendedStudents, '-')} />
         <Metric label="Ağırlıklı ortalama" value={formatScore(summary.weightedAverage)} />
-        <Metric label="Başarı oranı" value={summary.successRate === null ? '-' : `%${summary.successRate.toFixed(1)}`} />
+        <Metric label="Geçme oranı" value={formatPercent(summary.successRate, '-')} />
+        <Metric label="Geçen öğrenci" value={formatNumber(summary.passedCount, '-')} />
+        <Metric label="Geçme sınırı (DC)" value={formatNumber(summary.passThreshold ?? null, '-')} />
+        <Metric label="Medyan" value={formatNumber(summary.median, '-')} />
+        <Metric label="Standart sapma" value={formatNumber(summary.standardDeviation, '-')} />
+        <Metric label="En düşük" value={formatNumber(summary.minimum, '-')} />
+        <Metric label="En yüksek" value={formatNumber(summary.maximum, '-')} />
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="p-6">

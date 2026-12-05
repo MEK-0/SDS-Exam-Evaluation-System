@@ -2,6 +2,7 @@
 import type { ExamType, TermAnalysisSummary, TermComponent, TermStudent } from '../../types/api';
 import { formatWeight } from '../courses/assessmentPlan';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
+import { formatNumber } from './formatNumber';
 
 export interface TermColumn {
   header: string;
@@ -41,6 +42,5 @@ export function componentAverages(components: TermComponent[], summary: TermAnal
 }
 
 export function formatScore(value: number | null): string {
-  if (value === null) return '-';
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+  return formatNumber(value, '-');
 }

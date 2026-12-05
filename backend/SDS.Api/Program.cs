@@ -42,7 +42,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     };
 });
 builder.Services.AddAuthorization();
-builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddCors(options => options.AddPolicy(FrontendCorsPolicy.Name, FrontendCorsPolicy.Configure));
 
 var app = builder.Build();
 if (app.Environment.IsDevelopment())
@@ -59,7 +59,7 @@ else
     await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(default);
 }
 app.UseMiddleware<ExceptionHandlingMiddleware>();
-app.UseCors("Frontend");
+app.UseCors(FrontendCorsPolicy.Name);
 app.UseAuthentication();
 app.UseMiddleware<PasswordChangeRequiredMiddleware>();
 app.UseAuthorization();

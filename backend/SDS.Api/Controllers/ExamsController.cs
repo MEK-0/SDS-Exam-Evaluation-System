@@ -11,6 +11,7 @@ using SDS.Application.Matching;
 using SDS.Application.Grades;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.Analysis;
+using SDS.Application.Reports;
 using SDS.Application.OpenEnded;
 using SDS.Application.TermAnalysis;
 
@@ -19,7 +20,7 @@ namespace SDS.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api")]
-public sealed class ExamsController(IExamService examService, IStudentDataImportService importService, IAnswerKeyService answerKeyService, IStudentMatchingService matchingService, IGradeService gradeService, ILearningOutcomeService learningOutcomeService, IAnalysisService analysisService, IOpenEndedService openEndedService, ITermAnalysisService termAnalysisService, ICancellationSuggestionService cancellationSuggestionService) : ControllerBase
+public sealed class ExamsController(IExamService examService, IStudentDataImportService importService, IAnswerKeyService answerKeyService, IStudentMatchingService matchingService, IGradeService gradeService, ILearningOutcomeService learningOutcomeService, IAnalysisService analysisService, IOpenEndedService openEndedService, ITermAnalysisService termAnalysisService, ICancellationSuggestionService cancellationSuggestionService, IExamReportInfoService examReportInfoService) : ControllerBase
 {
     [HttpGet("courses/{courseId:guid}/exams")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ExamResponse>>>> GetCourseExams(Guid courseId, CancellationToken cancellationToken)
@@ -36,10 +37,10 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpGet("courses/{courseId:guid}/term-analysis/export")]
-    public async Task<IActionResult> ExportTermAnalysis(Guid courseId, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportTermAnalysis(Guid courseId, CancellationToken cancellationToken, [FromQuery] string? format = null)
     {
-        var response = await termAnalysisService.ExportAsync(courseId, cancellationToken);
-        return response is null ? NotFound() : File(response, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "donem-degerlendirme.xlsx");
+        var response = await termAnalysisService.ExportAsync(courseId, ReportFormats.Parse(format), cancellationToken);
+        return Download(response, "Dönem verileri bulunamadı veya erişim yetkiniz yok.");
     }
 
     [HttpPost("courses/{courseId:guid}/exams")]
@@ -420,10 +421,41 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpGet("exams/{examId:guid}/analysis/export")]
-    public async Task<IActionResult> ExportAnalysis(Guid examId, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportAnalysis(Guid examId, CancellationToken cancellationToken, [FromQuery] string? format = null)
     {
-        var response = await analysisService.ExportAsync(examId, cancellationToken);
-        return response is null ? NotFound(ApiResponse<object>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : File(response, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "sinav-analiz-raporu.xlsx");
+        var response = await analysisService.ExportAsync(examId, ReportFormats.Parse(format), cancellationToken);
+        return Download(response, "Sınav bulunamadı veya erişim yetkiniz yok.");
+    }
+
+    [HttpGet("exams/{examId:guid}/grades/export")]
+    public async Task<IActionResult> ExportGrades(Guid examId, CancellationToken cancellationToken, [FromQuery] string? format = null)
+    {
+        var response = await gradeService.ExportAsync(examId, ReportFormats.Parse(format), cancellationToken);
+        return Download(response, "Sınav bulunamadı veya erişim yetkiniz yok.");
+    }
+
+    [HttpGet("exams/{examId:guid}/report-info")]
+    public async Task<ActionResult<ApiResponse<ExamReportInfoResponse>>> GetReportInfo(Guid examId, CancellationToken cancellationToken)
+    {
+        var response = await examReportInfoService.GetAsync(examId, cancellationToken);
+        return response is null ? NotFound(ApiResponse<ExamReportInfoResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<ExamReportInfoResponse>.Ok(response));
+    }
+
+    [HttpPut("exams/{examId:guid}/report-info")]
+    [AuditedMutation]
+    public async Task<ActionResult<ApiResponse<ExamReportInfoResponse>>> SaveReportInfo(Guid examId, SaveExamReportInfoRequest request, CancellationToken cancellationToken)
+    {
+        var response = await examReportInfoService.SaveAsync(examId, request, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<ExamReportInfoResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<ExamReportInfoResponse>.Ok(response, "Rapor bilgileri kaydedildi."));
+    }
+
+    private IActionResult Download(ReportFile? file, string notFoundMessage)
+    {
+        return file is null
+            ? NotFound(ApiResponse<object>.Fail(notFoundMessage))
+            : File(file.Content, file.ContentType, file.FileName);
     }
 
     private static void ValidateFile(IFormFile? file, string extension, string label)

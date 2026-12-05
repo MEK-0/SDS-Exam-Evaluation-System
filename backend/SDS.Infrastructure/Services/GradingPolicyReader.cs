@@ -58,7 +58,7 @@ public sealed class GradingPolicyReader(SdsDbContext dbContext) : IGradingPolicy
     private static GradingPolicySnapshot ToSnapshot(GradingPolicyVersion item)
     {
         var thresholds = new GradeThresholds(item.AaMinimum, item.BaMinimum, item.BbMinimum, item.CbMinimum, item.CcMinimum, item.DcMinimum);
-        return new GradingPolicySnapshot(item.Id, item.FacultyId, item.VersionNo, item.EffectiveTermId, thresholds, item.MidtermWeight, item.FinalWeight, item.MakeUpWeight, item.MakeUpPolicy, item.Reason, item.CreatedAt, item.CreatedByUserId);
+        return new GradingPolicySnapshot(item.Id, item.FacultyId, item.VersionNo, item.EffectiveTermId, thresholds, item.MidtermWeight, item.FinalWeight, item.MakeUpWeight, item.MakeUpPolicy, item.Reason, item.CreatedAt, item.CreatedByUserId, item.OutcomeSuccessThreshold);
     }
 
     private sealed record VersionRow((string Year, int Season) TermKey, GradingPolicySnapshot Snapshot);

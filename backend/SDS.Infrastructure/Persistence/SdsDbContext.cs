@@ -180,6 +180,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.ExamType).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(item => item.EvaluationType).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.EvaluationNote).HasMaxLength(2000);
             entity.HasOne(item => item.Course).WithMany(item => item.Exams).HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.OpticalTemplateVersion).WithMany().HasForeignKey(item => item.OpticalTemplateVersionId).IsRequired().OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(item => item.OpticalTemplateVersionId);
@@ -443,6 +444,10 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.MidtermWeight).HasPrecision(5, 2);
             entity.Property(item => item.FinalWeight).HasPrecision(5, 2);
             entity.Property(item => item.MakeUpWeight).HasPrecision(5, 2);
+            entity.Property(item => item.OutcomeSuccessThreshold)
+                .HasPrecision(5, 2)
+                .HasDefaultValue(60m)
+                .HasSentinel(60m);
             entity.Property(item => item.MakeUpPolicy).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(item => item.Reason).HasMaxLength(1000).IsRequired();
             entity.HasOne(item => item.Faculty).WithMany().HasForeignKey(item => item.FacultyId).OnDelete(DeleteBehavior.Restrict);
@@ -479,6 +484,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasIndex(item => new { item.CourseId, item.StudentNumber }).IsUnique();
             entity.Property(item => item.StudentNumber).HasMaxLength(64).IsRequired();
             entity.Property(item => item.StudentName).HasMaxLength(256).IsRequired();
+            entity.Property(item => item.PassThreshold).HasPrecision(5, 2);
             entity.Property(item => item.MidtermScore).HasPrecision(8, 2);
             entity.Property(item => item.FinalScore).HasPrecision(8, 2);
             entity.Property(item => item.MakeUpScore).HasPrecision(8, 2);

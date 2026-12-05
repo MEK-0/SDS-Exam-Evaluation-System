@@ -1,6 +1,8 @@
 /* Sınav taslağı API çağrılarını sunar. */
 import { apiClient } from './apiClient';
-import type { CancellationSuggestionsResponse, ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse, AnswerKeyVersion, SaveOpenEndedSettingsInput, QuestionScoreSheet, SaveQuestionScoresInput } from '../types/api';
+import type { CancellationSuggestionsResponse, ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse, AnswerKeyVersion, SaveOpenEndedSettingsInput, QuestionScoreSheet, SaveQuestionScoresInput, DownloadedReport, ExamReportInfo, ReportFormat, ReportTarget, SaveExamReportInfoInput } from '../types/api';
+import { readServerMessage } from './apiError';
+import { readFileName } from './contentDisposition';
 
 export async function getExams(courseId: string): Promise<Exam[]> { const response = await apiClient.get<ApiResponse<Exam[]>>(`/courses/${courseId}/exams`); return response.data.data ?? []; }
 export async function createExam(courseId: string, input: { examType: ExamType; evaluationType: EvaluationType }): Promise<Exam> { const response = await apiClient.post<ApiResponse<Exam>>(`/courses/${courseId}/exams`, input); if (!response.data.data) throw new Error(response.data.message ?? 'Sınav oluşturulamadı.'); return response.data.data; }
@@ -41,9 +43,7 @@ export async function saveBookletMappings(examId: string, mappings: LearningOutc
 export async function saveOutcomeMappings(examId: string, mappings: LearningOutcomePage['questionMappings']): Promise<LearningOutcomePage> { const response = await apiClient.put<ApiResponse<LearningOutcomePage>>(`/exams/${examId}/learning-outcome-mappings`, { mappings }); if (!response.data.data) throw new Error(response.data.message ?? 'Öğrenme çıktısı ilişkileri kaydedilemedi.'); return response.data.data; }
 export async function completeExam(examId: string, bookletMappings: LearningOutcomePage['bookletMappings'], outcomeMappings: LearningOutcomePage['questionMappings']): Promise<LearningOutcomePage> { const response = await apiClient.post<ApiResponse<LearningOutcomePage>>(`/exams/${examId}/complete`, { bookletMappings: { mappings: bookletMappings }, learningOutcomeMappings: { mappings: outcomeMappings } }); if (!response.data.data) throw new Error(response.data.message ?? 'Sınav tamamlanamadı.'); return response.data.data; }
 export async function getAnalysis(examId: string, studentId?: string): Promise<AnalysisResponse> { const response = await apiClient.get<ApiResponse<AnalysisResponse>>(`/exams/${examId}/analysis`, { params: studentId ? { studentId } : undefined }); if (!response.data.data) throw new Error(response.data.message ?? 'Analiz verileri alınamadı.'); return response.data.data; }
-export async function downloadAnalysisExcel(examId: string): Promise<Blob> { const response = await apiClient.get<Blob>(`/exams/${examId}/analysis/export`, { responseType: 'blob' }); return response.data; }
 export async function getTermAnalysis(courseId: string): Promise<TermAnalysisResponse> { const response = await apiClient.get<ApiResponse<TermAnalysisResponse>>(`/courses/${courseId}/term-analysis`); if (!response.data.data) throw new Error(response.data.message ?? 'Dönem analizi alınamadı.'); return response.data.data; }
-export async function downloadTermAnalysisExcel(courseId: string): Promise<Blob> { const response = await apiClient.get<Blob>(`/courses/${courseId}/term-analysis/export`, { responseType: 'blob' }); return response.data; }
 export async function uploadOpenEndedClassList(examId: string, files: File[], confirmGradeRemoval = false): Promise<ImportPreview> {
   const formData = new FormData();
   files.forEach(file => formData.append('classListFiles', file));
@@ -118,4 +118,41 @@ export async function saveQuestionScores(examId: string, input: SaveQuestionScor
 export async function downloadQuestionScoreTemplate(examId: string): Promise<Blob> {
   const response = await apiClient.get<Blob>(`/exams/${examId}/open-ended/question-scores/template`, { responseType: 'blob' });
   return response.data;
+}
+
+const REPORTS: Record<ReportTarget, { path: (id: string) => string; fallbackName: string }> = {
+  analysis: { path: id => `/exams/${id}/analysis/export`, fallbackName: 'sinav-analiz-raporu' },
+  grades: { path: id => `/exams/${id}/grades/export`, fallbackName: 'not-listesi' },
+  term: { path: id => `/courses/${id}/term-analysis/export`, fallbackName: 'donem-degerlendirme' },
+};
+
+export async function downloadReport(target: ReportTarget, id: string, format: ReportFormat): Promise<DownloadedReport> {
+  const report = REPORTS[target];
+  try {
+    const response = await apiClient.get<Blob>(report.path(id), { params: { format }, responseType: 'blob' });
+    const fileName = readFileName(response.headers['content-disposition']) ?? `${report.fallbackName}.${format}`;
+    return { blob: response.data, fileName };
+  } catch (error) {
+    throw new Error(readServerMessage(error, 'Dosya indirilemedi.'));
+  }
+}
+
+export async function getExamReportInfo(examId: string): Promise<ExamReportInfo> {
+  try {
+    const response = await apiClient.get<ApiResponse<ExamReportInfo>>(`/exams/${examId}/report-info`);
+    if (!response.data.data) throw new Error(response.data.message ?? 'Rapor bilgileri alınamadı.');
+    return response.data.data;
+  } catch (error) {
+    throw new Error(readServerMessage(error, 'Rapor bilgileri alınamadı.'));
+  }
+}
+
+export async function saveExamReportInfo(examId: string, input: SaveExamReportInfoInput): Promise<ExamReportInfo> {
+  try {
+    const response = await apiClient.put<ApiResponse<ExamReportInfo>>(`/exams/${examId}/report-info`, input);
+    if (!response.data.data) throw new Error(response.data.message ?? 'Rapor bilgileri kaydedilemedi.');
+    return response.data.data;
+  } catch (error) {
+    throw new Error(readServerMessage(error, 'Rapor bilgileri kaydedilemedi.'));
+  }
 }

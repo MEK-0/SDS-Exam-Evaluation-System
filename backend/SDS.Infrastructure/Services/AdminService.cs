@@ -252,6 +252,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
             ?? throw new InvalidOperationException("Not kuralı sürümünün yürürlüğe girebileceği açık bir dönem yok.");
         await EnsureTermsOpenFromAsync(effectiveTermId, cancellationToken);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var current = await policies.GetForTermAsync(facultyId, effectiveTermId, cancellationToken);
         var previous = (await policies.GetVersionsAsync(facultyId, cancellationToken)).FirstOrDefault();
         var version = new GradingPolicyVersion
         {
@@ -269,13 +270,16 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
             FinalWeight = request.FinalWeight,
             MakeUpWeight = request.MakeUpWeight,
             MakeUpPolicy = request.MakeUpPolicy,
+            OutcomeSuccessThreshold = request.OutcomeSuccessThreshold ?? current.OutcomeSuccessThreshold,
             Reason = reason,
             CreatedAt = DateTime.UtcNow,
             CreatedByUserId = actor.Id
         };
         dbContext.GradingPolicyVersions.Add(version);
-        var oldValue = previous is null ? null : DescribePolicy(previous.VersionNo, previous.Thresholds.Aa, previous.Thresholds.Ba, previous.Thresholds.Bb, previous.Thresholds.Cb, previous.Thresholds.Cc, previous.Thresholds.Dc, previous.MidtermWeight, previous.FinalWeight, previous.MakeUpPolicy);
-        var newValue = DescribePolicy(version.VersionNo, version.AaMinimum, version.BaMinimum, version.BbMinimum, version.CbMinimum, version.CcMinimum, version.DcMinimum, version.MidtermWeight, version.FinalWeight, version.MakeUpPolicy);
+        var oldValue = previous is null ? null : DescribePolicy(previous.VersionNo, previous.Thresholds.Aa, previous.Thresholds.Ba, previous.Thresholds.Bb, previous.Thresholds.Cb, previous.Thresholds.Cc, previous.Thresholds.Dc, previous.MidtermWeight, previous.FinalWeight, previous.MakeUpPolicy)
+            + DescribeOutcomeThreshold(previous.OutcomeSuccessThreshold);
+        var newValue = DescribePolicy(version.VersionNo, version.AaMinimum, version.BaMinimum, version.BbMinimum, version.CbMinimum, version.CcMinimum, version.DcMinimum, version.MidtermWeight, version.FinalWeight, version.MakeUpPolicy)
+            + DescribeOutcomeThreshold(version.OutcomeSuccessThreshold);
         await auditLog.WriteAsync(AuditActions.GradingPolicyChanged, "GradingPolicyVersion", version.Id, oldValue, newValue, reason, cancellationToken, new AuditContext(FacultyId: facultyId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -439,6 +443,8 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         return $"Sürüm={versionNo};Aa={aa};Ba={ba};Bb={bb};Cb={cb};Cc={cc};Dc={dc};Vize={midterm};Final={final};Bütünleme={makeUp}";
     }
 
+    private static string DescribeOutcomeThreshold(decimal threshold) => $";ÇıktıEşiği={threshold:0.##}";
+
     private async Task<GradingPolicyResponse> ToPolicyResponseAsync(GradingPolicySnapshot item, CancellationToken cancellationToken)
     {
         var facultyName = await dbContext.Faculties.AsNoTracking().Where(faculty => faculty.Id == item.FacultyId).Select(faculty => faculty.Name).SingleOrDefaultAsync(cancellationToken) ?? string.Empty;
@@ -451,7 +457,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         var creatorName = string.Empty;
         if (item.CreatedByUserId.HasValue) creatorName = await dbContext.Users.AsNoTracking().Where(user => user.Id == item.CreatedByUserId.Value).Select(user => user.DisplayName).SingleOrDefaultAsync(cancellationToken) ?? string.Empty;
         var thresholds = item.Thresholds;
-        return new GradingPolicyResponse(item.VersionId ?? Guid.Empty, thresholds.Aa, thresholds.Ba, thresholds.Bb, thresholds.Cb, thresholds.Cc, thresholds.Dc, item.MidtermWeight, item.FinalWeight, item.MakeUpWeight, item.CreatedAt ?? DateTime.MinValue, item.FacultyId, facultyName, item.VersionNo, item.EffectiveTermId, termName, item.MakeUpPolicy, item.Reason, creatorName);
+        return new GradingPolicyResponse(item.VersionId ?? Guid.Empty, thresholds.Aa, thresholds.Ba, thresholds.Bb, thresholds.Cb, thresholds.Cc, thresholds.Dc, item.MidtermWeight, item.FinalWeight, item.MakeUpWeight, item.CreatedAt ?? DateTime.MinValue, item.FacultyId, facultyName, item.VersionNo, item.EffectiveTermId, termName, item.MakeUpPolicy, item.Reason, creatorName, item.OutcomeSuccessThreshold);
     }
 
     private async Task<OpticalTemplate> GetDefaultOpticalTemplateAsync(CancellationToken cancellationToken)
@@ -469,6 +475,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
 
     private static void ValidatePolicy(UpdateGradingPolicyRequest request)
     {
+        if (request.OutcomeSuccessThreshold is < 0 or > 100) throw new ArgumentException("Öğrenme çıktısı başarı eşiği 0 ile 100 arasında olmalıdır.");
         if (!(request.AaMinimum > request.BaMinimum && request.BaMinimum > request.BbMinimum && request.BbMinimum > request.CbMinimum && request.CbMinimum > request.CcMinimum && request.CcMinimum > request.DcMinimum)) throw new ArgumentException("Harf notu aralıkları büyükten küçüğe sıralı ve çakışmasız olmalıdır.");
         if (request.MidtermWeight + request.FinalWeight != 100 || request.MakeUpWeight != request.FinalWeight) throw new ArgumentException("Vize ve final ağırlıkları toplamı 100 olmalı, bütünleme final ağırlığına eşit olmalıdır.");
     }

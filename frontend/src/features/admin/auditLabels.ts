@@ -24,6 +24,7 @@ export const ACTION_LABELS: Record<string, string> = {
   OutcomeSetVersionChanged: 'Öğrenme çıktısı sürümü değişti',
   BolognaImportApplied: 'Bologna içe aktarma uygulandı',
   ExamCompleted: 'Sınav tamamlandı',
+  ExamReportInfoSaved: 'Sınav rapor bilgileri kaydedildi',
   GradesRecalculated: 'Notlar yeniden hesaplandı',
   GradeAdjusted: 'Not düzeltildi',
   BonusApplied: 'Bonus uygulandı',

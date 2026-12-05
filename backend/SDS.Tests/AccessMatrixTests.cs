@@ -17,6 +17,7 @@ using SDS.Application.Grades;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.OpenEnded;
 using SDS.Application.QuestionPapers;
+using SDS.Application.Reports;
 using SDS.Application.Organization;
 using SDS.Application.Admin;
 using SDS.Application.Audit;
@@ -83,6 +84,11 @@ public sealed class AccessMatrixTests
         Probe.Of("QuestionPaperService", "Onay", EditCourse, async (f, r) => await Rig.QuestionPapers(f, r).ApproveAsync(f.ExamId, await AddQuestionPaperAsync(f), new ApproveQuestionPaperRequest(), default)),
         Probe.Of("AnalysisService", "Okuma", ReadCourse, (f, r) => Rig.Analysis(f, r).GetAsync(f.ExamId, null, default)),
         Probe.Of("TermAnalysisService", "Okuma", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).GetAsync(f.CourseId, default)),
+        Probe.Of("ExamReportInfoService", "Okuma", ReadCourse, (f, r) => Rig.ReportInfo(f, r).GetAsync(f.ExamId, default)),
+        Probe.Of("ExamReportInfoService", "Yazma", EditCourse, (f, r) => Rig.ReportInfo(f, r).SaveAsync(f.ExamId, new SaveExamReportInfoRequest { EvaluationNote = "Değerlendirme" }, default)),
+        Probe.Of("AnalysisService", "Rapor indirme", ReadCourse, (f, r) => Rig.Analysis(f, r).ExportAsync(f.ExamId, ReportFormat.Pdf, default)),
+        Probe.Of("GradeService", "Not listesi indirme", ReadCourse, (f, r) => Rig.Grades(f, r).ExportAsync(f.ExamId, ReportFormat.Docx, default)),
+        Probe.Of("TermAnalysisService", "Rapor indirme", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).ExportAsync(f.CourseId, ReportFormat.Pdf, default)),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Kopyalama", AnyDean, (f, r) => Rig.Templates(f, r).CopyAsync(f.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
         Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),
@@ -171,7 +177,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(19, controlled.Count);
+        Assert.Equal(20, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -238,6 +244,8 @@ public sealed class AccessMatrixTests
         public static QuestionPaperService QuestionPapers(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), f.User(r), new QuestionPaperParser(), new AuditLog(f.Context, f.User(r)));
 
         public static AnalysisService Analysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static ExamReportInfoService ReportInfo(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static TermAnalysisService TermAnalysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
