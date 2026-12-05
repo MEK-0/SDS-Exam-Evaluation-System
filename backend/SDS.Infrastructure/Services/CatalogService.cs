@@ -47,6 +47,7 @@ public sealed class CatalogService(SdsDbContext dbContext, IAccessPolicy accessP
     public async Task<ChangeOutcomeSetResponse?> ChangeOutcomeSetAsync(Guid courseId, ChangeOutcomeSetRequest request, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return null;
+        await TermWriteGuard.EnsureOutcomesEditableAsync(dbContext, courseId, cancellationToken);
         if (!request.Confirm) throw new ArgumentException("Öğrenme çıktısı sürümünü değiştirmek için onay vermelisiniz.");
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var course = await dbContext.Courses.SingleAsync(item => item.Id == courseId, cancellationToken);
@@ -92,9 +93,12 @@ public sealed class CatalogService(SdsDbContext dbContext, IAccessPolicy accessP
         var hasCompleted = await HasCompletedExamAsync(course.Id, cancellationToken);
         var allowed = await accessPolicy.CanManageCourseStaffAsync(course.Id, cancellationToken);
         var differs = current is not null && current.Id != course.OutcomeSetVersionId;
-        var blockedReason = hasCompleted
-            ? CompletedExamMessage
-            : allowed ? null : "Sürümü yalnız sorumlu öğretim elemanı veya bölüm yönetimi değiştirebilir.";
+        var isTermOpen = await TermWriteGuard.IsOpenAsync(dbContext, course.Id, cancellationToken);
+        var blockedReason = !isTermOpen
+            ? TermWriteGuard.OutcomesLockedMessage
+            : hasCompleted
+                ? CompletedExamMessage
+                : allowed ? null : "Sürümü yalnız sorumlu öğretim elemanı veya bölüm yönetimi değiştirebilir.";
         var draftMappings = differs
             ? await dbContext.QuestionLearningOutcomes.CountAsync(item => item.Exam.CourseId == course.Id && item.Exam.Status != ExamStatus.Completed && item.LearningOutcome.SetVersionId != current!.Id, cancellationToken)
             : 0;
@@ -103,7 +107,7 @@ public sealed class CatalogService(SdsDbContext dbContext, IAccessPolicy accessP
             course.CatalogCourseId,
             bound is null ? null : ToResponse(bound),
             current is null ? null : ToResponse(current),
-            differs && allowed && !hasCompleted,
+            differs && allowed && !hasCompleted && isTermOpen,
             blockedReason,
             draftMappings);
     }

@@ -1,4 +1,4 @@
-// Kapalı ve arşiv dönemde sınav ve not yazma işlemlerini reddeder.
+// Kapalı ve arşiv dönemde sınav, not ve öğrenme çıktısı yazma işlemlerini reddeder.
 using Microsoft.EntityFrameworkCore;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
@@ -9,6 +9,18 @@ internal static class TermWriteGuard
 {
     private const string ArchivedMessage = "Arşivlenmiş dönemde sınav ve not bilgileri değiştirilemez.";
     private const string ClosedMessage = "Kapalı dönemde bu işlem yapılamaz; yalnız tamamlanmış sınavda gerekçeli not düzeltmesi ve geri alma yapılabilir.";
+
+    public const string OutcomesLockedMessage = "Kapalı ya da arşivlenmiş dönemde dersin öğrenme çıktıları değiştirilemez.";
+
+    public static async Task EnsureOutcomesEditableAsync(SdsDbContext dbContext, Guid courseId, CancellationToken cancellationToken)
+    {
+        if (!await IsOpenAsync(dbContext, courseId, cancellationToken)) throw new InvalidOperationException(OutcomesLockedMessage);
+    }
+
+    public static async Task<bool> IsOpenAsync(SdsDbContext dbContext, Guid courseId, CancellationToken cancellationToken)
+    {
+        return await GetStatusAsync(dbContext, courseId, cancellationToken) == TermStatus.Open;
+    }
 
     public static async Task EnsureOpenAsync(SdsDbContext dbContext, Guid courseId, CancellationToken cancellationToken)
     {

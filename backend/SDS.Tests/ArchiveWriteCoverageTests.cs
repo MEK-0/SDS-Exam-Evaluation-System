@@ -13,6 +13,7 @@ using SDS.Api.Models;
 using SDS.Application.AnswerKeys;
 using SDS.Application.AssessmentPlans;
 using SDS.Application.Audit;
+using SDS.Application.Catalog;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Grades;
@@ -50,14 +51,12 @@ public sealed class ArchiveWriteCoverageTests
         ["BolognaController.PreviewFromBologna"] = "Katalog önizlemesi",
         ["BolognaController.PreviewFromFile"] = "Katalog önizlemesi",
         ["BolognaController.Apply"] = "Katalog tanımı",
-        ["CatalogController.ChangeOutcomeSet"] = "Öğrenme çıktısı tanımı; not yazmaz",
         ["CoordinatorsController.CreateAccounts"] = "Hesap açma",
         ["CoursesController.CreateCourse"] = "Ders açma; servis yalnız açık dönemi kabul eder",
         ["CoursesController.OpenTermCourses"] = "Ders açma; servis yalnız açık dönemi kabul eder",
         ["CoursesController.AssignInstructor"] = "Personel ataması; not yazmaz",
         ["CoursesController.AddAssistant"] = "Personel ataması; not yazmaz",
         ["CoursesController.RemoveAssistant"] = "Personel ataması; not yazmaz",
-        ["ExamsController.CreateLearningOutcome"] = "Öğrenme çıktısı tanımı; not yazmaz",
         ["OpticalTemplatesController.Create"] = "Şablon tanımı",
         ["OpticalTemplatesController.Update"] = "Şablon tanımı",
         ["OpticalTemplatesController.Copy"] = "Şablon tanımı",
@@ -77,6 +76,15 @@ public sealed class ArchiveWriteCoverageTests
     private static readonly IReadOnlyDictionary<string, Scenario> TermLocked = new Dictionary<string, Scenario>
     {
         ["ExamsController.CreateExam"] = host => Ready(() => Run(host.Controller<ExamsController>().CreateExam(host.Fixture.CourseId, new CreateExamRequest { ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateId = host.Fixture.TemplateId }, default))),
+        ["ExamsController.CreateLearningOutcome"] = host => Ready(() => Run(host.Controller<ExamsController>().CreateLearningOutcome(host.Fixture.CourseId, new CreateLearningOutcomeRequest { Description = "Temel kavramları uygular" }, default))),
+        ["CatalogController.ChangeOutcomeSet"] = async host =>
+        {
+            var outcomes = host.Service<ILearningOutcomeService>();
+            await outcomes.CreateOutcomeAsync(host.Fixture.CourseId, new CreateLearningOutcomeRequest { Description = "Birinci çıktı" }, default);
+            var firstVersionId = await host.Context.Courses.AsNoTracking().Where(item => item.Id == host.Fixture.CourseId).Select(item => item.OutcomeSetVersionId!.Value).SingleAsync();
+            await outcomes.CreateOutcomeAsync(host.Fixture.CourseId, new CreateLearningOutcomeRequest { Description = "İkinci çıktı" }, default);
+            return () => Run(host.Controller<CatalogController>().ChangeOutcomeSet(host.Fixture.CourseId, new ChangeOutcomeSetRequest { VersionId = firstVersionId, Confirm = true }, default));
+        },
         ["ExamsController.UploadFiles"] = host => Ready(() => Run(host.Controller<ExamsController>().UploadFiles(host.Fixture.ExamId, new ExamFileUploadRequest
         {
             OpticalFile = AuditScenarioHost.TextFile("optik.txt", "100000001AABABABABABABABABABABABABA\n"),

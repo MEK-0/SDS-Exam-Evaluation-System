@@ -23,6 +23,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
     public async Task<LearningOutcomeResponse?> CreateOutcomeAsync(Guid courseId, CreateLearningOutcomeRequest request, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanEditCourseAsync(courseId, cancellationToken)) return null;
+        await TermWriteGuard.EnsureOutcomesEditableAsync(dbContext, courseId, cancellationToken);
         var description = request.Description.Trim();
         if (description.Length == 0) throw new ArgumentException("Öğrenme çıktısı açıklaması boş bırakılamaz.");
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
