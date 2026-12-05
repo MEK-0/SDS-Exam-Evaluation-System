@@ -54,7 +54,7 @@ docker compose up --build -d --wait
 Arayüz `http://127.0.0.1:8080` adresinde açılır (`SDS_WEB_BIND` ve `SDS_WEB_PORT` ile değiştirilir).
 
 - Veritabanında hiç kullanıcı yoksa `Bootstrap__*` değerleriyle Dekanlık rolünde bir yönetici oluşturulur. İlk girişte şifre değiştirmek zorunludur.
-- İlk girişten sonra `Bootstrap__AdminUsername` ve `Bootstrap__AdminPassword` değerlerini `.env` dosyasından silin. Kullanıcı varken bu değerler yok sayılır.
+- İlk girişten sonra `Bootstrap__AdminUsername` ve `Bootstrap__AdminPassword` değerlerini `.env` dosyasından silin. Kullanıcı varken bu değerler yok sayılır. Sildikten sonra `docker compose up -d --wait` çalıştırın; aksi hâlde eski değerler çalışan API konteynerinin ortamında kalır.
 - Kurulumda demo veri yoktur; yönetim panelinden akademik yıl, dönem, kullanıcı ve ders açılır.
 - Boş, örnek ya da yer tutucu bir `Jwt__Key` ile API açılmaz.
 - **Kurulumda HTTPS yoktur.** Arayüzü ağa açmadan önce önüne TLS sonlandıran bir ters vekil koyun.
@@ -124,6 +124,8 @@ scripts/geri-yukle.sh                     # volume içindeki yedekleri listeler
 scripts/geri-yukle.sh <yedek-adı>         # onay için EVET ister
 scripts/geri-yukle.sh <yerel-dosya-yolu>  # yerel kopyadan geri yükler
 ```
+
+Yerel dosya yolundan geri yükleme, yalnız yedek volume içinde aynı adlı dosya yoksa çalışır (örneğin yeni bir makinede). Aynı ad volume içinde varsa, kopyanın bulunmadığı bir dizinden yalnız yedek adını verin. Yarım kalan bir denemenin dosyası volume içinde kalır; sonraki denemede de yalnız adını verin.
 
 Geri yükleme önce mevcut verinin `sds-geri-yukleme-oncesi-*.dump` yedeğini alır, işlem sırasında `api` ve `web` servislerini durdurur. Yedek volume aynı makinededir; kalıcı güvence için yerel kopyayı başka bir yere de saklayın. Zamanlanmış yedek yoktur. Yedekler kişisel veri içerir, erişimi sınırlayın.
 

@@ -30,3 +30,4 @@ PHASE_*.md
 *CODEX_NOTES*
 *AGENT_INSTRUCTIONS*
 test-data/
+*.dump
