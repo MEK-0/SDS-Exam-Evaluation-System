@@ -1,6 +1,6 @@
 // Katalog dersi ve dönemlik dersin öğrenme çıktısı sürümü API çağrılarını sunar.
 import { apiClient } from './apiClient';
-import type { ApiResponse, CatalogCourse, CatalogCourseDetail, ChangeOutcomeSetResult, CourseOutcomeSet } from '../types/api';
+import type { ApiResponse, CatalogCourse, CatalogCourseDetail, ChangeOutcomeSetResult, CourseOutcomeSet, TermComparisonResponse } from '../types/api';
 
 async function unwrap<T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T> {
   const response = await request;
@@ -19,3 +19,6 @@ export const getCourseOutcomeSet = (courseId: string) =>
 
 export const changeCourseOutcomeSet = (courseId: string, versionId: string) =>
   unwrap<ChangeOutcomeSetResult>(apiClient.put(`/courses/${courseId}/outcome-set`, { versionId, confirm: true }));
+
+export const getTermComparison = (catalogCourseId: string) =>
+  unwrap<TermComparisonResponse>(apiClient.get(`/catalog/courses/${catalogCourseId}/term-comparison`));

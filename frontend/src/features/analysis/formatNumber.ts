@@ -8,3 +8,5 @@ export function formatNumber(value: number | null | undefined, empty = '—'): s
 export function formatPercent(value: number | null | undefined, empty = '—'): string {
   return value === null || value === undefined ? empty : `%${FORMATTER.format(value)}`;
 }
+
+export const INSUFFICIENT_DATA = 'Yetersiz veri';

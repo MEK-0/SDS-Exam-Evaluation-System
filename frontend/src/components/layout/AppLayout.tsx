@@ -16,7 +16,7 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
   const canManage = canAccessManagement(user);
   const items = breadcrumbs.length ? breadcrumbs : [{ label: location.pathname === '/dashboard' ? 'Ana Sayfa' : 'SDS' }];
   const resolvedItems = items;
-  const navLinks = [{ to: '/dashboard', label: 'Ders Panosu' }, ...(canManage ? [{ to: '/yonetim', label: 'Yönetim Paneli' }] : [])];
+  const navLinks = [{ to: '/dashboard', label: 'Ders Panosu' }, { to: '/soru-bankasi', label: 'Soru Bankası' }, ...(canManage ? [{ to: '/yonetim', label: 'Yönetim Paneli' }] : [])];
 
   function logout() {
     authStore.clear();
@@ -37,10 +37,10 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
             </div>
           </Link>
           <div className="flex items-center gap-3">
-            <nav className="hidden items-center gap-1 sm:flex" aria-label="Ana gezinme">
+            <nav className="hidden items-center gap-1 lg:flex" aria-label="Ana gezinme">
               {navLinks.map(link => <HeaderLink key={link.to} to={link.to} label={link.label} />)}
             </nav>
-            <div className="hidden items-center gap-3 sm:flex">
+            <div className="hidden items-center gap-3 lg:flex">
               <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-500 text-sm font-bold text-slate-900">{user?.displayName.slice(0, 2).toUpperCase() ?? 'SÜ'}</div>
               <div className="leading-tight">
                 <p className="text-sm font-medium text-slate-700">{user?.displayName ?? 'Kullanıcı'}</p>
@@ -49,7 +49,7 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
               <button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100" onClick={logout} aria-label="Oturumu kapat"><LogOut size={16} /></button>
             </div>
             <button
-              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 sm:hidden"
+              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
               aria-label={menuOpen ? 'Menüyü kapat' : 'Menüyü aç'}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen(open => !open)}
@@ -59,7 +59,7 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
           </div>
         </div>
         {menuOpen && (
-          <div className="border-t border-slate-200 bg-white px-5 pb-4 pt-3 sm:hidden" data-testid="mobile-menu">
+          <div className="border-t border-slate-200 bg-white px-5 pb-4 pt-3 lg:hidden" data-testid="mobile-menu">
             <div className="mb-3 flex items-center gap-3">
               <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-500 text-sm font-bold text-slate-900">{user?.displayName.slice(0, 2).toUpperCase() ?? 'SÜ'}</div>
               <div className="leading-tight">

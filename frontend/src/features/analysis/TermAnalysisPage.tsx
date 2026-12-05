@@ -1,5 +1,5 @@
 /* Değerlendirme planındaki bileşenlere göre dönem raporunu gösterir. */
-import { Search } from 'lucide-react';
+import { GitCompareArrows, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -36,7 +36,10 @@ export function TermAnalysisPage() {
             ? query.error.message
             : 'Dönem raporu alınamadı. Plandaki bileşenlerin sınavları tamamlandığında rapor açılır.'}
         </p>
-        <Button className="mt-4" onClick={() => query.refetch()}>Tekrar Dene</Button>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Button onClick={() => query.refetch()}>Tekrar Dene</Button>
+          <Button variant="secondary" onClick={() => navigate(`/course/${courseId}/term-comparison`)}>Dönemleri Karşılaştır</Button>
+        </div>
       </Card>
     );
   }
@@ -55,7 +58,12 @@ export function TermAnalysisPage() {
           <h1 className="text-[28px] font-semibold text-ink">Dönem Analiz Raporu</h1>
           <p className="mt-1 text-sm text-slate-500">{weightText}</p>
         </div>
-        <ReportDownloads target="term" id={courseId} />
+        <div className="flex flex-wrap items-start gap-2">
+          <Button variant="secondary" onClick={() => navigate(`/course/${courseId}/term-comparison`)}>
+            <GitCompareArrows size={16} /> Dönemleri Karşılaştır
+          </Button>
+          <ReportDownloads target="term" id={courseId} />
+        </div>
       </div>
       <FrozenTermNotice courseId={courseId} isFrozen={query.data.isFrozen} freezeNotice={query.data.freezeNotice} />
       {query.data.outcomeNotice && <p role="note" className="rounded-lg border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">{query.data.outcomeNotice.message}</p>}

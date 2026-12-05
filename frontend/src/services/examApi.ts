@@ -124,6 +124,7 @@ const REPORTS: Record<ReportTarget, { path: (id: string) => string; fallbackName
   analysis: { path: id => `/exams/${id}/analysis/export`, fallbackName: 'sinav-analiz-raporu' },
   grades: { path: id => `/exams/${id}/grades/export`, fallbackName: 'not-listesi' },
   term: { path: id => `/courses/${id}/term-analysis/export`, fallbackName: 'donem-degerlendirme' },
+  comparison: { path: id => `/catalog/courses/${id}/term-comparison/export`, fallbackName: 'donem-karsilastirma' },
 };
 
 export async function downloadReport(target: ReportTarget, id: string, format: ReportFormat): Promise<DownloadedReport> {

@@ -1,6 +1,7 @@
 /* Dönem raporunda yalnız plandaki bileşen sütunlarının ve yeni özet sayılarının gösterildiğini sınar. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as examApi from '../../services/examApi';
@@ -38,6 +39,7 @@ function renderPage() {
       <MemoryRouter initialEntries={['/course/c1/term-analysis']}>
         <Routes>
           <Route path="/course/:courseId/term-analysis" element={<TermAnalysisPage />} />
+          <Route path="/course/:courseId/term-comparison" element={<p>Karşılaştırma ekranı</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -76,6 +78,13 @@ describe('TermAnalysisPage', () => {
     renderPage();
     await screen.findByText('Hiçbir sınava girmeyen');
     expect(metricValue('Hiçbir sınava girmeyen')).toHaveTextContent('-');
+  });
+
+  it('Y5_22_ReportOpensTermComparison', async () => {
+    vi.mocked(examApi.getTermAnalysis).mockResolvedValue(report);
+    renderPage();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Dönemleri Karşılaştır' }));
+    expect(screen.getByText('Karşılaştırma ekranı')).toBeInTheDocument();
   });
 
   it('K43_FrozenCourseWithoutStudentsShowsEmptyList', async () => {
