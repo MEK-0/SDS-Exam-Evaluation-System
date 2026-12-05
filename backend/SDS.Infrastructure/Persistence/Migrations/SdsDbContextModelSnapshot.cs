@@ -1742,6 +1742,10 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<bool?>("NeverAttended")
                         .HasColumnType("boolean");
 
+                    b.Property<decimal?>("PassThreshold")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
                     b.Property<decimal?>("PracticeScore")
                         .HasPrecision(8, 2)
                         .HasColumnType("numeric(8,2)");
