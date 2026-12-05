@@ -184,6 +184,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     {
         var current = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (current is null || !await accessPolicy.CanEditCourseAsync(current.CourseId, cancellationToken)) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, current.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(current, CompletedMessage);
         var response = await GetAsync(examId, cancellationToken);
         if (response is null) return null;
@@ -205,7 +206,11 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
             ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
             : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
         if (!allowed) return null;
-        if (edit) InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedMessage);
+        if (edit)
+        {
+            await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
+            InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedMessage);
+        }
         var import = await dbContext.ExamImports.AsSplitQuery().Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).Include(item => item.ValidationIssues).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var matches = await dbContext.StudentMatches.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         return new MatchingData(exam, import, matches);
@@ -349,7 +354,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
     private static AuditContext AuditScope(MatchingData data) => new(CourseId: data.Exam.CourseId);
     private Guid GetUserId() => currentUser.Get().Id ?? throw new InvalidOperationException("Oturum kullanıcısı bulunamadı.");
     private static void EnsureHasOpticalSection(Exam exam) { if (exam.EvaluationType == EvaluationType.OpenEnded) throw new InvalidOperationException("Öğrenci eşleştirme yalnızca çoktan seçmeli ve karma sınavlarda kullanılabilir."); }
-    private static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC).Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.Format)).Trim();
+    internal static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC).Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.Format)).Trim();
     private StudentMatchAudit CreateAudit(Guid examId, Guid? matchId, Guid? previousStudentId, Guid? previousOpticalId, Guid? newStudentId, Guid? newOpticalId, string action) => new() { Id = Guid.NewGuid(), ExamId = examId, StudentMatchId = matchId, PreviousImportedStudentId = previousStudentId, PreviousOpticalExamRecordId = previousOpticalId, NewImportedStudentId = newStudentId, NewOpticalExamRecordId = newOpticalId, UserId = GetUserId(), OccurredAt = DateTime.UtcNow, Action = action };
     private sealed record MatchingData(Exam Exam, ExamImport? Import, IReadOnlyCollection<StudentMatch> Matches);
 }

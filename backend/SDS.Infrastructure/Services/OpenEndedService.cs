@@ -28,6 +28,7 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         EnsureOpenEnded(exam);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavın ayarları değiştirilemez.");
         if (request.QuestionCount <= 0 || request.MaximumScore <= 0) throw new ArgumentException("Soru sayısı ve maksimum puan pozitif olmalıdır.");
@@ -107,6 +108,7 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureCorrectableAsync(dbContext, exam, cancellationToken);
         EnsureOpenEnded(exam);
         var reason = RequireReason(request.Reason);
         var key = await LoadKeyAsync(examId, cancellationToken);
@@ -152,10 +154,13 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
         result.CalculatedAt = DateTime.UtcNow;
         result.UpdatedAt = DateTime.UtcNow;
         await ResultFinalizer.SyncAsync(result, policies, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         if (isCompleted) AddCorrection(result.Id, previousScore, result.AdjustedScore!.Value, reason);
         var newValue = result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : "Absent";
         await auditLog.WriteAsync(AuditActions.OpenEndedGradeSaved, "ExamResult", result.Id, previousValue, newValue, reason, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
+        await RefreshTermResultsAsync(exam.CourseId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await gradeService.GetAsync(examId, cancellationToken);
     }
 
@@ -163,6 +168,7 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         EnsureHasOpenSection(exam);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavda toplu not içe aktarılamaz; notları gerekçeli olarak tek tek düzeltin.");
         var key = await LoadKeyAsync(examId, cancellationToken);
@@ -207,6 +213,11 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
         if (result.Status != GradeStatus.Graded) return false;
         var isUnscaledRecord = result.ScaledScore is null && result.RawScore == rawScore && !OpenEndedResultScoring.HasHandGivenScore(result, maximumScore);
         return isUnscaledRecord || result.AdjustedScore == OpenEndedResultScoring.AdjustedFor(result, rawScore.Value, maximumScore);
+    }
+
+    private Task RefreshTermResultsAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        return new TermResultFreezer(dbContext, policies).RefreshCourseAsync(courseId, auditLog, cancellationToken);
     }
 
     private void AddCorrection(Guid examResultId, decimal previousScore, decimal newScore, string reason)

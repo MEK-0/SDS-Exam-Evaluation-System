@@ -26,6 +26,10 @@ public static class TermDocumentBuilder
         {
             tables.Add(new ReportTable(null, [new ReportColumn("Uyarı", 1, 8)], [[ReportCells.Text(term.OutcomeNotice.Message)]], HasHeader: false));
         }
+        if (term.FreezeNotice is not null)
+        {
+            tables.Add(new ReportTable(null, [new ReportColumn("Sabitleme Durumu", 1, 8)], [[ReportCells.Text(term.FreezeNotice)]], HasHeader: false));
+        }
         return new ReportModel(
             ReportHeaderBuilder.Build(ReportFormTemplate.TermReport, input.Course),
             [new ReportSection("Dönem Değerlendirme", true, tables)]);

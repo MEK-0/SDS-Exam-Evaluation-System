@@ -321,7 +321,7 @@ public sealed class ManagementScopeTests
         await dean.RemoveDepartmentHeadAsync(fixture.OwnDepartmentId, fixture.NewcomerId, default);
         await dean.GrantDeanAsync(fixture.OwnFacultyId, new AssignRoleRequest { UserId = fixture.NewcomerId }, default);
         await dean.RevokeDeanAsync(fixture.OwnFacultyId, fixture.NewcomerId, default);
-        await dean.ChangeTermStatusAsync(fixture.TermId, new ChangeTermStatusRequest { Status = TermStatus.Closed }, default);
+        await dean.ChangeTermStatusAsync(fixture.TermId, new ChangeTermStatusRequest { Status = TermStatus.Closed, ConfirmIncomplete = true }, default);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Organization(fixture, AccessRole.OwnDepartmentHead).GrantDeanAsync(fixture.OwnFacultyId, new AssignRoleRequest { UserId = fixture.SecondNewcomerId }, default));
 
         var entries = await fixture.Context.AuditEntries.OrderBy(item => item.CreatedAt).ToListAsync();
@@ -339,7 +339,7 @@ public sealed class ManagementScopeTests
         await using var fixture = await AccessFixture.CreateAsync();
         var dean = Organization(fixture, AccessRole.DeanWithoutStaff);
 
-        async Task<TermStatus> Change(TermStatus status) => (await dean.ChangeTermStatusAsync(fixture.TermId, new ChangeTermStatusRequest { Status = status }, default))!.Status;
+        async Task<TermStatus> Change(TermStatus status) => (await dean.ChangeTermStatusAsync(fixture.TermId, new ChangeTermStatusRequest { Status = status, ConfirmIncomplete = true }, default))!.Status;
         async Task Rejected(TermStatus status) => await Assert.ThrowsAsync<InvalidOperationException>(() => dean.ChangeTermStatusAsync(fixture.TermId, new ChangeTermStatusRequest { Status = status }, default));
 
         await Rejected(TermStatus.Open);

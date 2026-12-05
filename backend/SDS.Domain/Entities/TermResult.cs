@@ -28,6 +28,7 @@ public sealed class TermResult
     public bool? NeverAttended { get; set; }
     public Guid? GradingPolicyVersionId { get; set; }
     public decimal? PassThreshold { get; set; }
+    public int MethodVersion { get; set; } = 1;
     public DateTime FinalizedAt { get; set; }
     public Course Course { get; set; } = null!;
 }

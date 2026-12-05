@@ -83,6 +83,13 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
         return new TermNode(term.Id, year.Id, year.Name, term.Season, term.Status);
     }
 
+    public async Task<TermClosePreviewResponse?> GetClosePreviewAsync(Guid termId, CancellationToken cancellationToken)
+    {
+        await EnsureDeanAsync(cancellationToken);
+        if (!await dbContext.Terms.AnyAsync(item => item.Id == termId, cancellationToken)) return null;
+        return new TermClosePreviewResponse(termId, await freezer.FindIncompleteAsync(termId, cancellationToken));
+    }
+
     public async Task<TermNode?> ChangeTermStatusAsync(Guid termId, ChangeTermStatusRequest request, CancellationToken cancellationToken)
     {
         await EnsureDeanAsync(cancellationToken);
@@ -90,13 +97,21 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
         if (term is null) return null;
         if (!IsAllowedTransition(term.Status, request.Status)) throw new InvalidOperationException($"Dönem durumu {StatusName(term.Status)} iken {StatusName(request.Status)} durumuna geçirilemez.");
         var previous = term.Status;
+        var freezes = request.Status is TermStatus.Closed or TermStatus.Archived;
+        IReadOnlyList<IncompleteCourseResponse> incomplete = freezes ? await freezer.FindIncompleteAsync(term.Id, cancellationToken) : [];
+        if (incomplete.Count > 0 && !request.ConfirmIncomplete) throw new TermCloseConfirmationRequiredException(new TermClosePreviewResponse(term.Id, incomplete));
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         term.Status = request.Status;
         string? auditNote = null;
-        if (request.Status is TermStatus.Closed or TermStatus.Archived)
+        if (freezes)
         {
             var frozenCourses = await freezer.FreezeAsync(term.Id, cancellationToken);
             if (frozenCourses > 0) auditNote = $"Dönem sonuçları sabitlendi ({frozenCourses} ders).";
+            if (incomplete.Count > 0)
+            {
+                var courses = incomplete.Select(item => $"{item.Code} - {item.DepartmentName} ({string.Join(", ", item.MissingComponentNames)})");
+                auditNote += $" Eksik veriyle sabitlenmesi onaylanan dersler: {string.Join("; ", courses)}.";
+            }
         }
         else if (previous == TermStatus.Closed && request.Status == TermStatus.Open)
         {

@@ -27,6 +27,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         EnsureHasOpticalSection(exam);
         if (exam.Status == ExamStatus.Completed) throw new InvalidOperationException("Tamamlanmış sınavın cevap anahtarı değiştirilemez. Düzeltme gerekiyorsa gerekçeli not düzeltmesi kullanın.");
         var isMixed = exam.EvaluationType == EvaluationType.Mixed;

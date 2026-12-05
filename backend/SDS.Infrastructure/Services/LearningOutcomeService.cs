@@ -100,6 +100,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
     {
         var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedBookletMessage);
         ValidateBookletMappings(exam, request);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -115,6 +116,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
     {
         var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedBookletMessage);
         if (exam.EvaluationType == EvaluationType.OpenEnded || exam.AnswerKey is null) throw new InvalidOperationException("Kitapçık eşleştirmesi için çoktan seçmeli sınavın cevap anahtarı hazırlanmalıdır.");
         var referenceCode = GetReferenceBookletCode(exam.AnswerKey);
@@ -137,6 +139,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
     {
         var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavın öğrenme çıktısı ilişkileri değiştirilemez.");
         var links = await ResolveOutcomeLinksAsync(exam, request, cancellationToken);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -153,6 +156,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         var exam = await LoadExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         if (exam.Status == ExamStatus.Completed) return await BuildPageAsync(exam, cancellationToken);
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         await EnsureNoPendingCancellationSuggestionsAsync(examId, cancellationToken);
         await ValidatePreviousStepsAsync(exam, cancellationToken);
         if (exam.EvaluationType != EvaluationType.OpenEnded) ValidateBookletMappings(exam, request.BookletMappings);

@@ -20,6 +20,7 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
     {
         var exam = await GetExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınava soru dosyası yüklenemez.");
         var bytes = await ReadLimitedAsync(content, cancellationToken);
         var safeName = SafeFileName(fileName);
@@ -92,6 +93,7 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
     {
         var exam = await GetExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavın soru dosyası onaylanamaz.");
         var paper = await Summaries(dbContext.QuestionPaperVersions.AsNoTracking().Where(item => item.Id == paperId && item.ExamId == examId))
             .SingleOrDefaultAsync(cancellationToken);

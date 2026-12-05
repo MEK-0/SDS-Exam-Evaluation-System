@@ -94,6 +94,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         {
             throw new InvalidOperationException("Bu işlem daha önce geri alınmış.", exception);
         }
+        await new TermResultFreezer(dbContext, policies).RefreshCourseAsync(courseId, auditLog, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var created = await dbContext.AuditEntries.AsNoTracking().SingleAsync(item => item.ReversesEntryId == entryId, cancellationToken);
         var course = await dbContext.Courses.AsNoTracking().Where(item => item.Id == courseId).Select(item => new { item.Code, item.Name }).SingleOrDefaultAsync(cancellationToken);
@@ -113,8 +114,9 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
     {
         var adjustment = await dbContext.GradeAdjustments.Include(item => item.ExamResult).SingleOrDefaultAsync(item => item.Id == entry.TargetId, cancellationToken)
             ?? throw new InvalidOperationException("Geri alınacak not düzeltmesi artık bulunamıyor.");
-        var examCourseId = await dbContext.Exams.AsNoTracking().Where(item => item.Id == adjustment.ExamResult.ExamId).Select(item => item.CourseId).SingleAsync(cancellationToken);
-        if (examCourseId != entry.CourseId) throw new InvalidOperationException("Düzeltme kaydı bu dersle eşleşmiyor.");
+        var exam = await dbContext.Exams.AsNoTracking().SingleAsync(item => item.Id == adjustment.ExamResult.ExamId, cancellationToken);
+        if (exam.CourseId != entry.CourseId) throw new InvalidOperationException("Düzeltme kaydı bu dersle eşleşmiyor.");
+        await TermWriteGuard.EnsureCorrectableAsync(dbContext, exam, cancellationToken);
         var hasLaterAdjustment = await dbContext.GradeAdjustments.AnyAsync(item => item.ExamResultId == adjustment.ExamResultId && item.Id != adjustment.Id && item.CreatedAt >= adjustment.CreatedAt, cancellationToken);
         if (hasLaterAdjustment) throw new InvalidOperationException("Bu düzeltmeden sonra aynı not için yeni bir düzeltme yapıldığı için geri alınamaz.");
         var result = adjustment.ExamResult;
@@ -151,6 +153,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
             .Where(item => resultIds.Contains(item.Id))
             .ToListAsync(cancellationToken);
         if (results.Any(item => item.Exam.CourseId != entry.CourseId)) throw new InvalidOperationException("Bonus kaydı bu dersle eşleşmiyor.");
+        foreach (var exam in results.Select(item => item.Exam).DistinctBy(item => item.Id)) await TermWriteGuard.EnsureCorrectableAsync(dbContext, exam, cancellationToken);
         var neutralizedIds = await ManualOverrideState.GetNeutralizedIdsAsync(dbContext, results, cancellationToken);
         var planned = new List<(ExamResult Result, GradeAdjustment Member, decimal Restored)>();
         foreach (var result in results)
@@ -226,6 +229,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         var match = await dbContext.StudentMatches.Include(item => item.Exam).SingleOrDefaultAsync(item => item.Id == entry.TargetId && item.MatchType == StudentMatchType.Manual, cancellationToken)
             ?? throw new InvalidOperationException(ChangedMatchMessage);
         if (match.Exam.CourseId != entry.CourseId) throw new InvalidOperationException("Eşleştirme kaydı bu dersle eşleşmiyor.");
+        await TermWriteGuard.EnsureOpenAsync(dbContext, match.Exam.CourseId, cancellationToken);
         if (match.Exam.Status == ExamStatus.Completed) throw new InvalidOperationException("Tamamlanmış sınavda eşleştirme kararı geri alınamaz.");
         var hasLaterDecision = await dbContext.AuditEntries.AnyAsync(item => item.TargetType == "StudentMatch" && item.TargetId == match.Id && item.Id != entry.Id && item.CreatedAt >= entry.CreatedAt, cancellationToken);
         if (hasLaterDecision || !IsUnchangedSince(entry, match)) throw new InvalidOperationException(ChangedMatchMessage);
@@ -261,6 +265,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         if (suggestion.Exam.CourseId != entry.CourseId) throw new InvalidOperationException("İptal önerisi bu dersle eşleşmiyor.");
         var expected = entry.Action == AuditActions.CancellationApproved ? CancellationSuggestionStatus.Approved : CancellationSuggestionStatus.Rejected;
         if (suggestion.Status != expected) throw new InvalidOperationException("İptal önerisinin durumu değiştiği için karar geri alınamaz.");
+        await TermWriteGuard.EnsureOpenAsync(dbContext, suggestion.Exam.CourseId, cancellationToken);
         if (suggestion.Exam.Status == ExamStatus.Completed) throw new InvalidOperationException("Tamamlanmış sınavda iptal kararı geri alınamaz.");
         if (expected == CancellationSuggestionStatus.Approved) await RestoreCancelledQuestionAsync(entry, suggestion, cancellationToken);
         suggestion.Status = CancellationSuggestionStatus.Pending;

@@ -15,6 +15,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
     {
         var exam = await dbContext.Exams.Include(item => item.OpticalTemplateVersion).SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) throw new KeyNotFoundException("Sınav bulunamadı veya erişim yetkiniz yok.");
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedUploadMessage);
         if (exam.EvaluationType == EvaluationType.OpenEnded) throw new InvalidOperationException("Optik dosyası yalnızca çoktan seçmeli ve karma sınavlarda kullanılabilir.");
         var configuration = CreateConfiguration(exam.OpticalTemplateVersion);
@@ -66,6 +67,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
     {
         var exam = await dbContext.Exams.SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) throw new KeyNotFoundException("Sınav bulunamadı veya erişim yetkiniz yok.");
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedUploadMessage);
         if (exam.EvaluationType != EvaluationType.OpenEnded) throw new InvalidOperationException("Bu sınıf listesi akışı yalnızca açık uçlu sınavlarda kullanılabilir.");
         if (classListFiles.Count is < 1 or > 2) throw new ArgumentException("En az bir, en fazla iki sınıf listesi yükleyebilirsiniz.");
@@ -101,6 +103,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
     {
         var exam = await dbContext.Exams.SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavın yüklenen dosyaları kaldırılamaz. Not değişikliği gerekiyorsa gerekçeli not düzeltmesi kullanın.");
         var import = await dbContext.ExamImports.Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         if (import is null) return true;

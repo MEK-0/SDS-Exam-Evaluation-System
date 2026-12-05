@@ -105,10 +105,7 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
         if (course is null || !await accessPolicy.CanCreateCourseAsync(course.DepartmentId, cancellationToken)) return null;
         var normalizedCode = request.Code.Trim().ToUpperInvariant();
         await EnsureCodeIsFreeAsync(course, request.AcademicYearId, normalizedCode, cancellationToken);
-        if (course.AcademicYearId != request.AcademicYearId && course.Term.Status == TermStatus.Archived)
-        {
-            throw new InvalidOperationException("Arşivlenmiş dönemdeki ders başka bir döneme veya akademik yıla taşınamaz.");
-        }
+        if (course.AcademicYearId != request.AcademicYearId) await EnsureMovableAsync(course, request.AcademicYearId, cancellationToken);
         var previousCode = $"Code={course.Code}";
         if (course.Code != normalizedCode) await RelinkCatalogCourseAsync(course, normalizedCode, request.Name.Trim(), cancellationToken);
         course.Code = normalizedCode;
@@ -126,6 +123,16 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
         await auditLog.WriteAsync(AuditActions.CourseUpdated, "Course", course.Id, previousCode, $"Code={course.Code}", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return await ToResponseAsync(course, cancellationToken);
+    }
+
+    private async Task EnsureMovableAsync(Course course, Guid academicYearId, CancellationToken cancellationToken)
+    {
+        if (course.Term.Status == TermStatus.Archived) throw new InvalidOperationException("Arşivlenmiş dönemdeki ders başka bir döneme veya akademik yıla taşınamaz.");
+        if (course.Term.Status == TermStatus.Closed) throw new InvalidOperationException("Kapalı dönemdeki ders başka bir döneme veya akademik yıla taşınamaz.");
+        var targetLocked = await dbContext.Terms.AnyAsync(
+            item => item.AcademicYearId == academicYearId && item.Season == TermSeason.Fall && item.Status != TermStatus.Open,
+            cancellationToken);
+        if (targetLocked) throw new InvalidOperationException("Ders kapalı ya da arşivlenmiş bir döneme taşınamaz.");
     }
 
     private async Task EnsureCodeIsFreeAsync(Course course, Guid academicYearId, string code, CancellationToken cancellationToken)

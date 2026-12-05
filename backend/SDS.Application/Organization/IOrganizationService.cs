@@ -6,6 +6,7 @@ public interface IOrganizationService
     Task<OrganizationResponse> GetOrganizationAsync(CancellationToken cancellationToken);
     Task<AcademicYearNode> CreateAcademicYearAsync(CreateAcademicYearRequest request, CancellationToken cancellationToken);
     Task<TermNode?> CreateTermAsync(CreateTermRequest request, CancellationToken cancellationToken);
+    Task<TermClosePreviewResponse?> GetClosePreviewAsync(Guid termId, CancellationToken cancellationToken);
     Task<TermNode?> ChangeTermStatusAsync(Guid termId, ChangeTermStatusRequest request, CancellationToken cancellationToken);
     Task<DepartmentNode?> CreateDepartmentAsync(Guid facultyId, SaveDepartmentRequest request, CancellationToken cancellationToken);
     Task<DepartmentNode?> RenameDepartmentAsync(Guid departmentId, SaveDepartmentRequest request, CancellationToken cancellationToken);

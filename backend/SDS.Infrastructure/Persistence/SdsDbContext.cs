@@ -44,6 +44,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<GradingPolicyVersion> GradingPolicyVersions => Set<GradingPolicyVersion>();
     public DbSet<ExamAnswerKeyVersion> ExamAnswerKeyVersions => Set<ExamAnswerKeyVersion>();
     public DbSet<TermResult> TermResults => Set<TermResult>();
+    public DbSet<CourseTermFreeze> CourseTermFreezes => Set<CourseTermFreeze>();
     public DbSet<QuestionPaperVersion> QuestionPaperVersions => Set<QuestionPaperVersion>();
     public DbSet<QuestionPaperApproval> QuestionPaperApprovals => Set<QuestionPaperApproval>();
     public DbSet<CourseAssessmentPlanVersion> CourseAssessmentPlanVersions => Set<CourseAssessmentPlanVersion>();
@@ -138,7 +139,6 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasIndex(item => item.ReversesEntryId).IsUnique().HasFilter("\"ReversesEntryId\" IS NOT NULL");
             entity.Property(item => item.Action).HasMaxLength(64).IsRequired();
             entity.Property(item => item.TargetType).HasMaxLength(64).IsRequired();
-            entity.Property(item => item.Reason).HasMaxLength(1000);
             entity.HasOne(item => item.ActorUser).WithMany().HasForeignKey(item => item.ActorUserId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<Course>(entity =>
@@ -305,6 +305,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.RawScore).HasPrecision(8, 2);
             entity.Property(item => item.AdjustedScore).HasPrecision(8, 2);
             entity.Property(item => item.ScaledScore).HasPrecision(8, 2);
+            entity.Property(item => item.MethodVersion).HasDefaultValue(1);
             entity.Property(item => item.ManualScore).HasPrecision(8, 2).HasDefaultValue(0m);
             entity.Property(item => item.FinalizedScore).HasPrecision(8, 2);
             entity.Property(item => item.FinalizedLetterGrade).HasMaxLength(8);
@@ -485,6 +486,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.StudentNumber).HasMaxLength(64).IsRequired();
             entity.Property(item => item.StudentName).HasMaxLength(256).IsRequired();
             entity.Property(item => item.PassThreshold).HasPrecision(5, 2);
+            entity.Property(item => item.MethodVersion).HasDefaultValue(1);
             entity.Property(item => item.MidtermScore).HasPrecision(8, 2);
             entity.Property(item => item.FinalScore).HasPrecision(8, 2);
             entity.Property(item => item.MakeUpScore).HasPrecision(8, 2);
@@ -501,6 +503,23 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.PracticeWeight).HasPrecision(5, 2);
             entity.Property(item => item.QuizWeight).HasPrecision(5, 2);
             entity.Property(item => item.LetterGrade).HasMaxLength(8);
+            entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<CourseTermFreeze>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => item.CourseId).IsUnique();
+            entity.HasIndex(item => item.TermId);
+            entity.Property(item => item.MidtermWeight).HasPrecision(5, 2);
+            entity.Property(item => item.FinalWeight).HasPrecision(5, 2);
+            entity.Property(item => item.ProjectWeight).HasPrecision(5, 2);
+            entity.Property(item => item.HomeworkWeight).HasPrecision(5, 2);
+            entity.Property(item => item.PracticeWeight).HasPrecision(5, 2);
+            entity.Property(item => item.QuizWeight).HasPrecision(5, 2);
+            entity.Property(item => item.PassThreshold).HasPrecision(5, 2);
+            entity.Property(item => item.CombineRule).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.MakeUpPolicy).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.IncompleteComponents).HasMaxLength(200);
             entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<CourseAssessmentPlanVersion>(entity =>

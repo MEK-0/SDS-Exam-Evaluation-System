@@ -32,6 +32,7 @@ public sealed partial class OpenEndedService
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureCorrectableAsync(dbContext, exam, cancellationToken);
         EnsureHasOpenSection(exam);
         var reason = RequireReason(request.Reason);
         if (request.Students.Count == 0) throw new ArgumentException("Kaydedilecek soru puanı bulunamadı.");
@@ -64,6 +65,7 @@ public sealed partial class OpenEndedService
         }
         await dbContext.SaveChangesAsync(cancellationToken);
         await RecalculateMixedAsync(exam, key, cancellationToken);
+        await RefreshTermResultsAsync(exam.CourseId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await BuildSheetAsync(exam, key, cancellationToken);
     }
