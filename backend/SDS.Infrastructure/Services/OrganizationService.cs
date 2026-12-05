@@ -87,6 +87,7 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
     {
         await EnsureDeanAsync(cancellationToken);
         if (!await dbContext.Terms.AnyAsync(item => item.Id == termId, cancellationToken)) return null;
+        await EnsureDeanOverTermAsync(termId, cancellationToken);
         return new TermClosePreviewResponse(termId, await freezer.FindIncompleteAsync(termId, cancellationToken));
     }
 
@@ -95,6 +96,7 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
         await EnsureDeanAsync(cancellationToken);
         var term = await dbContext.Terms.Include(item => item.AcademicYear).SingleOrDefaultAsync(item => item.Id == termId, cancellationToken);
         if (term is null) return null;
+        await EnsureDeanOverTermAsync(term.Id, cancellationToken);
         if (!IsAllowedTransition(term.Status, request.Status)) throw new InvalidOperationException($"Dönem durumu {StatusName(term.Status)} iken {StatusName(request.Status)} durumuna geçirilemez.");
         var previous = term.Status;
         var freezes = request.Status is TermStatus.Closed or TermStatus.Archived;
@@ -211,6 +213,20 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
     private async Task EnsureDeanAsync(CancellationToken cancellationToken)
     {
         if (!await accessPolicy.HasDeanScopeAsync(cancellationToken)) throw new UnauthorizedAccessException("Bu işlem için Dekanlık yetkisi gerekir.");
+    }
+
+    private async Task EnsureDeanOverTermAsync(Guid termId, CancellationToken cancellationToken)
+    {
+        var facultyIds = await dbContext.Courses
+            .AsNoTracking()
+            .Where(item => item.TermId == termId)
+            .Select(item => item.Department.FacultyId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        foreach (var facultyId in facultyIds)
+        {
+            if (!await accessPolicy.CanManageFacultyAsync(facultyId, cancellationToken)) throw new UnauthorizedAccessException("Bu dönemde dersi olan her fakültede Dekanlık yetkiniz olmadan dönem durumunu değiştiremezsiniz.");
+        }
     }
 
     private async Task<IReadOnlyCollection<AcademicYearNode>> LoadYearsAsync(CancellationToken cancellationToken)

@@ -208,6 +208,22 @@ public sealed class TermFreezeTests
     }
 
     [Fact]
+    public async Task Y2_10_TermStatusNeedsDeanScope()
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+        OrganizationService Service(AccessRole role) => new(fixture.Context, fixture.User(role), fixture.Policy(role), new AuditLog(fixture.Context, fixture.User(role)));
+        var close = new ChangeTermStatusRequest { Status = TermStatus.Closed, ConfirmIncomplete = true };
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Service(AccessRole.ForeignDean).ChangeTermStatusAsync(fixture.TermId, close, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Service(AccessRole.ForeignDean).GetClosePreviewAsync(fixture.TermId, default));
+        Assert.Equal(TermStatus.Open, (await fixture.Context.Terms.AsNoTracking().SingleAsync(item => item.Id == fixture.TermId)).Status);
+
+        var closed = await Service(AccessRole.DeanWithoutStaff).ChangeTermStatusAsync(fixture.TermId, close, default);
+
+        Assert.Equal(TermStatus.Closed, closed!.Status);
+    }
+
+    [Fact]
     public async Task Y6_12_CourseCannotMoveIntoOrOutOfClosedTerm()
     {
         await using var setup = await TermPolicyFixture.CreateAsync();
