@@ -16,8 +16,11 @@ public sealed record GradingPolicySnapshot(
     MakeUpPolicy MakeUpPolicy,
     string Reason,
     DateTime? CreatedAt,
-    Guid? CreatedByUserId)
+    Guid? CreatedByUserId,
+    decimal OutcomeSuccessThreshold = GradingPolicySnapshot.DefaultOutcomeSuccessThreshold)
 {
+    public const decimal DefaultOutcomeSuccessThreshold = 60m;
+
     public static GradingPolicySnapshot Default(Guid facultyId)
     {
         return new GradingPolicySnapshot(null, facultyId, 0, null, GradeThresholds.SeedDefault, 40, 60, 60, MakeUpPolicy.ReplacesFinal, string.Empty, null, null);

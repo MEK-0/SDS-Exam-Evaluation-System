@@ -43,6 +43,7 @@ public sealed class UpdateGradingPolicyRequest
     public Guid? FacultyId { get; set; }
     public Guid? EffectiveTermId { get; set; }
     [MaxLength(1000)] public string? Reason { get; set; }
+    [Range(0, 100)] public decimal? OutcomeSuccessThreshold { get; set; }
 }
 
 public sealed class UpdateOpticalSystemSettingsRequest
@@ -66,5 +67,5 @@ public sealed record ManagedCourseResponse(Guid Id, string Code, string Name, bo
 public sealed record CreateManagedUserResponse(ManagedUserResponse User, string TemporaryPassword);
 public sealed record PasswordResetRequestResponse(Guid Id, Guid UserId, string DisplayName, string Username, string Status, DateTime RequestedAt, DateTime? ProcessedAt);
 public sealed record PasswordResetApprovalResponse(PasswordResetRequestResponse Request, string TemporaryPassword);
-public sealed record GradingPolicyResponse(Guid Id, decimal AaMinimum, decimal BaMinimum, decimal BbMinimum, decimal CbMinimum, decimal CcMinimum, decimal DcMinimum, decimal MidtermWeight, decimal FinalWeight, decimal MakeUpWeight, DateTime UpdatedAt, Guid FacultyId = default, string FacultyName = "", int VersionNo = 0, Guid? EffectiveTermId = null, string EffectiveTermName = "", MakeUpPolicy MakeUpPolicy = MakeUpPolicy.ReplacesFinal, string Reason = "", string CreatedByName = "");
+public sealed record GradingPolicyResponse(Guid Id, decimal AaMinimum, decimal BaMinimum, decimal BbMinimum, decimal CbMinimum, decimal CcMinimum, decimal DcMinimum, decimal MidtermWeight, decimal FinalWeight, decimal MakeUpWeight, DateTime UpdatedAt, Guid FacultyId = default, string FacultyName = "", int VersionNo = 0, Guid? EffectiveTermId = null, string EffectiveTermName = "", MakeUpPolicy MakeUpPolicy = MakeUpPolicy.ReplacesFinal, string Reason = "", string CreatedByName = "", decimal OutcomeSuccessThreshold = 60);
 public sealed record OpticalSystemSettingsResponse(Guid Id, int StudentNumberStart, int StudentNumberLength, int? StudentNameStart, int? StudentNameLength, int BookletTypeStart, int BookletTypeLength, int? ExamTypeStart, int? ExamTypeLength, int AnswersStart, int AnswersLength, string EncodingName, DateTime UpdatedAt);

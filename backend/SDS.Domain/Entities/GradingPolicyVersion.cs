@@ -16,6 +16,7 @@ public sealed class GradingPolicyVersion
     public decimal MidtermWeight { get; set; }
     public decimal FinalWeight { get; set; }
     public decimal MakeUpWeight { get; set; }
+    public decimal OutcomeSuccessThreshold { get; set; } = 60m;
     public MakeUpPolicy MakeUpPolicy { get; set; } = MakeUpPolicy.ReplacesFinal;
     public string Reason { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }

@@ -443,6 +443,10 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.MidtermWeight).HasPrecision(5, 2);
             entity.Property(item => item.FinalWeight).HasPrecision(5, 2);
             entity.Property(item => item.MakeUpWeight).HasPrecision(5, 2);
+            entity.Property(item => item.OutcomeSuccessThreshold)
+                .HasPrecision(5, 2)
+                .HasDefaultValue(60m)
+                .HasSentinel(60m);
             entity.Property(item => item.MakeUpPolicy).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(item => item.Reason).HasMaxLength(1000).IsRequired();
             entity.HasOne(item => item.Faculty).WithMany().HasForeignKey(item => item.FacultyId).OnDelete(DeleteBehavior.Restrict);
