@@ -9,6 +9,7 @@ import { LoadingState } from '../../components/ui/State';
 import { ReasonField, validateReason } from '../../components/ui/ReasonField';
 import { StepIndicator } from '../../components/ui/StepIndicator';
 import { useAddBonus, useCalculateGrades, useGrades, useImportProjectGrades, useOpenEndedSettings, useSaveOpenEndedGrade, useUpdateGrade } from '../../hooks/useExams';
+import { useTermLock } from '../../hooks/useTermLock';
 import type { GradeRow } from '../../types/api';
 import { formatNumber } from '../analysis/formatNumber';
 import { ReportDownloads } from '../analysis/ReportDownloads';
@@ -25,6 +26,7 @@ export function GradeEditingPage() {
   const { courseId = '', examType = '' } = useParams();
   const examId = searchParams.get('examId') ?? '';
   const wizard = useExamWizard(examId);
+  const termLock = useTermLock(courseId);
   const openEnded = searchParams.get('mode') === 'open-ended' || wizard.isOpenEnded;
   const wizardSteps = wizard.steps;
   const currentStep = wizard.isMixed ? 5 : 4;
@@ -51,10 +53,10 @@ export function GradeEditingPage() {
 
   const grades = gradesQuery.data;
   useEffect(() => {
-    if (openEnded || wizard.isLoading || !grades || grades.isFinalized || calculationStarted.current || calculateMutation.isPending) return;
+    if (openEnded || wizard.isLoading || termLock.isLoading || termLock.isLocked || !grades || grades.isFinalized || calculationStarted.current || calculateMutation.isPending) return;
     calculationStarted.current = true;
     calculateMutation.mutate();
-  }, [calculateMutation, grades, openEnded, wizard.isLoading]);
+  }, [calculateMutation, grades, openEnded, termLock.isLoading, termLock.isLocked, wizard.isLoading]);
   useEffect(() => {
     if (!grades) return;
     editedIds.current.clear();
@@ -124,8 +126,9 @@ export function GradeEditingPage() {
   const conflictIds = grades.manualScoreConflictStudentIds ?? [];
   const conflictRows = grades.rows.filter(row => conflictIds.includes(row.importedStudentId));
   const incompleteCount = grades.rows.filter(row => row.status === 'Incomplete').length;
+  const correctable = termLock.canCorrect(grades.isFinalized);
 
-  return <div className="grid min-w-0 grid-cols-1 gap-7"><StepIndicator steps={wizardSteps} currentStep={currentStep} /><Card className="p-5 sm:p-8"><div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-xl font-semibold text-ink">Not Düzenleme</h1><div className="flex flex-wrap gap-3"><Button variant="secondary" onClick={() => setProjectOpen(true)}><FileSpreadsheet size={16} /> Proje Notları Yükle</Button><Button variant="secondary" onClick={() => setBonusOpen(true)} disabled={selectedIds.length === 0}>Bonus Ekle</Button></div></div>{grades.isFinalized && <FinalizedNotice finalizedAt={grades.finalizedAt} description="Notlar yeniden hesaplanamaz; değişiklik yalnız gerekçeli not düzeltmesi veya bonus ile yapılır." />}{grades.isFinalized && openEnded && !questionScored && (
+  return <div className="grid min-w-0 grid-cols-1 gap-7"><StepIndicator steps={wizardSteps} currentStep={currentStep} /><Card className="p-5 sm:p-8"><div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-xl font-semibold text-ink">Not Düzenleme</h1><div className="flex flex-wrap gap-3"><Button variant="secondary" disabled={termLock.isLocked} onClick={() => setProjectOpen(true)}><FileSpreadsheet size={16} /> Proje Notları Yükle</Button><Button variant="secondary" onClick={() => setBonusOpen(true)} disabled={!correctable || selectedIds.length === 0}>Bonus Ekle</Button></div></div>{grades.isFinalized && <FinalizedNotice finalizedAt={grades.finalizedAt} description="Notlar yeniden hesaplanamaz; değişiklik yalnız gerekçeli not düzeltmesi veya bonus ile yapılır." />}{grades.isFinalized && openEnded && !questionScored && (
     <p className="mt-3 text-sm text-slate-500">Ham not, sınav tamamlanırken kaydedilen değerdir; sonraki düzeltmeler nihai notta görünür. İlk nota dönmek için aynı değeri yeniden yazıp kaydedin.</p>
   )}{conflictIds.length > 0 && (
     <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
@@ -141,19 +144,20 @@ export function GradeEditingPage() {
       <span>{wizard.isMixed ? 'Açık uçlu soru puanları ayrı adımda düzeltilir.' : 'Bu sınavda ham puan soru puanlarından hesaplanır.'}</span>
       <Button variant="secondary" onClick={openScoreEntry}>Soru Puanlarına Git</Button>
     </div>
-  )}<div className="mt-6 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3"><Search size={17} className="text-slate-400" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Öğrenci ara (numara veya isim)..." className="min-h-11 w-full bg-transparent text-sm outline-none placeholder:text-slate-400" /></div><div className="mt-3 overflow-x-auto rounded-xl border border-slate-200"><div className="max-h-[510px] min-w-[920px] overflow-y-auto"><table className="w-full text-left text-sm"><thead className="sticky top-0 z-10 bg-amber-50 text-xs text-slate-700"><tr><th className="w-14 px-4 py-3"><input type="checkbox" checked={allSelectableSelected} onChange={toggleAll} aria-label="Notlandırılmış öğrencilerin tümünü seç" /></th><th className="px-4 py-3">Öğrenci No ↕</th><th className="px-4 py-3">Ad Soyad ↕</th><th className="px-4 py-3 text-center">Ham Puan ↕</th>{!openEnded && <th className="px-4 py-3 text-center">100'lük Karşılık</th>}<th className="px-4 py-3 text-center">Eklemeler</th><th className="px-4 py-3 text-center">Nihai Not ↕</th><th className="px-4 py-3 text-center">Harf Notu</th></tr></thead><tbody>{filteredRows.map(row => <GradeRowView key={row.importedStudentId} row={row} openEnded={openEnded} rawEditable={openEnded && !questionScored && (row.status !== 'Absent' || grades.isFinalized)} selected={selectedIds.includes(row.importedStudentId)} draftValue={draftScores[row.importedStudentId] ?? ''} onToggle={() => toggleStudent(row.importedStudentId)} onDraftChange={value => {
+  )}<div className="mt-6 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3"><Search size={17} className="text-slate-400" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Öğrenci ara (numara veya isim)..." className="min-h-11 w-full bg-transparent text-sm outline-none placeholder:text-slate-400" /></div><div className="mt-3 overflow-x-auto rounded-xl border border-slate-200"><div className="max-h-[510px] min-w-[920px] overflow-y-auto"><table className="w-full text-left text-sm"><thead className="sticky top-0 z-10 bg-amber-50 text-xs text-slate-700"><tr><th className="w-14 px-4 py-3"><input type="checkbox" checked={allSelectableSelected} onChange={toggleAll} aria-label="Notlandırılmış öğrencilerin tümünü seç" /></th><th className="px-4 py-3">Öğrenci No ↕</th><th className="px-4 py-3">Ad Soyad ↕</th><th className="px-4 py-3 text-center">Ham Puan ↕</th>{!openEnded && <th className="px-4 py-3 text-center">100'lük Karşılık</th>}<th className="px-4 py-3 text-center">Eklemeler</th><th className="px-4 py-3 text-center">Nihai Not ↕</th><th className="px-4 py-3 text-center">Harf Notu</th></tr></thead><tbody>{filteredRows.map(row => <GradeRowView key={row.importedStudentId} row={row} openEnded={openEnded} correctable={correctable} rawEditable={correctable && openEnded && !questionScored && (row.status !== 'Absent' || grades.isFinalized)} selected={selectedIds.includes(row.importedStudentId)} draftValue={draftScores[row.importedStudentId] ?? ''} onToggle={() => toggleStudent(row.importedStudentId)} onDraftChange={value => {
     editedIds.current.add(row.importedStudentId);
     setDraftScores(current => ({ ...current, [row.importedStudentId]: value }));
   }} onSave={() => requestSave([row])} />)}</tbody></table></div></div>{grades.pendingCancellationSuggestionCount > 0 && <p role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{grades.pendingCancellationSuggestionCount} bekleyen soru iptal önerisi var; sınav tamamlanmadan önce karara bağlanmalı.</p>}{error && <p className="mt-4 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{error instanceof Error ? error.message : 'Not işlemi sırasında hata oluştu.'}</p>}<div className="mt-4 text-xs text-slate-500">{projectMutation.data?.issues.length ? projectMutation.data.issues.join(' ') : projectMutation.data ? `${projectMutation.data.importedCount} proje notu işlendi.` : ''}</div></Card><Card className="p-5 sm:p-6"><h2 className="text-lg font-semibold text-ink">Özet İstatistikler</h2><div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-6"><Stat label="Toplam / Giren" value={`${grades.summary.totalStudentCount} / ${grades.summary.gradedStudentCount}`} /><Stat label="Ortalama Puan" value={formatScore(grades.summary.averageScore)} /><Stat label="Medyan" value={formatScore(grades.summary.medianScore)} /><Stat label="Std. Sapma" value={formatScore(grades.summary.standardDeviation)} /><Stat label="En Yüksek Puan" value={formatScore(grades.summary.highestScore)} /><Stat label="En Düşük Puan" value={formatScore(grades.summary.lowestScore)} /></div><div className="mt-5">
     <h3 className="mb-2 text-sm font-semibold text-ink">Not Listesi</h3>
     <ReportDownloads target="grades" id={examId} />
-  </div></Card><div className="flex flex-wrap items-center justify-between gap-3"><Button variant="ghost" onClick={goBack}>Geri</Button><div className="flex gap-3"><Button variant="secondary" onClick={() => requestSave(filteredRows)}>Kaydet</Button><Button onClick={saveAndContinue} disabled={grades.rows.length === 0}>İleri</Button></div></div><Modal open={bonusOpen} title="Bonus Ekle" onClose={() => setBonusOpen(false)}><p className="text-sm text-slate-500">{selectedIds.length} öğrenciye uygulanacak bonus puanını girin.</p>{grades.isFinalized && <FinalizedCorrectionWarning />}<input type="number" min="0.01" max="100" step="0.01" value={bonusAmount} onChange={event => setBonusAmount(event.target.value)} placeholder="Bonus puanı" className="mt-5 min-h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-brand-500" /><ReasonField value={bonusReason} onChange={value => { setBonusReason(value); setBonusReasonError(null); }} error={bonusReasonError} /><Button className="mt-5 w-full" onClick={addBonus} disabled={!bonusAmount || bonusMutation.isPending}>Bonusu Uygula</Button></Modal>{pendingChanges && <GradeReasonDialog open finalized={grades.isFinalized} changeCount={pendingChanges.length} pending={updateMutation.isPending || openEndedGradeMutation.isPending} serverError={dialogError instanceof Error ? dialogError.message : null} onConfirm={confirmChanges} onClose={() => setPendingChanges(null)} />}<Modal open={projectOpen} title="Proje / Ek Sınav Notu Yükleme" onClose={() => { setProjectOpen(false); setProjectFile(null); }}><p className="text-sm text-slate-500">Öğrencilerin proje veya ek sınav notlarını Excel dosyası ile toplu olarak güncelleyebilirsiniz.</p><div className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Beklenen sütunlar: OGRENCINO, ADSOYAD, SINAVNOTU</div><div className="mt-4 overflow-x-auto rounded-lg border border-slate-200"><table className="min-w-full text-xs"><thead className="bg-slate-50"><tr><th className="px-3 py-2 text-left">OGRENCINO</th><th className="px-3 py-2 text-left">ADSOYAD</th><th className="px-3 py-2 text-left">SINAVNOTU</th></tr></thead><tbody><tr><td className="px-3 py-2">233301101</td><td className="px-3 py-2">Örnek Öğrenci</td><td className="px-3 py-2">78</td></tr></tbody></table></div><input type="file" accept=".xlsx" onChange={event => setProjectFile(event.target.files?.[0] ?? null)} className="mt-5 block w-full rounded-lg border border-slate-200 p-3 text-sm" /><div className="mt-5 flex justify-end gap-3"><Button variant="ghost" onClick={() => { setProjectOpen(false); setProjectFile(null); }}>İptal</Button><Button disabled={!projectFile || projectMutation.isPending} onClick={() => { if (!projectFile) return; projectMutation.mutate(projectFile, { onSuccess: () => { setProjectOpen(false); setProjectFile(null); } }); }}>Notları Yükle</Button></div></Modal></div>;
+  </div></Card><div className="flex flex-wrap items-center justify-between gap-3"><Button variant="ghost" onClick={goBack}>Geri</Button><div className="flex gap-3"><Button variant="secondary" disabled={!correctable} onClick={() => requestSave(filteredRows)}>Kaydet</Button><Button onClick={saveAndContinue} disabled={grades.rows.length === 0}>İleri</Button></div></div><Modal open={bonusOpen} title="Bonus Ekle" onClose={() => setBonusOpen(false)}><p className="text-sm text-slate-500">{selectedIds.length} öğrenciye uygulanacak bonus puanını girin.</p>{grades.isFinalized && <FinalizedCorrectionWarning />}<input type="number" min="0.01" max="100" step="0.01" value={bonusAmount} onChange={event => setBonusAmount(event.target.value)} placeholder="Bonus puanı" className="mt-5 min-h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-brand-500" /><ReasonField value={bonusReason} onChange={value => { setBonusReason(value); setBonusReasonError(null); }} error={bonusReasonError} /><Button className="mt-5 w-full" onClick={addBonus} disabled={!bonusAmount || bonusMutation.isPending}>Bonusu Uygula</Button></Modal>{pendingChanges && <GradeReasonDialog open finalized={grades.isFinalized} changeCount={pendingChanges.length} pending={updateMutation.isPending || openEndedGradeMutation.isPending} serverError={dialogError instanceof Error ? dialogError.message : null} onConfirm={confirmChanges} onClose={() => setPendingChanges(null)} />}<Modal open={projectOpen} title="Proje / Ek Sınav Notu Yükleme" onClose={() => { setProjectOpen(false); setProjectFile(null); }}><p className="text-sm text-slate-500">Öğrencilerin proje veya ek sınav notlarını Excel dosyası ile toplu olarak güncelleyebilirsiniz.</p><div className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Beklenen sütunlar: OGRENCINO, ADSOYAD, SINAVNOTU</div><div className="mt-4 overflow-x-auto rounded-lg border border-slate-200"><table className="min-w-full text-xs"><thead className="bg-slate-50"><tr><th className="px-3 py-2 text-left">OGRENCINO</th><th className="px-3 py-2 text-left">ADSOYAD</th><th className="px-3 py-2 text-left">SINAVNOTU</th></tr></thead><tbody><tr><td className="px-3 py-2">233301101</td><td className="px-3 py-2">Örnek Öğrenci</td><td className="px-3 py-2">78</td></tr></tbody></table></div><input type="file" accept=".xlsx" onChange={event => setProjectFile(event.target.files?.[0] ?? null)} className="mt-5 block w-full rounded-lg border border-slate-200 p-3 text-sm" /><div className="mt-5 flex justify-end gap-3"><Button variant="ghost" onClick={() => { setProjectOpen(false); setProjectFile(null); }}>İptal</Button><Button disabled={!projectFile || projectMutation.isPending} onClick={() => { if (!projectFile) return; projectMutation.mutate(projectFile, { onSuccess: () => { setProjectOpen(false); setProjectFile(null); } }); }}>Notları Yükle</Button></div></Modal></div>;
 }
 
 interface GradeRowViewProps {
   row: GradeRow;
   openEnded: boolean;
   rawEditable: boolean;
+  correctable: boolean;
   selected: boolean;
   draftValue: string;
   onToggle: () => void;
@@ -161,7 +165,7 @@ interface GradeRowViewProps {
   onSave: () => void;
 }
 
-function GradeRowView({ row, openEnded, rawEditable, selected, draftValue, onToggle, onDraftChange, onSave }: GradeRowViewProps) {
+function GradeRowView({ row, openEnded, rawEditable, correctable, selected, draftValue, onToggle, onDraftChange, onSave }: GradeRowViewProps) {
   const absent = row.status === 'Absent';
   const incomplete = row.status === 'Incomplete';
   const scoreInput = (label: string, disabled: boolean, value: string) => (
@@ -169,7 +173,7 @@ function GradeRowView({ row, openEnded, rawEditable, selected, draftValue, onTog
   );
   return (
     <tr className="border-t border-slate-100">
-      <td className="px-4 py-3"><input type="checkbox" checked={selected} disabled={absent || incomplete} onChange={onToggle} /></td>
+      <td className="px-4 py-3"><input type="checkbox" checked={selected} disabled={!correctable || absent || incomplete} onChange={onToggle} /></td>
       <td className="px-4 py-3 text-slate-600">{row.studentNumber}</td>
       <td className="px-4 py-3 font-medium text-ink">
         {row.studentName}
@@ -185,7 +189,7 @@ function GradeRowView({ row, openEnded, rawEditable, selected, draftValue, onTog
       <td className="px-4 py-3 text-center">
         {openEnded
           ? <span className="font-semibold text-amber-700">{absent ? '-1' : formatScore(row.adjustedScore)}</span>
-          : scoreInput('nihai not', absent || incomplete, absent ? '-1' : draftValue)}
+          : scoreInput('nihai not', !correctable || absent || incomplete, absent ? '-1' : draftValue)}
         {row.isManuallyAdjusted && <span title="Elle düzeltildi" className="ml-2 inline-flex rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">Elle</span>}
       </td>
       <td className="px-4 py-3 text-center">{row.letterGrade ? <span className="inline-flex min-w-12 justify-center rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">{row.letterGrade}</span> : '—'}</td>

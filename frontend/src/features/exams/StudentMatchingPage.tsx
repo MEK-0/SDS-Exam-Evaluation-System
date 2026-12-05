@@ -7,6 +7,7 @@ import { Card } from '../../components/ui/Card';
 import { LoadingState } from '../../components/ui/State';
 import { StepIndicator } from '../../components/ui/StepIndicator';
 import { useAcceptAbsentSuggestions, useAcceptSuggestion, useConfirmMatching, useCreateManualMatch, useIgnoreOpticalRecord, useImportPreview, useMatching, useMarkStudentAbsent, useRemoveManualMatch, useRunMatching } from '../../hooks/useExams';
+import { useTermLock } from '../../hooks/useTermLock';
 import type { MatchingRecord } from '../../types/api';
 import { MatchingExtras } from './MatchingSuggestionsPanel';
 import { ColorLegend, MatchingSuccess } from './MatchingSuccess';
@@ -33,15 +34,16 @@ export function StudentMatchingPage() {
   const matchingStartedRef = useRef(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const wizard = useExamWizard(examId);
+  const { isLocked, isLoading: isLockLoading } = useTermLock(courseId);
   const matching = matchingQuery.data;
   const importPreview = importQuery.data;
   const importReady = Boolean(importPreview?.opticalFileName && importPreview.classListFileNames.length > 0);
 
   useEffect(() => {
-    if (!matching || matching.summary.isCalculated || !importReady || runMatchingMutation.isPending || matchingStartedRef.current) return;
+    if (isLockLoading || isLocked || !matching || matching.summary.isCalculated || !importReady || runMatchingMutation.isPending || matchingStartedRef.current) return;
     matchingStartedRef.current = true;
     runMatchingMutation.mutate();
-  }, [importReady, matching, runMatchingMutation]);
+  }, [importReady, isLocked, isLockLoading, matching, runMatchingMutation]);
 
   const students = useMemo(() => matching?.records.filter(record => record.importedStudentId) ?? [], [matching]);
   const opticalRecords = useMemo(() => matching?.records.filter(record => record.opticalExamRecordId) ?? [], [matching]);
@@ -83,8 +85,8 @@ export function StudentMatchingPage() {
     <Card className="p-5 sm:p-8">
       <div className="flex items-center justify-between gap-4"><h1 className="text-xl font-semibold text-ink">Veri Eşleştirme</h1><button type="button" aria-expanded={legendOpen} onClick={() => setLegendOpen(open => !open)} className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-ink"><Info size={16} /> Renk Kodları</button></div>
       {legendOpen && <ColorLegend />}
-      {!matching.summary.isCalculated && <p className="mt-4 rounded-lg border border-brand-100 bg-brand-50 p-4 text-sm text-brand-700">Otomatik eşleştirme başlatılıyor.</p>}
-      {matching.summary.isCalculated && <>
+      {!matching.summary.isCalculated && <p className="mt-4 rounded-lg border border-brand-100 bg-brand-50 p-4 text-sm text-brand-700">{isLocked ? 'Eşleştirme çalıştırılmamış; dönem yazmaya kapalı olduğu için başlatılamaz.' : 'Otomatik eşleştirme başlatılıyor.'}</p>}
+      {matching.summary.isCalculated && <fieldset disabled={isLocked} className="contents">
         <MatchingExtras
           summary={matching.summary}
           suggestions={matching.suggestions}
@@ -102,10 +104,10 @@ export function StudentMatchingPage() {
         {!allResolved && <div className="mt-6 flex justify-center"><Button onClick={createManual} disabled={!canCreateManualMatch || manualMutation.isPending}>Seçili Kayıtları Eşleştir</Button></div>}
         {pendingMatches.length > 0 && <PendingMatches records={pendingMatches} onRemove={id => removeMutation.mutate(id)} />}
         {hasUnresolved && <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">Bekleyen eşleştirmeler var. İleri adımına geçmeden önce tüm kayıtları çözün veya öğrencileri sınava girmedi olarak işaretleyin.</p>}
-      </>}
+      </fieldset>}
       {errorMessage && <p className="mt-5 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700"><CircleAlert size={16} />{errorMessage}</p>}
     </Card>
-    <div className="flex flex-wrap items-center justify-between gap-3"><Button variant="ghost" onClick={resetSelection}><RotateCcw size={16} /> Sıfırla</Button><div className="flex flex-wrap items-center gap-3"><Button variant="secondary" onClick={navigateBack}>Geri</Button><Button onClick={confirmAndContinue} disabled={!matching.summary.canConfirm || confirmMutation.isPending || wizard.isLoading}>İleri</Button></div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><Button variant="ghost" onClick={resetSelection}><RotateCcw size={16} /> Sıfırla</Button><div className="flex flex-wrap items-center gap-3"><Button variant="secondary" onClick={navigateBack}>Geri</Button><Button onClick={confirmAndContinue} disabled={!matching.summary.canConfirm || (isLocked && !matching.summary.isConfirmed) || confirmMutation.isPending || wizard.isLoading}>İleri</Button></div></div>
   </div>;
 }
 

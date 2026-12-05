@@ -1,12 +1,14 @@
 // Açık uçlu ve karma sınavda soru soru puan ızgarasını, Excel şablonunu, toplu yüklemeyi ve uyarıları sunar.
 import { Download, FileSpreadsheet, Save } from 'lucide-react';
 import { useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { useDownloadQuestionScoreTemplate, useImportOpenEndedGrades, useQuestionScores, useSaveOpenEndedGrade, useSaveQuestionScores } from '../../hooks/useExams';
+import { useTermLock } from '../../hooks/useTermLock';
 import { readOverrideReplacementCount, readScoreRemovalCount } from '../../services/apiError';
 import type { QuestionScoreSheet, StudentQuestionScoresInput, StudentScoreRow } from '../../types/api';
 import { downloadBlob } from './downloadBlob';
@@ -43,6 +45,8 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [query, setQuery] = useState('');
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const { courseId = '' } = useParams();
+  const termLock = useTermLock(courseId);
 
   if (sheetQuery.isLoading) return <LoadingState label="Soru puanları yükleniyor..." />;
   if (sheetQuery.isError || !sheetQuery.data) {
@@ -55,6 +59,7 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
   }
 
   const sheet = sheetQuery.data;
+  const correctable = termLock.canCorrect(sheet.isFinalized);
   const changes = sheet.students
     .map(row => ({ importedStudentId: row.importedStudentId, scores: changedScores(row, drafts) }))
     .filter(item => item.scores.length > 0);
@@ -129,7 +134,7 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
               type="file"
               accept=".xlsx"
               className="hidden"
-              disabled={sheet.isFinalized || importMutation.isPending}
+              disabled={sheet.isFinalized || termLock.isLocked || importMutation.isPending}
               onChange={event => {
                 const file = event.target.files?.[0];
                 if (file) importMutation.mutate(file, { onSuccess: () => setDrafts({}) });
@@ -151,7 +156,7 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
           </ul>
           <div className="mt-3 flex flex-wrap gap-3">
             {onBackToMatching && <Button variant="secondary" onClick={onBackToMatching}>Eşleştirmeye Dön</Button>}
-            <Button variant="secondary" onClick={() => clearScores(conflicts)}>Bu Öğrencilerin Puanlarını Sil</Button>
+            <Button variant="secondary" disabled={!correctable} onClick={() => clearScores(conflicts)}>Bu Öğrencilerin Puanlarını Sil</Button>
           </div>
         </div>
       )}
@@ -196,7 +201,7 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
                             inputMode="decimal"
                             aria-label={`${row.studentNumber} S${question.questionNumber} puanı`}
                             aria-invalid={invalid}
-                            disabled={sheet.isFinalized && row.status !== 'Graded' && row.status !== 'Absent'}
+                            disabled={!correctable || (sheet.isFinalized && row.status !== 'Graded' && row.status !== 'Absent')}
                             value={value}
                             onChange={event => {
                               const text = event.target.value;
@@ -216,12 +221,13 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
                       <div className="flex flex-wrap items-center gap-2">
                         <RowStatus row={row} mixed={mixed} />
                         {!mixed && !sheet.isFinalized && row.status !== 'Absent' && (
-                          <button type="button" className="text-xs text-slate-500 underline" onClick={() => openAction({ kind: 'absent', studentId: row.importedStudentId })}>Girmedi işaretle</button>
+                          <button type="button" disabled={!correctable} className="text-xs text-slate-500 underline disabled:cursor-not-allowed disabled:opacity-50" onClick={() => openAction({ kind: 'absent', studentId: row.importedStudentId })}>Girmedi işaretle</button>
                         )}
                         {row.hasConflict && (
-                          <button type="button" className="text-xs text-red-700 underline" onClick={() => clearScores([row])}>Puanları sil</button>
+                          <button type="button" disabled={!correctable} className="text-xs text-red-700 underline disabled:cursor-not-allowed disabled:opacity-50" onClick={() => clearScores([row])}>Puanları sil</button>
                         )}
                       </div>
+                      {mixed && sheet.isFinalized && row.status === 'Absent' && <RestoreNote canRestore={row.canRestoreOpticalScore === true} />}
                     </td>
                   </tr>
                 ))}
@@ -231,7 +237,7 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
           {invalidCount > 0 && <p role="alert" className="mt-3 text-sm text-red-700">{invalidCount} hücrede geçersiz puan var. Puan 0 ile sorunun azami puanı arasında olmalıdır.</p>}
           {hasIncompleteCorrection && <p role="alert" className="mt-3 text-sm text-red-700">Tamamlanmış sınavda düzeltilen öğrencinin tüm soru puanları dolu olmalıdır.</p>}
           <div className="mt-4 flex justify-end">
-            <Button onClick={() => openAction({ kind: 'scores', students: changes })} disabled={changes.length === 0 || invalidCount > 0 || hasIncompleteCorrection}>
+            <Button onClick={() => openAction({ kind: 'scores', students: changes })} disabled={!correctable || changes.length === 0 || invalidCount > 0 || hasIncompleteCorrection}>
               <Save size={16} />Puanları Kaydet{changes.length > 0 ? ` (${changes.length} öğrenci)` : ''}
             </Button>
           </div>
@@ -299,6 +305,14 @@ function describeConfirmation(error: unknown, reason: string): Confirmation | nu
 
 function countInvalid(sheet: QuestionScoreSheet, drafts: ScoreDrafts): number {
   return Object.values(drafts).reduce((total, cells) => total + sheet.questions.filter(question => isInvalidScore(cells[question.questionNumber] ?? '', question)).length, 0);
+}
+
+function RestoreNote({ canRestore }: { canRestore: boolean }) {
+  return (
+    <p className="mt-2 max-w-56 text-xs text-slate-500">
+      {canRestore ? 'Notlandırılırsa optik puanı geri yüklenir.' : 'Optik kaydı yok; notlandırılırsa optik puanı 0 kalır.'}
+    </p>
+  );
 }
 
 function RowStatus({ row, mixed }: { row: StudentScoreRow; mixed: boolean }) {
