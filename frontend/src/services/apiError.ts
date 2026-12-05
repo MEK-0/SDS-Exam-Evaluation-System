@@ -36,3 +36,11 @@ export function readScoreRemovalCount(error: unknown): number | null {
 export function readOverrideReplacementCount(error: unknown): number | null {
   return readCount(error, 'overriddenStudentCount');
 }
+
+export function readServerMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    const isTransportMessage = error.status === null || error.message.startsWith('Request failed');
+    return isTransportMessage ? fallback : error.message;
+  }
+  return error instanceof Error && error.message ? error.message : fallback;
+}

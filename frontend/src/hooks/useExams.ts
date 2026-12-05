@@ -1,7 +1,7 @@
 /* Sınav taslaklarını TanStack Query ile sunar. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { decideCancellationSuggestion, getCancellationSuggestions, acceptAbsentSuggestions, applyReverseBookletMapping, acceptSuggestion, addBonus, calculateGrades, completeExam, confirmMatching, createExam, createLearningOutcome, createManualMatch, downloadAnalysisExcel, downloadTermAnalysisExcel, getAnalysis, getAnswerKey, getExam, getExams, getGrades, getImportPreview, getLearningOutcomePage, getLearningOutcomes, getMatching, getOpticalRecords, getTermAnalysis, ignoreOpticalRecord, importOpenEndedGrades, importProjectGrades, markStudentAbsent, removeImportFile, removeManualMatch, runMatching, saveBookletMappings, saveOpenEndedGrade, saveOpenEndedSettings, saveOutcomeMappings, updateAnswerKey, updateGrade, uploadExamFiles, uploadOpenEndedClassList, getOpenEndedSettings, getAnswerKeyVersions, getQuestionScores, saveQuestionScores, downloadQuestionScoreTemplate } from '../services/examApi';
-import type { EvaluationType, ExamType, LearningOutcomePage, UpdateAnswerKeyInput, SaveOpenEndedSettingsInput, SaveQuestionScoresInput } from '../types/api';
+import { decideCancellationSuggestion, getCancellationSuggestions, acceptAbsentSuggestions, applyReverseBookletMapping, acceptSuggestion, addBonus, calculateGrades, completeExam, confirmMatching, createExam, createLearningOutcome, createManualMatch, downloadReport, getExamReportInfo, saveExamReportInfo, getAnalysis, getAnswerKey, getExam, getExams, getGrades, getImportPreview, getLearningOutcomePage, getLearningOutcomes, getMatching, getOpticalRecords, getTermAnalysis, ignoreOpticalRecord, importOpenEndedGrades, importProjectGrades, markStudentAbsent, removeImportFile, removeManualMatch, runMatching, saveBookletMappings, saveOpenEndedGrade, saveOpenEndedSettings, saveOutcomeMappings, updateAnswerKey, updateGrade, uploadExamFiles, uploadOpenEndedClassList, getOpenEndedSettings, getAnswerKeyVersions, getQuestionScores, saveQuestionScores, downloadQuestionScoreTemplate } from '../services/examApi';
+import type { EvaluationType, ExamType, LearningOutcomePage, UpdateAnswerKeyInput, SaveOpenEndedSettingsInput, SaveQuestionScoresInput, ReportFormat, ReportTarget, SaveExamReportInfoInput } from '../types/api';
 
 export function useExams(courseId: string) { return useQuery({ queryKey: ['courses', courseId, 'exams'], queryFn: () => getExams(courseId), enabled: Boolean(courseId), retry: false }); }
 export function useCreateExam(courseId: string) { const queryClient = useQueryClient(); return useMutation({ mutationFn: (input: { examType: ExamType; evaluationType: EvaluationType }) => createExam(courseId, input), onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'exams'] }) }); }
@@ -52,10 +52,26 @@ export function useLearningOutcomePage(examId: string) { return useQuery({ query
 export function useSaveBookletMappings(examId: string) { const queryClient = useQueryClient(); return useMutation({ mutationFn: (mappings: LearningOutcomePage['bookletMappings']) => saveBookletMappings(examId, mappings), onSuccess: data => queryClient.setQueryData(['exams', examId, 'learning-outcomes'], data) }); }
 export function useSaveOutcomeMappings(examId: string) { const queryClient = useQueryClient(); return useMutation({ mutationFn: (mappings: LearningOutcomePage['questionMappings']) => saveOutcomeMappings(examId, mappings), onSuccess: data => queryClient.setQueryData(['exams', examId, 'learning-outcomes'], data) }); }
 export function useCompleteExam(examId: string) { const queryClient = useQueryClient(); return useMutation({ mutationFn: (input: { bookletMappings: LearningOutcomePage['bookletMappings']; outcomeMappings: LearningOutcomePage['questionMappings'] }) => completeExam(examId, input.bookletMappings, input.outcomeMappings), onSuccess: data => { queryClient.setQueryData(['exams', examId, 'learning-outcomes'], data); void queryClient.invalidateQueries({ queryKey: ['exams', examId, 'detail'] }); void queryClient.invalidateQueries({ queryKey: ['exams', examId, 'grades'] }); } }); }
-export function useAnalysis(examId: string, studentId?: string) { return useQuery({ queryKey: ['exams', examId, 'analysis', studentId ?? null], queryFn: () => getAnalysis(examId, studentId), enabled: Boolean(examId), retry: false }); }
-export function useDownloadAnalysisExcel() { return useMutation({ mutationFn: (examId: string) => downloadAnalysisExcel(examId) }); }
+export function useAnalysis(examId: string, studentId?: string) { return useQuery({ queryKey: ['exams', examId, 'analysis', studentId ?? null], queryFn: () => getAnalysis(examId, studentId), enabled: Boolean(examId), retry: false, placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === examId ? previous : undefined }); }
+export function useDownloadReport() {
+  return useMutation({
+    mutationFn: (input: { target: ReportTarget; id: string; format: ReportFormat }) => downloadReport(input.target, input.id, input.format),
+  });
+}
+export function useExamReportInfo(examId: string) {
+  return useQuery({ queryKey: ['exams', examId, 'report-info'], queryFn: () => getExamReportInfo(examId), enabled: Boolean(examId), retry: false });
+}
+export function useSaveExamReportInfo(examId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveExamReportInfoInput) => saveExamReportInfo(examId, input),
+    onSuccess: data => {
+      queryClient.setQueryData(['exams', examId, 'report-info'], data);
+      void queryClient.invalidateQueries({ queryKey: ['exams', examId, 'report-info'] });
+    },
+  });
+}
 export function useTermAnalysis(courseId: string) { return useQuery({ queryKey: ['courses', courseId, 'term-analysis'], queryFn: () => getTermAnalysis(courseId), enabled: Boolean(courseId), retry: false }); }
-export function useDownloadTermAnalysisExcel() { return useMutation({ mutationFn: (courseId: string) => downloadTermAnalysisExcel(courseId) }); }
 export function useUploadOpenEndedClassList(examId: string) {
   const queryClient = useQueryClient();
   return useMutation({

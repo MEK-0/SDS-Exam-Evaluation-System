@@ -40,6 +40,7 @@ export interface GradingPolicy {
   makeUpPolicy: MakeUpPolicy;
   reason: string;
   createdByName: string;
+  outcomeSuccessThreshold?: number;
 }
 export interface UpdateGradingPolicyInput {
   aaMinimum: number;
@@ -55,6 +56,7 @@ export interface UpdateGradingPolicyInput {
   facultyId?: string;
   effectiveTermId?: string;
   reason: string;
+  outcomeSuccessThreshold?: number;
 }
 export interface OpticalSystemSettings { id: string; studentNumberStart: number; studentNumberLength: number; studentNameStart: number | null; studentNameLength: number | null; bookletTypeStart: number; bookletTypeLength: number; examTypeStart: number | null; examTypeLength: number | null; answersStart: number; answersLength: number; encodingName: string; updatedAt: string; }
 export interface LoginResponse { accessToken: string; expiresAt: string; mustChangePassword: boolean; user: AuthUser; }
@@ -182,18 +184,28 @@ export interface BookletQuestionMapping { referenceBookletCode: string; bookletC
 export interface QuestionShare { questionNumber: number; sharePercent: number; }
 export interface LearningOutcomeQuestionMapping { learningOutcomeId: string; questionNumbers: number[]; shares?: QuestionShare[]; }
 export interface LearningOutcomePage { outcomes: LearningOutcome[]; bookletMappings: BookletQuestionMapping[]; questionMappings: LearningOutcomeQuestionMapping[]; questionCount: number; isMultipleChoice: boolean; isComplete: boolean; opticalQuestionCount?: number; }
-export interface AnalysisSummary { totalStudents: number; participatingStudents: number; average: number | null; median: number | null; standardDeviation: number | null; minimum: number | null; maximum: number | null; successRate: number | null; successThreshold: number | null; successMessage: string | null; }
+export interface AnalysisSummary { totalStudents: number; participatingStudents: number; average: number | null; median: number | null; standardDeviation: number | null; minimum: number | null; maximum: number | null; successRate: number | null; successThreshold: number | null; successMessage: string | null; passedCount?: number | null; averageExcludingLowScores?: number | null; outcomeSuccessThreshold?: number | null; absentStudents?: number | null; }
 export interface AnalysisGeneral { courseCode: string; courseName: string; examType: string; examFormat: string; questionCount: number; maximumScore: number; }
 export interface AnalysisStudent { studentId: string; studentNumber: string; studentName: string; status: string; score: number | null; }
 export interface StudentQuestion { questionNumber: number; studentAnswer: string; acceptedAnswer: string; isCorrect: boolean; isBlank: boolean; }
-export interface AnalysisStudentDetail { studentId: string; studentNumber: string; studentName: string; status: string; bookletCode: string | null; rawScore: number | null; adjustedScore: number | null; correctCount: number; wrongCount: number; blankCount: number; questions: StudentQuestion[]; manualQuestions?: StudentManualQuestion[] | null; opticalScore?: number | null; manualScore?: number | null; }
+export interface AnalysisStudentDetail { studentId: string; studentNumber: string; studentName: string; status: string; bookletCode: string | null; rawScore: number | null; adjustedScore: number | null; correctCount: number; wrongCount: number; blankCount: number; questions: StudentQuestion[]; manualQuestions?: StudentManualQuestion[] | null; opticalScore?: number | null; manualScore?: number | null; learningOutcomes?: StudentOutcome[] | null; }
 export interface StudentManualQuestion { questionNumber: number; points: number | null; maximumPoints: number; }
 export interface ScoreDistribution { label: string; count: number; }
-export interface QuestionAnalysis { questionNumber: number; successRate: number; correctCount: number; participatingCount: number; maximumPoints?: number | null; averageScore?: number | null; }
-export interface Choice { option: string; count: number; percentage: number; isCorrect: boolean; }
-export interface ChoiceDistribution { questionNumber: number; bookletCode: string; choices: Choice[]; blankCount: number; participatingCount: number; }
-export interface LearningOutcomeAnalysis { id: string; description: string; questionNumbers: number[]; successRate: number | null; distributedPoints: number; shares: QuestionShare[]; }
-export interface AnalysisResponse { summary: AnalysisSummary; general: AnalysisGeneral; students: AnalysisStudent[]; selectedStudent: AnalysisStudentDetail | null; scoreDistribution: ScoreDistribution[]; questions: QuestionAnalysis[]; choices: ChoiceDistribution[]; learningOutcomes: LearningOutcomeAnalysis[]; }
+export interface QuestionAnalysis { questionNumber: number; successRate: number; correctCount: number; participatingCount: number; maximumPoints?: number | null; averageScore?: number | null; wrongCount?: number | null; blankCount?: number | null; correctRate?: number | null; wrongRate?: number | null; blankRate?: number | null; difficulty?: number | null; difficultyLevel?: number | null; discrimination?: number | null; discriminationNote?: string | null; points?: number | null; meanPoints?: number | null; }
+export interface Choice { option: string; count: number; percentage: number; isCorrect: boolean; upperGroupCount?: number | null; lowerGroupCount?: number | null; isNonFunctional?: boolean; needsReview?: boolean; }
+export interface ChoiceDistribution { questionNumber: number; bookletCode: string; choices: Choice[]; blankCount: number; participatingCount: number; groupSize?: number | null; groupNote?: string | null; }
+export interface LearningOutcomeAnalysis { id: string; description: string; questionNumbers: number[]; successRate: number | null; distributedPoints: number; shares: QuestionShare[]; code?: string; status?: string; measuringQuestionCount?: number; studentCount?: number; roundedSuccessRate?: number | null; contributions?: OutcomeContribution[] | null; }
+export interface OutcomeContribution { questionNumber: number; points: number; sharePercent: number; isExcluded: boolean; successRate: number | null; contribution: number | null; }
+export interface StudentOutcome { id: string; code: string; description: string; successRate: number | null; status: string; contributions: OutcomeContribution[]; }
+export interface LetterCount { letter: string; count: number; percentage: number; }
+export interface ScoreRange { label: string; count: number; percentage: number; }
+export interface OpenEndedDistribution { questionNumber: number; maximumPoints: number; participatingCount: number; averageScore: number | null; bands: ScoreRange[]; }
+export interface ExamReportInfo { examId: string; examDate: string | null; evaluationNote: string | null; }
+export interface SaveExamReportInfoInput { examDate: string | null; evaluationNote: string | null; }
+export type ReportFormat = 'xlsx' | 'pdf' | 'docx';
+export type ReportTarget = 'analysis' | 'grades' | 'term';
+export interface DownloadedReport { blob: Blob; fileName: string; }
+export interface AnalysisResponse { summary: AnalysisSummary; general: AnalysisGeneral; students: AnalysisStudent[]; selectedStudent: AnalysisStudentDetail | null; scoreDistribution: ScoreDistribution[]; questions: QuestionAnalysis[]; choices: ChoiceDistribution[]; learningOutcomes: LearningOutcomeAnalysis[]; letterDistribution?: LetterCount[] | null; scoreRanges?: ScoreRange[] | null; openEndedDistributions?: OpenEndedDistribution[] | null; }
 export interface OpenEndedSettings { examId: string; questionCount: number; maximumScore: number; updatedAt: string; questionPoints?: number[] | null; }
 export interface SaveOpenEndedSettingsInput {
   questionCount: number;
@@ -229,7 +241,7 @@ export interface QuestionScoreSheet {
   students: StudentScoreRow[];
   conflictCount: number;
 }
-export interface TermAnalysisSummary { totalStudents: number; participatingStudents: number; weightedAverage: number | null; successRate: number | null; midtermAverage: number | null; finalAverage: number | null; makeUpAverage: number | null; effectiveExamLabel: string; midtermWeight: number; finalWeight: number; neverAttendedStudents?: number | null; }
+export interface TermAnalysisSummary { totalStudents: number; participatingStudents: number; weightedAverage: number | null; successRate: number | null; midtermAverage: number | null; finalAverage: number | null; makeUpAverage: number | null; effectiveExamLabel: string; midtermWeight: number; finalWeight: number; neverAttendedStudents?: number | null; passedCount?: number | null; median?: number | null; standardDeviation?: number | null; minimum?: number | null; maximum?: number | null; }
 export interface TermStudent { studentNumber: string; studentName: string; midtermScore: number | null; finalScore: number | null; makeUpScore: number | null; effectiveExamScore: number | null; weightedScore: number | null; letterGrade: string | null; status: string; projectScore?: number | null; homeworkScore?: number | null; practiceScore?: number | null; quizScore?: number | null; neverAttended?: boolean | null; }
 export interface TermComponent { component: ExamType; weight: number; average: number | null; }
 export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; outcomeNotice?: OutcomeDefinitionNotice | null; components?: TermComponent[] | null; }
