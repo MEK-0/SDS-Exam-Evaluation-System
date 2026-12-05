@@ -943,6 +943,12 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
 
+                    b.Property<decimal>("OutcomeSuccessThreshold")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(60m);
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(1000)
