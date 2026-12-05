@@ -1,0 +1,17 @@
+# Docker derleme bağlamına yalnız backend, frontend ve nginx ayarı girer; gizli ve yerel dosyalar girmez.
+*
+!backend
+!frontend
+!docker
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/coverage
+**/backups
+**/.env
+**/.env.*
+**/appsettings.Development.json
+**/.DS_Store
+**/*.log
+backend/SDS.Tests

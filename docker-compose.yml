@@ -1,21 +1,69 @@
+# SDS tam yığın kurulumu: postgres, api ve web. Yalnız web portu yayımlanır; HTTPS yoktur.
+name: sds-app
+
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: sds-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-sds}
       POSTGRES_USER: ${POSTGRES_USER:-sds}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD ayarlanmalıdır}
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env dosyasında ayarlanmalıdır}
     volumes:
-      - sds-postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__SdsDatabase: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-sds};Username=${POSTGRES_USER:-sds};Password='${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env dosyasında ayarlanmalıdır}'"
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-sds}
+      PGUSER: ${POSTGRES_USER:-sds}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env dosyasında ayarlanmalıdır}
+      Jwt__Key: ${Jwt__Key:?Jwt__Key .env dosyasında ayarlanmalıdır}
+      Jwt__Issuer: ${Jwt__Issuer:-SDS.Api}
+      Jwt__Audience: ${Jwt__Audience:-SDS.Frontend}
+      Jwt__ExpirationMinutes: ${Jwt__ExpirationMinutes:-30}
+      Bootstrap__AdminUsername: ${Bootstrap__AdminUsername:-}
+      Bootstrap__AdminPassword: ${Bootstrap__AdminPassword:-}
+      Backup__Directory: /var/lib/sds/backups
+    volumes:
+      - backups:/var/lib/sds/backups
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${SDS_WEB_BIND:-127.0.0.1}:${SDS_WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
-  sds-postgres-data:
+  postgres-data:
+  backups:
