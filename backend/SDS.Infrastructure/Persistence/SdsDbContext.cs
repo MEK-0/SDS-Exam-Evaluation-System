@@ -484,6 +484,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasIndex(item => new { item.CourseId, item.StudentNumber }).IsUnique();
             entity.Property(item => item.StudentNumber).HasMaxLength(64).IsRequired();
             entity.Property(item => item.StudentName).HasMaxLength(256).IsRequired();
+            entity.Property(item => item.PassThreshold).HasPrecision(5, 2);
             entity.Property(item => item.MidtermScore).HasPrecision(8, 2);
             entity.Property(item => item.FinalScore).HasPrecision(8, 2);
             entity.Property(item => item.MakeUpScore).HasPrecision(8, 2);

@@ -51,6 +51,7 @@ public sealed class TermResultFreezer(SdsDbContext dbContext, IGradingPolicyRead
                     AssessmentPlanVersionId = computation.Plan.VersionId,
                     NeverAttended = student.NeverAttended,
                     GradingPolicyVersionId = policy.VersionId,
+                    PassThreshold = policy.Thresholds.Dc,
                     FinalizedAt = now
                 });
             }

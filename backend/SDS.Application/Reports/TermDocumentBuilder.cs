@@ -63,7 +63,7 @@ public static class TermDocumentBuilder
     {
         var summary = term.Summary;
         return ReportHeaderBuilder.Fields(
-            "Dönem Özeti",
+            SummaryTitle(summary.PassThreshold),
             [
                 ("Toplam Öğrenci", ReportCells.Number(summary.TotalStudents)),
                 ("Değerlendirilen", ReportCells.Number(summary.ParticipatingStudents)),
@@ -76,6 +76,13 @@ public static class TermDocumentBuilder
                 ("Geçen Öğrenci", ReportCells.Number(summary.PassedCount)),
                 ("Geçme Oranı", ReportCells.Percent(summary.SuccessRate))
             ]);
+    }
+
+    private static string SummaryTitle(decimal? passThreshold)
+    {
+        return passThreshold.HasValue
+            ? $"Dönem Özeti (geçme: DC ve üstü, en az {ReportCells.Format(passThreshold.Value)})"
+            : "Dönem Özeti";
     }
 
     private static ReportTable ComponentTable(TermAnalysisResponse term)

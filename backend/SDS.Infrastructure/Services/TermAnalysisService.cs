@@ -27,7 +27,7 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
         }
         var computation = await builder.ComputeAsync(courseId, true, cancellationToken);
         if (computation is null) return null;
-        var response = TermReportBuilder.BuildResponse(computation.Students, computation.Plan.Weights);
+        var response = TermReportBuilder.BuildResponse(computation.Students, computation.Plan.Weights, computation.Policy.Thresholds.Dc);
         return response with { OutcomeNotice = await builder.GetOutcomeNoticeAsync(courseId, cancellationToken) };
     }
 
@@ -59,6 +59,6 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
             .ToList();
         var first = rows[0];
         var weights = new AssessmentWeights(first.MidtermWeight, first.FinalWeight, first.ProjectWeight, first.HomeworkWeight, first.PracticeWeight, first.QuizWeight);
-        return TermReportBuilder.BuildResponse(students, weights) with { IsFrozen = true };
+        return TermReportBuilder.BuildResponse(students, weights, first.PassThreshold) with { IsFrozen = true };
     }
 }

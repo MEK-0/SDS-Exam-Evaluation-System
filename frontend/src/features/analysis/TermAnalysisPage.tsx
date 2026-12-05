@@ -66,6 +66,7 @@ export function TermAnalysisPage() {
         <Metric label="Ağırlıklı ortalama" value={formatScore(summary.weightedAverage)} />
         <Metric label="Geçme oranı" value={formatPercent(summary.successRate, '-')} />
         <Metric label="Geçen öğrenci" value={formatNumber(summary.passedCount, '-')} />
+        <Metric label="Geçme sınırı (DC)" value={formatNumber(summary.passThreshold ?? null, '-')} />
         <Metric label="Medyan" value={formatNumber(summary.median, '-')} />
         <Metric label="Standart sapma" value={formatNumber(summary.standardDeviation, '-')} />
         <Metric label="En düşük" value={formatNumber(summary.minimum, '-')} />

@@ -27,6 +27,7 @@ public sealed class TermResult
     public Guid? AssessmentPlanVersionId { get; set; }
     public bool? NeverAttended { get; set; }
     public Guid? GradingPolicyVersionId { get; set; }
+    public decimal? PassThreshold { get; set; }
     public DateTime FinalizedAt { get; set; }
     public Course Course { get; set; } = null!;
 }

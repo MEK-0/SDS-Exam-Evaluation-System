@@ -157,6 +157,12 @@ describe('Sınav analiz ekranı', () => {
     expect(screen.getByText('En yüksek').nextElementSibling).toHaveTextContent('93');
   });
 
+  it('Y5_4_TermScreenShowsPassThresholdFromFacultyRule', async () => {
+    vi.mocked(examApi.getTermAnalysis).mockResolvedValue({ ...term, summary: { ...term.summary, passThreshold: 55 } });
+    renderTerm();
+    expect((await screen.findByText('Geçme sınırı (DC)')).nextElementSibling).toHaveTextContent('55');
+  });
+
   it.each<[string, () => unknown, string, string]>([
     ['analysis', renderAnalysis, 'analysis', 'e1'],
     ['term', renderTerm, 'term', 'c1'],
