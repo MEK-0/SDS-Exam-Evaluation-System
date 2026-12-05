@@ -180,6 +180,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.ExamType).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(item => item.EvaluationType).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.EvaluationNote).HasMaxLength(2000);
             entity.HasOne(item => item.Course).WithMany(item => item.Exams).HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.OpticalTemplateVersion).WithMany().HasForeignKey(item => item.OpticalTemplateVersionId).IsRequired().OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(item => item.OpticalTemplateVersionId);

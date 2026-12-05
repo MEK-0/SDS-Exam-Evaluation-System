@@ -13,6 +13,8 @@ public sealed class Exam
     public bool MatchingCalculated { get; set; }
     public bool MatchingConfirmed { get; set; }
     public DateTime? MatchingUpdatedAt { get; set; }
+    public DateOnly? ExamDate { get; set; }
+    public string? EvaluationNote { get; set; }
     public Course Course { get; set; } = null!;
     public OpticalTemplateVersion OpticalTemplateVersion { get; set; } = null!;
     public ICollection<ExamImport> Imports { get; set; } = new List<ExamImport>();
