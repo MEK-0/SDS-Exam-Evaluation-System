@@ -1,5 +1,6 @@
 // Dersin değerlendirme planına ve dönemin not kuralı sürümüne göre dönem raporu satırlarını hesaplar.
 using Microsoft.EntityFrameworkCore;
+using SDS.Application.Analysis;
 using SDS.Application.Grades;
 using SDS.Application.GradingPolicies;
 using SDS.Application.Imports;
@@ -60,18 +61,26 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
     public static TermAnalysisResponse BuildResponse(IReadOnlyCollection<TermStudentResponse> students, AssessmentWeights weights)
     {
         var valid = students.Where(item => item.WeightedScore.HasValue).ToList();
+        var scores = valid.Select(item => item.WeightedScore!.Value).ToList();
+        var statistics = ClassStatisticsCalculator.Describe(scores);
+        var pass = ClassStatisticsCalculator.PassByLetter(valid.Select(item => item.LetterGrade).ToList());
         var summary = new TermAnalysisSummary(
             students.Count,
             valid.Count,
-            valid.Count == 0 ? null : valid.Average(item => item.WeightedScore!.Value),
-            valid.Count == 0 ? null : valid.Count(item => item.WeightedScore >= 50) * 100m / valid.Count,
+            statistics.Average,
+            pass.Rate,
             Average(students.Select(item => item.MidtermScore)),
             Average(students.Select(item => item.FinalScore)),
             Average(students.Select(item => item.MakeUpScore)),
             valid.Any(item => item.MakeUpScore.HasValue) ? "Bütünleme" : "Final",
             weights.Midterm,
             weights.Final,
-            students.Any(item => item.NeverAttended is null) ? null : students.Count(item => item.NeverAttended == true));
+            students.Any(item => item.NeverAttended is null) ? null : students.Count(item => item.NeverAttended == true),
+            pass.PassedCount,
+            AnalysisRounding.Round(statistics.Median),
+            AnalysisRounding.Round(statistics.StandardDeviation),
+            AnalysisRounding.Round(statistics.Minimum),
+            AnalysisRounding.Round(statistics.Maximum));
         var letters = students
             .Where(item => item.LetterGrade is not null)
             .GroupBy(item => item.LetterGrade!)
@@ -192,7 +201,7 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
     private static decimal? Average(IEnumerable<decimal?> values)
     {
         var valid = values.Where(item => item.HasValue).Select(item => item!.Value).ToList();
-        return valid.Count == 0 ? null : decimal.Round(valid.Average(), 2);
+        return valid.Count == 0 ? null : AnalysisRounding.Round(valid.Average());
     }
 
     private static IReadOnlyCollection<TermScoreDistributionResponse> BuildDistribution(IEnumerable<decimal> scores)
