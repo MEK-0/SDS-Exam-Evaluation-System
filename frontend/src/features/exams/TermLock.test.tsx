@@ -109,6 +109,25 @@ describe('dönem kilidi', () => {
     expect(organizationApi.getOrganization).not.toHaveBeenCalled();
   });
 
+  it('H18_CourseStaffSeesArchivedControlsDisabled', async () => {
+    authStore.setSession('t', instructor());
+    vi.mocked(courseApi.getAssessmentPlan).mockResolvedValue({ courseId: 'c1', isLocked: true, termStatus: 'Archived' } as AssessmentPlan);
+    vi.mocked(examApi.getGrades).mockResolvedValue(grades(true));
+    renderInCourse(<GradeEditingPage />);
+    await vi.waitFor(() => expect(screen.getByLabelText('2001 nihai not')).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+    expect(organizationApi.getOrganization).not.toHaveBeenCalled();
+  });
+
+  it('H18_CourseStaffKeepsCorrectionInClosedTerm', async () => {
+    authStore.setSession('t', instructor());
+    vi.mocked(courseApi.getAssessmentPlan).mockResolvedValue({ courseId: 'c1', isLocked: true, termStatus: 'Closed' } as AssessmentPlan);
+    vi.mocked(examApi.getGrades).mockResolvedValue(grades(true));
+    renderInCourse(<GradeEditingPage />);
+    expect(await screen.findByLabelText('2001 nihai not')).toBeEnabled();
+    expect(organizationApi.getOrganization).not.toHaveBeenCalled();
+  });
+
   it('H18_ClosedTermKeepsCorrectionOnCompletedExam', async () => {
     setTerm('Closed');
     vi.mocked(examApi.getGrades).mockResolvedValue(grades(true));

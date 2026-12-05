@@ -10,8 +10,10 @@ export function useTermLock(courseId: string) {
   const signedIn = Boolean(authStore.getToken());
   const plan = useAssessmentPlan(signedIn ? courseId : '');
   const planLocked = plan.data?.isLocked === true;
-  const course = useCourse(planLocked ? courseId : '');
-  const organization = useOrganization(planLocked && canAccessManagement(authStore.getUser()));
+  const planStatus = plan.data?.termStatus;
+  const needsLookup = planLocked && !planStatus;
+  const course = useCourse(needsLookup ? courseId : '');
+  const organization = useOrganization(needsLookup && canAccessManagement(authStore.getUser()));
   const term = (organization.data?.faculties ?? [])
     .flatMap(faculty => faculty.academicYears)
     .flatMap(year => year.terms)
@@ -20,8 +22,9 @@ export function useTermLock(courseId: string) {
   let lock: TermLock = 'open';
   if (planLocked) {
     lock = 'locked';
-    if (term?.status === 'Closed') lock = 'closed';
-    if (term?.status === 'Archived') lock = 'archived';
+    const status = planStatus ?? term?.status;
+    if (status === 'Closed') lock = 'closed';
+    if (status === 'Archived') lock = 'archived';
   }
 
   return {

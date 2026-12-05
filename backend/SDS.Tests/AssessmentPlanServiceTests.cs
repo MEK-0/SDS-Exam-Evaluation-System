@@ -122,6 +122,7 @@ public sealed class AssessmentPlanServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => Courses(setup).SaveAssessmentPlanAsync(setup.CourseId, Plan(final: 100), default));
         var locked = await Courses(setup).GetAssessmentPlanAsync(setup.CourseId, default);
         Assert.True(locked!.IsLocked);
+        Assert.Equal(TermStatus.Closed, locked.TermStatus);
         Assert.False(locked.CanEdit);
         setup.Context.CourseAssessmentPlanVersions.Add(new CourseAssessmentPlanVersion { Id = Guid.NewGuid(), CourseId = setup.CourseId, VersionNo = 2, FinalWeight = 100, Reason = "Doğrudan eklenen sürüm", CreatedAt = DateTime.UtcNow });
         await setup.Context.SaveChangesAsync();

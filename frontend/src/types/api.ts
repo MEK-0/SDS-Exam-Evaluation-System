@@ -118,6 +118,7 @@ export interface AssessmentPlan extends AssessmentPlanWeights {
   combineRule: ComponentCombineRule;
   canEdit: boolean;
   isLocked: boolean;
+  termStatus?: TermStatus;
   versions: AssessmentPlanVersion[];
 }
 export type EvaluationType = 'MultipleChoice' | 'OpenEnded' | 'Mixed';
