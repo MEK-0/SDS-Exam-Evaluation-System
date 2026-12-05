@@ -2,6 +2,8 @@
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Analysis;
+using SDS.Application.Grades;
+using SDS.Application.GradingPolicies;
 using SDS.Application.Imports;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
@@ -9,8 +11,10 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy accessPolicy) : IAnalysisService
+public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IGradingPolicyReader? policyReader = null) : IAnalysisService
 {
+    private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
+
     public async Task<AnalysisResponse?> GetAsync(Guid examId, Guid? studentId, CancellationToken cancellationToken)
     {
         var data = await LoadAsync(examId, cancellationToken);
@@ -71,7 +75,35 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         var mappings = await dbContext.BookletQuestionMappings.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         if (answerKey is null || imports is null) throw new InvalidOperationException("Sınav analiz verileri henüz tamamlanmamış.");
         var questionScores = await dbContext.StudentQuestionScores.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
-        return new AnalysisData(exam, answerKey, imports.ImportedStudents.ToList(), imports.OpticalExamRecords.Where(item => item.IsValid && !item.IsAnswerKey).ToList(), matches, results, outcomes, mappings.ToLookup(item => item.BookletId), questionScores.ToLookup(item => item.ExamQuestionId));
+        var policy = await ResolvePolicyAsync(exam, results, cancellationToken);
+        var outcomeSet = await LoadOutcomeSetAsync(exam, outcomes, cancellationToken);
+        var blankMark = await dbContext.OpticalTemplateVersions.AsNoTracking()
+            .Where(item => item.Id == exam.OpticalTemplateVersionId)
+            .Select(item => item.BlankMarkChar)
+            .SingleAsync(cancellationToken);
+        return new AnalysisData(exam, answerKey, imports.ImportedStudents.ToList(), imports.OpticalExamRecords.Where(item => item.IsValid && !item.IsAnswerKey).ToList(), matches, results, outcomes, mappings.ToLookup(item => item.BookletId), questionScores.ToLookup(item => item.ExamQuestionId), policy, outcomeSet, blankMark);
+    }
+
+    private async Task<GradingPolicySnapshot> ResolvePolicyAsync(Exam exam, IReadOnlyCollection<ExamResult> results, CancellationToken cancellationToken)
+    {
+        var finalized = results
+            .Where(item => item.FinalizedAt.HasValue)
+            .OrderByDescending(item => item.FinalizedAt)
+            .FirstOrDefault();
+        if (finalized is null) return await policies.GetForCourseAsync(exam.CourseId, cancellationToken);
+        var pinned = finalized.GradingPolicyVersionId.HasValue
+            ? await policies.GetByIdAsync(finalized.GradingPolicyVersionId.Value, cancellationToken)
+            : null;
+        return pinned ?? GradingPolicySnapshot.Default(Guid.Empty);
+    }
+
+    private async Task<IReadOnlyCollection<LearningOutcome>> LoadOutcomeSetAsync(Exam exam, IReadOnlyCollection<QuestionLearningOutcome> links, CancellationToken cancellationToken)
+    {
+        var versionId = links.Select(item => (Guid?)item.LearningOutcome.SetVersionId).FirstOrDefault() ?? exam.Course.OutcomeSetVersionId;
+        return await dbContext.LearningOutcomes.AsNoTracking()
+            .Where(item => item.SetVersionId == versionId)
+            .OrderBy(item => item.DisplayOrder)
+            .ToListAsync(cancellationToken);
     }
 
     private static AnalysisResponse Build(AnalysisData data, Guid? selectedStudentId)
@@ -80,69 +112,225 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         var results = data.Results.ToDictionary(item => item.ImportedStudentId);
         var matches = data.Matches.Where(item => item.ImportedStudentId.HasValue).ToDictionary(item => item.ImportedStudentId!.Value);
         var graded = data.Results.Where(item => item.Status == GradeStatus.Graded && item.ReportedScore.HasValue).ToList();
-        var scores = graded.Select(item => item.ReportedScore!.Value).OrderBy(item => item).ToList();
-        decimal? average = scores.Count == 0 ? null : scores.Average();
-        decimal? median = scores.Count == 0 ? null : scores.Count % 2 == 1 ? scores[scores.Count / 2] : (scores[scores.Count / 2 - 1] + scores[scores.Count / 2]) / 2m;
-        var standardDeviation = scores.Count == 0 ? null : (decimal?)Math.Sqrt(scores.Sum(score => Math.Pow((double)(score - average!.Value), 2)) / scores.Count);
+        var scores = graded.Select(item => item.ReportedScore!.Value).ToList();
+        var statistics = ClassStatisticsCalculator.Describe(scores);
+        var pass = ClassStatisticsCalculator.Pass(scores, data.Policy.Thresholds.Dc);
         var studentRows = data.Students.Select(student => { results.TryGetValue(student.Id, out var result); var status = result?.Status == GradeStatus.Graded ? "Değerlendirildi" : result?.Status == GradeStatus.Absent ? "Sınava Girmedi" : "Not Girilmedi"; return new AnalysisStudentResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), status, result?.AdjustedScore ?? result?.RawScore); }).OrderBy(item => item.StudentNumber, StringComparer.Ordinal).ToList();
-        var summary = new AnalysisSummaryResponse(data.Students.Count, graded.Count, average, median, standardDeviation, scores.Count == 0 ? null : scores.Min(), scores.Count == 0 ? null : scores.Max(), null, null, "Başarı eşiği tanımlı değil.");
-        var questionRows = BuildQuestions(data, graded, matches);
+        var summary = new AnalysisSummaryResponse(
+            data.Students.Count,
+            graded.Count,
+            statistics.Average,
+            statistics.Median,
+            statistics.StandardDeviation,
+            statistics.Minimum,
+            statistics.Maximum,
+            AnalysisRounding.Round(pass.Rate),
+            data.Policy.Thresholds.Dc,
+            graded.Count == 0 ? ItemAnalysisCalculator.InsufficientData : null,
+            pass.PassedCount,
+            ClassStatisticsCalculator.AverageExcludingLowScores(scores),
+            data.Policy.OutcomeSuccessThreshold);
+        var questions = BuildQuestions(data, graded, matches);
+        var questionRows = questions.Select(item => item.Row).ToList();
+        var responses = questions.ToDictionary(item => item.Row.QuestionNumber, item => item.Responses);
         var choices = BuildChoices(data, graded, matches);
-        var outcomeRows = BuildOutcomes(data, questionRows);
+        var outcomeRows = BuildOutcomes(data, questionRows, responses);
         var selected = selectedStudentId.HasValue && students.ContainsKey(selectedStudentId.Value) ? BuildStudentDetail(data, students[selectedStudentId.Value], results.GetValueOrDefault(selectedStudentId.Value), matches.GetValueOrDefault(selectedStudentId.Value)) : null;
-        return new AnalysisResponse(summary, new AnalysisGeneralResponse(data.Exam.Course.Code, data.Exam.Course.Name, ExamTypeText(data.Exam.ExamType), ExamFormatText(data.Exam.EvaluationType), data.AnswerKey.QuestionCount, data.AnswerKey.MaximumScore), studentRows, selected, BuildDistribution(scores), questionRows, choices, outcomeRows);
+        if (selected is not null)
+        {
+            var studentOutcomes = BuildStudentOutcomes(data, selected.StudentId, results.GetValueOrDefault(selected.StudentId), questionRows, responses);
+            selected = selected with { LearningOutcomes = studentOutcomes };
+        }
+        var letters = graded
+            .Select(item => item.FinalizedAt.HasValue ? item.FinalizedLetterGrade! : GradeLetterCalculator.Calculate(item.ReportedScore, data.Policy.Thresholds)!)
+            .ToList();
+        return new AnalysisResponse(
+            summary,
+            new AnalysisGeneralResponse(data.Exam.Course.Code, data.Exam.Course.Name, ExamTypeText(data.Exam.ExamType), ExamFormatText(data.Exam.EvaluationType), data.AnswerKey.QuestionCount, data.AnswerKey.MaximumScore),
+            studentRows,
+            selected,
+            BuildDistribution(scores),
+            questionRows,
+            choices,
+            outcomeRows,
+            ClassStatisticsCalculator.LetterDistribution(letters),
+            ClassStatisticsCalculator.ScoreRanges(scores),
+            BuildOpenEndedDistributions(questions));
     }
 
-    private static IReadOnlyCollection<QuestionAnalysisResponse> BuildQuestions(AnalysisData data, IReadOnlyCollection<ExamResult> graded, IReadOnlyDictionary<Guid, StudentMatch> matches)
+    private static List<MeasuredQuestion> BuildQuestions(AnalysisData data, IReadOnlyCollection<ExamResult> graded, IReadOnlyDictionary<Guid, StudentMatch> matches)
     {
-        var rows = new List<QuestionAnalysisResponse>();
+        var rows = new List<MeasuredQuestion>();
+        var numbers = data.Students.ToDictionary(item => item.Id, item => item.StudentNumber);
         foreach (var logical in data.AnswerKey.Questions.OrderBy(item => item.CanonicalQuestionNumber))
         {
             var booklets = data.AnswerKey.Booklets.SelectMany(item => item.Questions.Where(question => question.Status == ExamQuestionStatus.Active && BookletMappingResolver.ReferenceNumber(item, question, data.Mappings) == logical.CanonicalQuestionNumber).Select(question => (item.BookletCode, question))).ToList();
             if (logical.Source == QuestionScoreSource.Manual && logical.Points > 0 && data.AnswerKey.Booklets.All(item => item.Questions.All(question => question.ExamQuestionId != logical.Id)))
             {
-                rows.Add(BuildManualQuestion(data, logical, graded));
+                rows.Add(BuildManualQuestion(data, logical, graded, numbers));
                 continue;
             }
             if (booklets.Count == 0) continue;
-            var correct = 0; var participating = 0;
-            foreach (var result in graded) if (matches.TryGetValue(result.ImportedStudentId, out var match) && match.OpticalExamRecord is not null && booklets.FirstOrDefault(item => item.BookletCode.Equals(match.OpticalExamRecord.BookletType, StringComparison.OrdinalIgnoreCase)).question is { } question) { participating++; var answer = AnswerAt(match.OpticalExamRecord.Answers, question.DisplayQuestionNumber); if (IsCorrect(answer, question.AcceptedAnswers)) correct++; }
-            rows.Add(new QuestionAnalysisResponse(logical.CanonicalQuestionNumber, participating == 0 ? 0 : decimal.Round(correct * 100m / participating, 2), correct, participating));
+            var responses = new List<ItemResponseInput>();
+            foreach (var result in graded)
+            {
+                if (!matches.TryGetValue(result.ImportedStudentId, out var match) || match.OpticalExamRecord is null) continue;
+                var question = booklets
+                    .FirstOrDefault(item => item.BookletCode.Equals(match.OpticalExamRecord.BookletType, StringComparison.OrdinalIgnoreCase))
+                    .question;
+                if (question is null) continue;
+                var answer = AnswerAt(match.OpticalExamRecord.Answers, question.DisplayQuestionNumber);
+                var isCorrect = IsCorrect(answer, question.AcceptedAnswers);
+                var points = question.Points ?? question.ExamQuestion.Points;
+                var maximum = points > 0 ? points : 1m;
+                var isBlank = !isCorrect && IsBlank(answer, data.BlankMark);
+                responses.Add(new ItemResponseInput(
+                    result.ImportedStudentId,
+                    numbers[result.ImportedStudentId],
+                    TotalScore(result),
+                    isCorrect ? maximum : 0,
+                    maximum,
+                    isCorrect,
+                    isBlank));
+            }
+            var item = ItemAnalysisCalculator.Calculate(responses);
+            var successRate = AnalysisRounding.Percentage(item.CorrectCount, responses.Count);
+            var row = new QuestionAnalysisResponse(logical.CanonicalQuestionNumber, successRate, item.CorrectCount, responses.Count)
+            {
+                WrongCount = item.WrongCount,
+                BlankCount = item.BlankCount,
+                CorrectRate = item.CorrectRate,
+                WrongRate = item.WrongRate,
+                BlankRate = item.BlankRate
+            };
+            rows.Add(new MeasuredQuestion(WithItemStatistics(row, item), responses));
         }
         return rows;
     }
 
-    private static QuestionAnalysisResponse BuildManualQuestion(AnalysisData data, ExamQuestion question, IReadOnlyCollection<ExamResult> graded)
+    private static MeasuredQuestion BuildManualQuestion(AnalysisData data, ExamQuestion question, IReadOnlyCollection<ExamResult> graded, IReadOnlyDictionary<Guid, string> numbers)
     {
-        var participants = graded.Select(item => item.ImportedStudentId).ToHashSet();
-        var earned = data.QuestionScores[question.Id].Where(item => participants.Contains(item.ImportedStudentId)).Select(item => item.Points).ToList();
-        var successRate = earned.Count == 0 ? 0 : decimal.Round(earned.Sum() * 100m / (question.Points * earned.Count), 2);
-        var average = earned.Count == 0 ? (decimal?)null : decimal.Round(earned.Average(), 2);
-        return new QuestionAnalysisResponse(question.CanonicalQuestionNumber, successRate, earned.Count(item => item == question.Points), earned.Count, question.Points, average);
+        var participants = graded.ToDictionary(item => item.ImportedStudentId);
+        var responses = data.QuestionScores[question.Id]
+            .Where(item => participants.ContainsKey(item.ImportedStudentId))
+            .Select(item => new ItemResponseInput(
+                item.ImportedStudentId,
+                numbers[item.ImportedStudentId],
+                TotalScore(participants[item.ImportedStudentId]),
+                item.Points,
+                question.Points,
+                item.Points == question.Points,
+                false))
+            .ToList();
+        var earned = responses.Select(item => item.Earned).ToList();
+        var successRate = earned.Count == 0 ? 0 : AnalysisRounding.Round(earned.Sum() * 100m / (question.Points * earned.Count));
+        var average = earned.Count == 0 ? (decimal?)null : AnalysisRounding.Round(earned.Average());
+        var item = ItemAnalysisCalculator.Calculate(responses);
+        var row = new QuestionAnalysisResponse(question.CanonicalQuestionNumber, successRate, item.CorrectCount, earned.Count, question.Points, average);
+        return new MeasuredQuestion(WithItemStatistics(row, item), responses);
     }
 
-    private static List<LearningOutcomeAnalysisResponse> BuildOutcomes(AnalysisData data, IReadOnlyCollection<QuestionAnalysisResponse> questionRows)
+    private static QuestionAnalysisResponse WithItemStatistics(QuestionAnalysisResponse row, ItemStatistics item)
+    {
+        return row with
+        {
+            Difficulty = item.Difficulty,
+            DifficultyLevel = item.DifficultyLevel,
+            Discrimination = item.Discrimination,
+            DiscriminationNote = item.DiscriminationNote
+        };
+    }
+
+    private static List<OpenEndedDistributionResponse> BuildOpenEndedDistributions(IReadOnlyCollection<MeasuredQuestion> questions)
+    {
+        return questions
+            .Where(item => item.Row.MaximumPoints.HasValue)
+            .Select(item => new OpenEndedDistributionResponse(
+                item.Row.QuestionNumber,
+                item.Row.MaximumPoints!.Value,
+                item.Row.ParticipatingCount,
+                item.Row.AverageScore,
+                ItemAnalysisCalculator.OpenEndedBands(item.Responses.Select(response => response.Earned).ToList(), item.Row.MaximumPoints.Value)))
+            .ToList();
+    }
+
+    private static List<LearningOutcomeAnalysisResponse> BuildOutcomes(AnalysisData data, IReadOnlyCollection<QuestionAnalysisResponse> questionRows, IReadOnlyDictionary<int, IReadOnlyList<ItemResponseInput>> responses)
     {
         var rows = questionRows.ToDictionary(item => item.QuestionNumber);
-        var hasBooklets = data.AnswerKey.Booklets.Count > 0;
-        return data.Outcomes
+        var measured = data.Outcomes
             .GroupBy(item => item.LearningOutcomeId)
             .Select(group =>
             {
                 var links = group.OrderBy(item => item.ExamQuestion.CanonicalQuestionNumber).ToList();
-                var inputs = links.Select(link =>
+                var measures = links.Select(link =>
                 {
                     var row = rows.GetValueOrDefault(link.ExamQuestion.CanonicalQuestionNumber);
-                    var excluded = hasBooklets ? row is null : link.ExamQuestion.Status == ExamQuestionStatus.Cancelled;
                     var rate = row is { ParticipatingCount: > 0 } ? row.SuccessRate : (decimal?)null;
-                    return new OutcomeQuestionInput(link.ExamQuestion.Points, link.SharePercent, excluded, rate);
+                    return new OutcomeQuestionMeasure(link.ExamQuestion.CanonicalQuestionNumber, link.ExamQuestion.Points, link.SharePercent, IsExcluded(data, link, rows), rate);
                 }).ToList();
-                var achievement = OutcomeAchievementCalculator.Calculate(inputs);
+                var breakdown = OutcomeBreakdownCalculator.Calculate(measures);
                 var shares = links.Select(item => new OutcomeQuestionShareResponse(item.ExamQuestion.CanonicalQuestionNumber, item.SharePercent)).ToList();
-                return new LearningOutcomeAnalysisResponse(group.Key, links[0].LearningOutcome.Description, shares.Select(item => item.QuestionNumber).ToList(), achievement.SuccessRate, achievement.DistributedPoints, shares);
+                var studentCount = measures
+                    .Where(item => !item.IsExcluded)
+                    .SelectMany(item => responses.GetValueOrDefault(item.QuestionNumber) ?? [])
+                    .Select(item => item.StudentId)
+                    .Distinct()
+                    .Count();
+                return new LearningOutcomeAnalysisResponse(
+                    group.Key,
+                    links[0].LearningOutcome.Description,
+                    shares.Select(item => item.QuestionNumber).ToList(),
+                    breakdown.SuccessRate,
+                    breakdown.DistributedPoints,
+                    shares,
+                    links[0].LearningOutcome.Code,
+                    OutcomeBreakdownCalculator.Status(links.Count, breakdown.RoundedSuccessRate, data.Policy.OutcomeSuccessThreshold),
+                    breakdown.MeasuringQuestionCount,
+                    studentCount,
+                    breakdown.RoundedSuccessRate,
+                    breakdown.Contributions);
             })
+            .ToList();
+        var linkedIds = measured.Select(item => item.Id).ToHashSet();
+        var unmeasured = data.OutcomeSet
+            .Where(item => !linkedIds.Contains(item.Id))
+            .Select(item => new LearningOutcomeAnalysisResponse(item.Id, item.Description, [], null, 0, [], item.Code, OutcomeBreakdownCalculator.NotMeasured, Contributions: []));
+        return measured
+            .Concat(unmeasured)
             .OrderBy(item => item.Description, StringComparer.CurrentCulture)
             .ToList();
+    }
+
+    private static List<StudentOutcomeResponse> BuildStudentOutcomes(AnalysisData data, Guid studentId, ExamResult? result, IReadOnlyCollection<QuestionAnalysisResponse> questionRows, IReadOnlyDictionary<int, IReadOnlyList<ItemResponseInput>> responses)
+    {
+        if (result?.Status != GradeStatus.Graded) return [];
+        var rows = questionRows.ToDictionary(item => item.QuestionNumber);
+        var links = data.Outcomes.ToLookup(item => item.LearningOutcomeId);
+        return data.OutcomeSet
+            .Select(outcome =>
+            {
+                var measures = links[outcome.Id]
+                    .OrderBy(item => item.ExamQuestion.CanonicalQuestionNumber)
+                    .Select(link =>
+                    {
+                        var number = link.ExamQuestion.CanonicalQuestionNumber;
+                        var response = responses.GetValueOrDefault(number)?.FirstOrDefault(item => item.StudentId == studentId);
+                        var rate = response is { Maximum: > 0 } ? response.Earned * 100m / response.Maximum : (decimal?)null;
+                        return new OutcomeQuestionMeasure(number, link.ExamQuestion.Points, link.SharePercent, IsExcluded(data, link, rows), rate);
+                    })
+                    .ToList();
+                var breakdown = OutcomeBreakdownCalculator.Calculate(measures);
+                var status = OutcomeBreakdownCalculator.Status(measures.Count, breakdown.RoundedSuccessRate, data.Policy.OutcomeSuccessThreshold);
+                return new StudentOutcomeResponse(outcome.Id, outcome.Code, outcome.Description, breakdown.RoundedSuccessRate, status, breakdown.Contributions);
+            })
+            .ToList();
+    }
+
+    private static bool IsExcluded(AnalysisData data, QuestionLearningOutcome link, IReadOnlyDictionary<int, QuestionAnalysisResponse> rows)
+    {
+        return data.AnswerKey.Booklets.Count > 0
+            ? !rows.ContainsKey(link.ExamQuestion.CanonicalQuestionNumber)
+            : link.ExamQuestion.Status == ExamQuestionStatus.Cancelled;
     }
 
     private static string FormatShare(OutcomeQuestionShareResponse share)
@@ -153,12 +341,54 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     private static IReadOnlyCollection<ChoiceDistributionResponse> BuildChoices(AnalysisData data, IReadOnlyCollection<ExamResult> graded, IReadOnlyDictionary<Guid, StudentMatch> matches)
     {
         var output = new List<ChoiceDistributionResponse>();
+        var numbers = data.Students.ToDictionary(item => item.Id, item => item.StudentNumber);
         foreach (var booklet in data.AnswerKey.Booklets)
             foreach (var question in booklet.Questions.OrderBy(item => item.DisplayQuestionNumber))
             {
-                var selected = graded.Where(result => matches.TryGetValue(result.ImportedStudentId, out var match) && match.OpticalExamRecord is not null && match.OpticalExamRecord.BookletType.Equals(booklet.BookletCode, StringComparison.OrdinalIgnoreCase)).Select(result => AnswerAt(matches[result.ImportedStudentId].OpticalExamRecord!.Answers, question.DisplayQuestionNumber)).ToList();
-                var choices = new[] { "A", "B", "C", "D", "E" }.Select(option => new ChoiceResponse(option, selected.Count(item => item == option), selected.Count == 0 ? 0 : decimal.Round(selected.Count(item => item == option) * 100m / selected.Count, 2), question.AcceptedAnswers.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(option, StringComparer.OrdinalIgnoreCase))).ToList();
-                output.Add(new ChoiceDistributionResponse(BookletMappingResolver.ReferenceNumber(booklet, question, data.Mappings), booklet.BookletCode, choices, selected.Count(string.IsNullOrWhiteSpace), selected.Count));
+                var selected = graded
+                    .Where(result => matches.TryGetValue(result.ImportedStudentId, out var match)
+                        && match.OpticalExamRecord is not null
+                        && match.OpticalExamRecord.BookletType.Equals(booklet.BookletCode, StringComparison.OrdinalIgnoreCase))
+                    .Select(result => new ItemResponseInput(
+                        result.ImportedStudentId,
+                        numbers[result.ImportedStudentId],
+                        TotalScore(result),
+                        0,
+                        0,
+                        false,
+                        false,
+                        AnswerAt(matches[result.ImportedStudentId].OpticalExamRecord!.Answers, question.DisplayQuestionNumber)))
+                    .ToList();
+                var isCancelled = question.Status == ExamQuestionStatus.Cancelled;
+                var groups = isCancelled ? null : ItemAnalysisCalculator.Groups(selected);
+                var accepted = question.AcceptedAnswers.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var choices = new[] { "A", "B", "C", "D", "E" }
+                    .Select(option =>
+                    {
+                        var count = selected.Count(item => item.Choice == option);
+                        var isCorrect = accepted.Contains(option, StringComparer.OrdinalIgnoreCase);
+                        var upper = groups?.Upper.Count(item => item.Choice == option);
+                        var lower = groups?.Lower.Count(item => item.Choice == option);
+                        var isNonFunctional = !isCancelled && ItemAnalysisCalculator.IsNonFunctional(isCorrect, count, selected.Count);
+                        return new ChoiceResponse(
+                            option,
+                            count,
+                            AnalysisRounding.Percentage(count, selected.Count),
+                            isCorrect,
+                            upper,
+                            lower,
+                            isNonFunctional,
+                            ItemAnalysisCalculator.NeedsReview(isCorrect, upper, lower));
+                    })
+                    .ToList();
+                output.Add(new ChoiceDistributionResponse(
+                    BookletMappingResolver.ReferenceNumber(booklet, question, data.Mappings),
+                    booklet.BookletCode,
+                    choices,
+                    selected.Count(item => string.IsNullOrWhiteSpace(item.Choice)),
+                    selected.Count,
+                    groups?.Upper.Count,
+                    !isCancelled && groups is null ? ItemAnalysisCalculator.InsufficientData : null));
             }
         return output;
     }
@@ -195,6 +425,8 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     }
 
     private static IReadOnlyCollection<ScoreDistributionResponse> BuildDistribution(IReadOnlyCollection<decimal> scores) => Enumerable.Range(0, 10).Select(index => { var lower = index * 10; var upper = lower + 10; return new ScoreDistributionResponse($"{lower}–{upper}", scores.Count(score => index == 9 ? score >= lower && score <= upper : score >= lower && score < upper)); }).ToList();
+    private static decimal TotalScore(ExamResult result) => result.RawScore ?? result.ReportedScore ?? 0;
+    private static bool IsBlank(string answer, char blankMark) => string.IsNullOrWhiteSpace(answer) || answer.Length == 1 && answer[0] == char.ToUpperInvariant(blankMark);
     private static string AnswerAt(string answers, int number) => number > 0 && number <= answers.Length ? answers[number - 1].ToString().Trim().ToUpperInvariant() : string.Empty;
     private static bool IsCorrect(string answer, string accepted) => !string.IsNullOrWhiteSpace(answer) && accepted.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(answer, StringComparer.OrdinalIgnoreCase);
     private static string ExamFormatText(EvaluationType type) => type switch { EvaluationType.MultipleChoice => "Çoktan Seçmeli", EvaluationType.OpenEnded => "Açık Uçlu", EvaluationType.Mixed => "Karma", _ => type.ToString() };
@@ -202,5 +434,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     private static string Format(decimal? value) => value?.ToString("0.##") ?? "—";
     private static void WriteHeader(IXLWorksheet sheet, IReadOnlyCollection<string> headers) { for (var index = 0; index < headers.Count; index++) sheet.Cell(1, index + 1).Value = headers.ElementAt(index); sheet.Row(1).Style.Font.Bold = true; }
 
-    private sealed record AnalysisData(Exam Exam, ExamAnswerKey AnswerKey, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<OpticalExamRecord> OpticalRecords, IReadOnlyCollection<StudentMatch> Matches, IReadOnlyCollection<ExamResult> Results, IReadOnlyCollection<QuestionLearningOutcome> Outcomes, ILookup<Guid, BookletQuestionMapping> Mappings, ILookup<Guid, StudentQuestionScore> QuestionScores);
+    private sealed record AnalysisData(Exam Exam, ExamAnswerKey AnswerKey, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<OpticalExamRecord> OpticalRecords, IReadOnlyCollection<StudentMatch> Matches, IReadOnlyCollection<ExamResult> Results, IReadOnlyCollection<QuestionLearningOutcome> Outcomes, ILookup<Guid, BookletQuestionMapping> Mappings, ILookup<Guid, StudentQuestionScore> QuestionScores, GradingPolicySnapshot Policy, IReadOnlyCollection<LearningOutcome> OutcomeSet, char BlankMark);
+
+    private sealed record MeasuredQuestion(QuestionAnalysisResponse Row, IReadOnlyList<ItemResponseInput> Responses);
 }

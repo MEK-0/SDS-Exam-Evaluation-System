@@ -237,6 +237,30 @@ public sealed class MixedExamTests
     }
 
     [Fact]
+    public async Task Y5_8_OpenEndedScoreDistribution()
+    {
+        await using var exam = await Mixed.CreateReadyAsync();
+        await exam.ScoreAsync(One, 20, 0);
+        await exam.ScoreAsync(Two, 10, 15);
+        await exam.CompleteAsync(1, 5);
+
+        var analysis = await exam.Setup.Analysis.GetAsync(exam.Id, null, default);
+
+        Assert.Equal([5, 6], analysis!.OpenEndedDistributions!.Select(item => item.QuestionNumber));
+        var first = analysis.OpenEndedDistributions!.First();
+        Assert.Equal(15m, first.AverageScore);
+        Assert.Equal([0, 0, 1, 0, 0, 1], first.Bands.Select(item => item.Count));
+        var second = analysis.OpenEndedDistributions!.Last();
+        Assert.Equal([1, 0, 0, 1, 0, 0], second.Bands.Select(item => item.Count));
+        Assert.Equal(4, analysis.Questions.Count(item => item.MaximumPoints is null));
+        var manual = analysis.Questions.Single(item => item.QuestionNumber == 5);
+        Assert.Equal(0.75m, manual.Difficulty);
+        Assert.Null(manual.WrongCount);
+        Assert.Equal("Yetersiz veri", manual.DiscriminationNote);
+        Assert.All(analysis.Choices, item => Assert.True(item.QuestionNumber <= 4));
+    }
+
+    [Fact]
     public async Task K24_ManualQuestionsExcludedFromChoiceDistribution()
     {
         await using var exam = await Mixed.CreateReadyAsync();
