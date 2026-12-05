@@ -1,5 +1,6 @@
 // Fakülte, bölüm, akademik yıl, dönem ve yönetim rolü yönetimi için istek ve yanıt modellerini tanımlar.
 using System.ComponentModel.DataAnnotations;
+using SDS.Application.Common;
 using SDS.Domain.Entities;
 
 namespace SDS.Application.Organization;
@@ -19,6 +20,7 @@ public sealed class CreateTermRequest
 public sealed class ChangeTermStatusRequest
 {
     [Required] public TermStatus Status { get; set; }
+    public bool ConfirmIncomplete { get; set; }
 }
 
 public sealed class SaveDepartmentRequest
@@ -38,3 +40,12 @@ public sealed record DepartmentNode(Guid Id, Guid FacultyId, string Name, IReadO
 public sealed record FacultyNode(Guid Id, string Name, IReadOnlyCollection<OrganizationUserRef> Deans, IReadOnlyCollection<DepartmentNode> Departments, IReadOnlyCollection<AcademicYearNode> AcademicYears);
 public sealed record OrganizationResponse(IReadOnlyCollection<FacultyNode> Faculties);
 public sealed record RoleAssignmentResponse(Guid Id, Guid UserId, string DisplayName, ManagementRole Role, Guid? FacultyId, Guid? DepartmentId);
+
+public sealed record IncompleteCourseResponse(Guid CourseId, string Code, string Name, string DepartmentName, IReadOnlyCollection<ExamType> MissingComponents, IReadOnlyCollection<string> MissingComponentNames, int StudentCount);
+public sealed record TermClosePreviewResponse(Guid TermId, IReadOnlyCollection<IncompleteCourseResponse> IncompleteCourses);
+
+public sealed class TermCloseConfirmationRequiredException(TermClosePreviewResponse details)
+    : ConfirmationRequiredException($"{details.IncompleteCourses.Count} dersin değerlendirme bileşenleri eksik. Bu dersler eksik veri durumuyla sabitlenecek. Devam etmek için onay verin; onay verilmeden hiçbir değişiklik yapılmadı.", details)
+{
+    public TermClosePreviewResponse Details { get; } = details;
+}

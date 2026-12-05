@@ -20,6 +20,7 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedMessage);
         var suggestion = await LoadPendingSuggestionAsync(examId, suggestionId, cancellationToken);
         var target = await dbContext.BookletQuestions
@@ -46,6 +47,7 @@ public sealed class CancellationSuggestionService(SdsDbContext dbContext, ICurre
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, CompletedMessage);
         var suggestion = await LoadPendingSuggestionAsync(examId, suggestionId, cancellationToken);
         suggestion.Status = CancellationSuggestionStatus.Rejected;

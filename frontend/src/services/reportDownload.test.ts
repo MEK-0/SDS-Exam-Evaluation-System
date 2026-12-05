@@ -53,4 +53,20 @@ describe('downloadReport', () => {
     apiClient.defaults.adapter = failing('', 500);
     await expect(downloadReport('analysis', 'e1', 'pdf')).rejects.toThrow('Dosya indirilemedi.');
   });
+
+  it('Y5_20_SendsReportParamsWithFormat', async () => {
+    const requested: Array<{ url: string | undefined; params: unknown }> = [];
+    apiClient.defaults.adapter = config => {
+      requested.push({ url: config.url, params: config.params });
+      return Promise.resolve({ data: new Blob(['x']), status: 200, statusText: 'OK', headers: {}, config });
+    };
+    await downloadReport('student', 'c1', 'pdf', { studentNumber: '2001', anonymous: false });
+    await downloadReport('department', 'd1', 'xlsx', { termId: 't1' });
+    await downloadReport('courseFile', 'c1', 'docx', { anonymous: true });
+    expect(requested).toEqual([
+      { url: '/courses/c1/reports/student/export', params: { format: 'pdf', studentNumber: '2001', anonymous: false } },
+      { url: '/reports/departments/d1/export', params: { format: 'xlsx', termId: 't1' } },
+      { url: '/courses/c1/course-file/export', params: { format: 'docx', anonymous: true } },
+    ]);
+  });
 });

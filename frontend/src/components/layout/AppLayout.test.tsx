@@ -38,6 +38,11 @@ describe('AppLayout', () => {
     expect(screen.getByRole('link', { name: 'Ders Panosu' })).toBeInTheDocument();
   });
 
+  it('Y5_36_HeaderLinksToQuestionBank', () => {
+    signIn(instructor());
+    expect(screen.getByRole('link', { name: 'Soru Bankası' })).toHaveAttribute('href', '/soru-bankasi');
+  });
+
   it('R6_5_MobileMenuOpensWithNavigationAndLogout', async () => {
     const user = userEvent.setup();
     signIn(dean());

@@ -10,6 +10,7 @@ import { useAnswerKey, useDecideCancellationSuggestion, useExam, useOpticalRecor
 import type { AnswerKey, QuestionCancellationPolicy } from '../../types/api';
 import { AnswerKeyBookletCard } from './AnswerKeyBookletCard';
 import { useLoadQuestionPaperApproval } from '../../hooks/useQuestionPapers';
+import { useTermLock } from '../../hooks/useTermLock';
 import { applyPaperAnswers, applyPaperPoints, describePaperFill } from './questionPaperState';
 import {
   answerOptions,
@@ -46,6 +47,7 @@ export function AnswerKeyPage() {
   const approvalMutation = useLoadQuestionPaperApproval(examId);
   const [fillMessages, setFillMessages] = useState<string[]>([]);
   const wizard = useExamWizard(examId);
+  const { isLocked } = useTermLock(courseId);
   const mixed = wizard.isMixed;
   const [openPoints, setOpenPoints] = useState<string[]>([]);
   const [maximumScore, setMaximumScore] = useState('100');
@@ -98,7 +100,8 @@ export function AnswerKeyPage() {
   const pointsError = !dynamicScoring && maximumScoreValid && countValid ? manualPointsError(manualPoints, opticalMaximum) : null;
   const completed = examQuery.data?.status === 'Completed';
   const resetCount = readScoreResetCount(updateMutation.error);
-  const canSave = !completed && maximumScoreValid && countValid && pointsError === null && openPointsError === null && !updateMutation.isPending;
+  const readOnly = completed || isLocked;
+  const canSave = !readOnly && maximumScoreValid && countValid && pointsError === null && openPointsError === null && !updateMutation.isPending;
   const savedKey = updateMutation.data ?? answerKeyQuery.data;
   const droppedLinkCount = updateMutation.data?.droppedOutcomeLinkCount ?? 0;
   const validationMessage = updateMutation.error instanceof Error ? updateMutation.error.message : 'Cevap anahtarı kaydedilemedi.';
@@ -203,6 +206,7 @@ export function AnswerKeyPage() {
       <StepIndicator steps={wizard.steps} currentStep={2} />
       {completed && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Sınav tamamlandığı için cevap anahtarı değiştirilemez ve kaydedilemez. Düzeltme gerekiyorsa Not Düzenleme adımında gerekçeli not düzeltmesi kullanın.</p>}
       <Card className="p-5 sm:p-8">
+        <fieldset disabled={isLocked} className="contents">
         <div className="grid gap-4 border-b border-slate-200 pb-5 md:grid-cols-[1fr_1fr_1.6fr]">
           <NumberField label="Maksimum Puan" value={maximumScore} onChange={setMaximumScore} step="any" error={maximumScoreValid ? undefined : 'Maksimum puan sıfırdan büyük bir sayı olmalıdır.'} />
           <NumberField label="Soru Sayısı" value={questionCount} onChange={setQuestionCount} />
@@ -240,7 +244,7 @@ export function AnswerKeyPage() {
               evenPoint={maximumScoreValid && booklet.questions.length > 0 ? opticalMaximum / booklet.questions.length : 0}
               manualPoints={manualPoints}
               records={opticalRecordsQuery.data ?? []}
-              fillDisabled={completed || approvalMutation.isPending}
+              fillDisabled={readOnly || approvalMutation.isPending}
               onFillFromPaper={index => void fillFromPaper(index)}
               onRecordSelect={selectOpticalRecord}
               onAnswerToggle={toggleAnswer}
@@ -260,18 +264,19 @@ export function AnswerKeyPage() {
               points={openPoints}
               total={openTotal}
               target={null}
-              disabled={completed}
+              disabled={readOnly}
               firstQuestionNumber={(countValid ? count : 0) + 1}
               onChange={(index, value) => setOpenPoints(current => current.map((item, itemIndex) => (itemIndex === index ? value : item)))}
               actions={<>
-                <Button variant="secondary" disabled={completed} onClick={() => setOpenPoints(current => [...current, '10'])}>Açık Uçlu Soru Ekle</Button>
-                <Button variant="ghost" disabled={completed || openPoints.length === 0} onClick={() => setOpenPoints(current => current.slice(0, -1))}>Son Soruyu Kaldır</Button>
+                <Button variant="secondary" disabled={readOnly} onClick={() => setOpenPoints(current => [...current, '10'])}>Açık Uçlu Soru Ekle</Button>
+                <Button variant="ghost" disabled={readOnly || openPoints.length === 0} onClick={() => setOpenPoints(current => current.slice(0, -1))}>Son Soruyu Kaldır</Button>
               </>}
             />
             {openPointsError && <p role="alert" className="mt-3 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{openPointsError}</p>}
           </div>
         )}
-        <CancellationSuggestionsPanel suggestions={suggestions} busy={decideMutation.isPending} onDecide={(suggestionId, decision) => decideMutation.mutate({ suggestionId, decision })} />
+        <CancellationSuggestionsPanel suggestions={suggestions} busy={isLocked || decideMutation.isPending} onDecide={(suggestionId, decision) => decideMutation.mutate({ suggestionId, decision })} />
+        </fieldset>
         {decideError && <p className="mt-3 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700"><CircleAlert size={16} />{decideError}</p>}
         {missingAnswerCount > 0 && <p className="mt-5 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{missingAnswerCount} soruda cevap seçilmedi. Tüm kitapçıklar için cevapları seçin veya her kitapçıkta Optikten seç kullanın.</p>}
         {updateMutation.isError && resetCount === null && <p className="mt-5 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700"><CircleAlert size={16} />{validationMessage}</p>}

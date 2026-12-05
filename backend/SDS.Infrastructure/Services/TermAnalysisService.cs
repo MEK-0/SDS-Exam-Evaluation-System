@@ -1,10 +1,9 @@
-// Dersin bileşen sonuçlarını değerlendirme planına göre dönem raporuna dönüştürür; kapanmış dönemde sabitlenmiş sonuçları okur.
+// Dönem raporunu erişim kontrolüyle sunar ve rapor dosyasını üretir.
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.GradingPolicies;
 using SDS.Application.Reports;
 using SDS.Application.Security;
 using SDS.Application.TermAnalysis;
-using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
 using SDS.Infrastructure.Reports;
 
@@ -17,18 +16,10 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
     public async Task<TermAnalysisResponse?> GetAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
-        var course = await dbContext.Courses.AsNoTracking().Include(item => item.Term).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
-        if (course is null) return null;
-        var builder = new TermReportBuilder(dbContext, policies);
-        if (course.Term.Status != TermStatus.Open)
-        {
-            var frozen = await ReadFrozenAsync(courseId, cancellationToken);
-            if (frozen is not null) return frozen with { OutcomeNotice = await builder.GetOutcomeNoticeAsync(courseId, cancellationToken) };
-        }
-        var computation = await builder.ComputeAsync(courseId, true, cancellationToken);
-        if (computation is null) return null;
-        var response = TermReportBuilder.BuildResponse(computation.Students, computation.Plan.Weights, computation.Policy.Thresholds.Dc);
-        return response with { OutcomeNotice = await builder.GetOutcomeNoticeAsync(courseId, cancellationToken) };
+        var reading = await new TermReportReader(dbContext, policies).ReadAsync(courseId, cancellationToken);
+        if (reading is null) return null;
+        if (reading.UnavailableReason is not null) throw new InvalidOperationException(reading.UnavailableReason);
+        return reading.Response;
     }
 
     public async Task<byte[]?> ExportAsync(Guid courseId, CancellationToken cancellationToken)
@@ -47,18 +38,5 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
             ReportRenderer.Render(model, format),
             ReportFormats.ContentType(format),
             ReportFormats.FileName(format, course.CourseCode, "donem-degerlendirme"));
-    }
-
-    private async Task<TermAnalysisResponse?> ReadFrozenAsync(Guid courseId, CancellationToken cancellationToken)
-    {
-        var rows = await dbContext.TermResults.AsNoTracking().Where(item => item.CourseId == courseId).ToListAsync(cancellationToken);
-        if (rows.Count == 0) return null;
-        var students = rows
-            .OrderBy(item => item.StudentNumber, StringComparer.Ordinal)
-            .Select(item => new TermStudentResponse(item.StudentNumber, item.StudentName, item.MidtermScore, item.FinalScore, item.MakeUpScore, item.EffectiveExamScore, item.WeightedScore, item.LetterGrade, item.WeightedScore.HasValue ? "Değerlendirildi" : "Eksik veri", item.ProjectScore, item.HomeworkScore, item.PracticeScore, item.QuizScore, item.NeverAttended))
-            .ToList();
-        var first = rows[0];
-        var weights = new AssessmentWeights(first.MidtermWeight, first.FinalWeight, first.ProjectWeight, first.HomeworkWeight, first.PracticeWeight, first.QuizWeight);
-        return TermReportBuilder.BuildResponse(students, weights, first.PassThreshold) with { IsFrozen = true };
     }
 }

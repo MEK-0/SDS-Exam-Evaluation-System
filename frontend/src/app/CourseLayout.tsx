@@ -3,6 +3,7 @@ import type { PropsWithChildren } from 'react';
 import { useParams } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
 import { EXAM_TYPE_LABELS } from '../features/exams/examTypes';
+import { TermLockNotice } from '../features/exams/TermLockNotice';
 import { useCourse } from '../hooks/useCourses';
 import type { BreadcrumbItem } from '../types/models';
 
@@ -20,5 +21,10 @@ export function CourseLayout({ step, children }: PropsWithChildren<{ step?: stri
   const { courseId = '', examType } = useParams();
   const { data: course } = useCourse(courseId);
   const courseName = course?.name ?? 'Ders';
-  return <AppLayout breadcrumbs={buildCourseBreadcrumbs(courseId, courseName, examType, step)}>{children}</AppLayout>;
+  return (
+    <AppLayout breadcrumbs={buildCourseBreadcrumbs(courseId, courseName, examType, step)}>
+      <TermLockNotice courseId={courseId} />
+      {children}
+    </AppLayout>
+  );
 }

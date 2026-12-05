@@ -1,11 +1,13 @@
 // Açık uçlu sınavda not yükleme adımını soru soru ya da (puansız eski sınavlarda) toplam ham not olarak sunar.
 import { FileSpreadsheet } from 'lucide-react';
 import { useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { StepIndicator } from '../../components/ui/StepIndicator';
 import { useGrades, useImportOpenEndedGrades, useOpenEndedSettings, useSaveOpenEndedGrade } from '../../hooks/useExams';
+import { useTermLock } from '../../hooks/useTermLock';
 import type { GradeRow } from '../../types/api';
 import { FinalizedNotice } from './FinalizedNotice';
 import { GradeReasonDialog } from './GradeReasonDialog';
@@ -55,6 +57,8 @@ function TotalScoreTable({ examId }: { examId: string }) {
   const importGrades = useImportOpenEndedGrades(examId);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<PendingGrade | null>(null);
+  const { courseId = '' } = useParams();
+  const termLock = useTermLock(courseId);
 
   if (grades.isLoading) return <LoadingState label="Öğrenciler yükleniyor..." />;
   if (grades.isError || !grades.data) {
@@ -67,6 +71,7 @@ function TotalScoreTable({ examId }: { examId: string }) {
   }
 
   const { rows, isFinalized, finalizedAt } = grades.data;
+  const correctable = termLock.canCorrect(isFinalized);
 
   const saveRow = (row: GradeRow, absent: boolean) => {
     if (absent) {
@@ -110,7 +115,7 @@ function TotalScoreTable({ examId }: { examId: string }) {
             type="file"
             accept=".xlsx"
             className="hidden"
-            disabled={isFinalized}
+            disabled={isFinalized || termLock.isLocked}
             onChange={event => {
               const file = event.target.files?.[0];
               if (file) importGrades.mutate(file, { onSuccess: () => setDrafts({}) });
@@ -124,7 +129,7 @@ function TotalScoreTable({ examId }: { examId: string }) {
       {rows.length === 0 ? (
         <EmptyState title="Öğrenci bulunamadı" description="Önce sınıf listesini yükleyin." />
       ) : (
-        <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200">
+        <fieldset disabled={!correctable} className="mt-5 min-w-0 overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-amber-50">
               <tr>
@@ -149,7 +154,7 @@ function TotalScoreTable({ examId }: { examId: string }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </fieldset>
       )}
       {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error instanceof Error ? error.message : 'Not kaydedilemedi.'}</p>}
       {importGrades.data && (
@@ -197,7 +202,7 @@ function TotalScoreRow({ row, finalized, value, onChange, onSave }: TotalScoreRo
         <input type="checkbox" aria-label={`${row.studentNumber} sınava girmedi`} disabled={finalized && row.status !== 'Absent'} checked={absent} onChange={event => setAbsent(event.target.checked)} />
       </td>
       <td className="p-3">
-        <button type="button" className="text-sm font-semibold text-brand-700" onClick={() => onSave(row, absent)}>Kaydet</button>
+        <button type="button" className="text-sm font-semibold text-brand-700 disabled:cursor-not-allowed disabled:text-slate-400" onClick={() => onSave(row, absent)}>Kaydet</button>
       </td>
     </tr>
   );

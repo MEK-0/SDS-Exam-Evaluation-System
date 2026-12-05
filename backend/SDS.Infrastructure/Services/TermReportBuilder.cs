@@ -12,9 +12,45 @@ namespace SDS.Infrastructure.Services;
 
 internal sealed record TermComputation(IReadOnlyList<TermStudentResponse> Students, GradingPolicySnapshot Policy, EffectiveAssessmentPlan Plan);
 
+internal sealed record TermInspection(GradingPolicySnapshot Policy, EffectiveAssessmentPlan Plan, IReadOnlyList<ExamType> IncompleteComponents, IReadOnlyList<TermStudentResponse> Students);
+
 internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyReader policies)
 {
-    public async Task<TermComputation?> ComputeAsync(Guid courseId, bool throwWhenUnavailable, CancellationToken cancellationToken)
+    public async Task<TermComputation?> ComputeAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        var (computation, unavailableReason) = await TryComputeAsync(courseId, cancellationToken);
+        if (unavailableReason is not null) throw new InvalidOperationException(unavailableReason);
+        return computation;
+    }
+
+    public async Task<(TermComputation? Computation, string? UnavailableReason)> TryComputeAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        var rules = await LoadCurrentRulesAsync(courseId, cancellationToken);
+        if (rules is null) return (null, null);
+        var (policy, plan) = rules.Value;
+        var data = await LoadAsync(courseId, cancellationToken);
+        var missing = plan.Weights.MissingComponents(CompletedTypes(data), data.ProjectGrades.Count > 0);
+        if (missing.Count > 0) return (null, $"Dönem değerlendirmesi için şu bileşenlerin sınavı tamamlanmalıdır: {string.Join(", ", missing.Select(ExamTypeCodes.GetDisplayName))}.");
+        return (new TermComputation(BuildStudents(data, plan, policy.Thresholds, false), policy, plan), null);
+    }
+
+    public async Task<TermInspection?> InspectAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        var rules = await LoadCurrentRulesAsync(courseId, cancellationToken);
+        if (rules is null) return null;
+        var (policy, plan) = rules.Value;
+        var data = await LoadAsync(courseId, cancellationToken);
+        var incomplete = IncompleteComponents(data, plan.Weights);
+        return new TermInspection(policy, plan, incomplete, BuildStudents(data, plan, policy.Thresholds, incomplete.Count > 0));
+    }
+
+    public async Task<IReadOnlyList<TermStudentResponse>> ComputeWithAsync(Guid courseId, EffectiveAssessmentPlan plan, GradeThresholds thresholds, CancellationToken cancellationToken)
+    {
+        var data = await LoadAsync(courseId, cancellationToken);
+        return BuildStudents(data, plan, thresholds, IncompleteComponents(data, plan.Weights).Count > 0);
+    }
+
+    private async Task<(GradingPolicySnapshot Policy, EffectiveAssessmentPlan Plan)?> LoadCurrentRulesAsync(Guid courseId, CancellationToken cancellationToken)
     {
         var course = await dbContext.Courses.AsNoTracking()
             .Where(item => item.Id == courseId)
@@ -23,15 +59,19 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
         if (course is null) return null;
         var policy = await policies.GetForTermAsync(course.FacultyId, course.TermId, cancellationToken);
         var plan = await new AssessmentPlanReader(dbContext, policies).GetAsync(courseId, policy, cancellationToken);
-        var data = await LoadAsync(courseId, cancellationToken);
-        var completedTypes = data.Exams.Where(item => item.Exam.IsCompleted).Select(item => item.Type).Distinct().ToList();
-        var missing = plan.Weights.MissingComponents(completedTypes, data.ProjectGrades.Count > 0);
-        if (missing.Count > 0)
-        {
-            if (throwWhenUnavailable) throw new InvalidOperationException($"Dönem değerlendirmesi için şu bileşenlerin sınavı tamamlanmalıdır: {string.Join(", ", missing.Select(ExamTypeCodes.GetDisplayName))}.");
-            return null;
-        }
-        return new TermComputation(BuildStudents(data, plan, policy), policy, plan);
+        return (policy, plan);
+    }
+
+    private static List<ExamType> CompletedTypes(CourseExamData data)
+    {
+        return data.Exams.Where(item => item.Exam.IsCompleted).Select(item => item.Type).Distinct().ToList();
+    }
+
+    private static IReadOnlyList<ExamType> IncompleteComponents(CourseExamData data, AssessmentWeights weights)
+    {
+        var missing = weights.MissingComponents(CompletedTypes(data), data.ProjectGrades.Count > 0);
+        var pending = WeightedTypes(weights).Where(type => data.Exams.Any(item => item.Type == type && ComponentScoreCalculator.IsPendingDraft(item.Exam)));
+        return missing.Union(pending).ToList();
     }
 
     public async Task<OutcomeDefinitionNotice?> GetOutcomeNoticeAsync(Guid courseId, CancellationToken cancellationToken)
@@ -121,6 +161,7 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
             .ToListAsync(cancellationToken);
         var results = (await dbContext.ExamResults.AsNoTracking().Where(item => examIds.Contains(item.ExamId)).ToListAsync(cancellationToken))
             .ToDictionary(item => item.ImportedStudentId);
+        foreach (var result in results.Values) CalculationMethod.EnsureSupported(result.MethodVersion);
         var projects = await dbContext.ProjectGradeImports.AsNoTracking().Where(item => examIds.Contains(item.ExamId)).ToListAsync(cancellationToken);
         var studentsByExam = students.ToLookup(item => item.ExamId);
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -149,12 +190,13 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
         return new CourseExamData(loaded, projectGrades, names);
     }
 
-    private static IReadOnlyList<TermStudentResponse> BuildStudents(CourseExamData data, EffectiveAssessmentPlan plan, GradingPolicySnapshot policy)
+    private static IReadOnlyList<TermStudentResponse> BuildStudents(CourseExamData data, EffectiveAssessmentPlan plan, GradeThresholds thresholds, bool includeEveryStudent)
     {
         var byType = data.Exams.ToLookup(item => item.Type, item => item.Exam);
         var hasProjectExam = byType[ExamType.Project].Any(item => item.IsCompleted || ComponentScoreCalculator.IsPendingDraft(item));
         var weightedExams = WeightedTypes(plan.Weights).SelectMany(type => byType[type]).Where(item => item.IsCompleted).ToList();
-        return ReportedNumbers(data, plan.Weights, byType)
+        var reported = includeEveryStudent ? data.Names.Keys.ToList() : ReportedNumbers(data, plan.Weights, byType);
+        return reported
             .Select(number =>
             {
                 decimal? Component(ExamType type) => ComponentScoreCalculator.Combine(byType[type].ToList(), number, plan.CombineRule);
@@ -169,7 +211,7 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
                 return response with
                 {
                     WeightedScore = weighted,
-                    LetterGrade = GradeLetterCalculator.Calculate(weighted, policy.Thresholds),
+                    LetterGrade = GradeLetterCalculator.Calculate(weighted, thresholds),
                     Status = weighted.HasValue ? "Değerlendirildi" : "Eksik veri",
                     NeverAttended = HasNeverAttended(weightedExams, number)
                 };

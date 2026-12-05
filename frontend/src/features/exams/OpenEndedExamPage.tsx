@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { LoadingState } from '../../components/ui/State';
 import { StepIndicator } from '../../components/ui/StepIndicator';
 import { useImportPreview, useUploadOpenEndedClassList } from '../../hooks/useExams';
+import { useTermLock } from '../../hooks/useTermLock';
 import { readGradeRemovalCount } from '../../services/apiError';
 import { OpenEndedGradeStep } from './OpenEndedGradeStep';
 import { OpenEndedSettingsStep } from './OpenEndedSettingsStep';
@@ -35,6 +36,8 @@ function OpenEndedClassListStep({ examId, onNext }: { examId: string; onNext: ()
   const [files, setFiles] = useState<File[]>([]);
   const preview = useImportPreview(examId);
   const upload = useUploadOpenEndedClassList(examId);
+  const { courseId = '' } = useParams();
+  const { isLocked } = useTermLock(courseId);
   const visible = upload.data ?? preview.data;
   const removalCount = readGradeRemovalCount(upload.error);
   const hasSavedList = Boolean(visible?.classListFileNames.length);
@@ -73,7 +76,7 @@ function OpenEndedClassListStep({ examId, onNext }: { examId: string; onNext: ()
               event.currentTarget.value = '';
             }}
           />
-          <Button className="mt-4" onClick={() => input.current?.click()}><Upload size={16} /> Dosya Seç</Button>
+          <Button className="mt-4" disabled={isLocked} onClick={() => input.current?.click()}><Upload size={16} /> Dosya Seç</Button>
           {files.length > 0 && <p className="mt-3 break-all text-sm text-emerald-700">{files.map(file => file.name).join(', ')}</p>}
           {hasSavedList && <p className="mt-4 break-all text-sm text-slate-600">Kayıtlı dosya: {visible?.classListFileNames.join(', ')}</p>}
           {visible && <p className="mt-1 text-sm text-slate-600">Kayıtlı öğrenci sayısı: <strong>{visible.studentCount}</strong></p>}
@@ -81,7 +84,7 @@ function OpenEndedClassListStep({ examId, onNext }: { examId: string; onNext: ()
         {upload.isError && removalCount === null && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{upload.error instanceof Error ? upload.error.message : 'Sınıf listesi yüklenemedi.'}</p>}
         <RemovalNotice preview={upload.data} />
         <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <Button variant="secondary" onClick={() => submit(false)} disabled={!files.length || upload.isPending}>{upload.isPending ? 'Yükleniyor...' : 'Dosyaları Kaydet'}</Button>
+          <Button variant="secondary" onClick={() => submit(false)} disabled={isLocked || !files.length || upload.isPending}>{upload.isPending ? 'Yükleniyor...' : 'Dosyaları Kaydet'}</Button>
           <Button onClick={onNext} disabled={!hasSavedList}>İleri</Button>
         </div>
       </Card>

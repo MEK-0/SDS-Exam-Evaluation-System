@@ -15,11 +15,13 @@ internal static class ResultFinalizer
         result.GradingPolicyVersionId = policy.VersionId;
         result.AnswerKeyVersionId = answerKeyVersionId;
         result.FinalizedAt = finalizedAt;
+        result.MethodVersion = CalculationMethod.Current;
     }
 
     public static async Task SyncAsync(ExamResult result, IGradingPolicyReader policies, CancellationToken cancellationToken)
     {
         if (!result.FinalizedAt.HasValue) return;
+        CalculationMethod.EnsureSupported(result.MethodVersion);
         var thresholds = GradeThresholds.SeedDefault;
         if (result.GradingPolicyVersionId.HasValue)
         {

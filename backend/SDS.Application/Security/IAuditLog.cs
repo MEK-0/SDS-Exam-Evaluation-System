@@ -32,6 +32,7 @@ public static class AuditActions
     public const string DepartmentHeadAssigned = "DepartmentHeadAssigned";
     public const string DepartmentHeadRemoved = "DepartmentHeadRemoved";
     public const string TermStatusChanged = "TermStatusChanged";
+    public const string TermResultsRecalculated = "TermResultsRecalculated";
     public const string OpticalTemplateCopied = "OpticalTemplateCopied";
     public const string LoginSucceeded = "LoginSucceeded";
     public const string LoginFailed = "LoginFailed";
@@ -45,6 +46,7 @@ public static class AuditActions
     public const string AssessmentPlanChanged = "AssessmentPlanChanged";
     public const string ExamCompleted = "ExamCompleted";
     public const string ExamReportInfoSaved = "ExamReportInfoSaved";
+    public const string CourseEvaluationSaved = "CourseEvaluationSaved";
     public const string CoordinatorLinked = "CoordinatorLinked";
     public const string LearningOutcomeAdded = "LearningOutcomeAdded";
     public const string OutcomeSetVersionChanged = "OutcomeSetVersionChanged";

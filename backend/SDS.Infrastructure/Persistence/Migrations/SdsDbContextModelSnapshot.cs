@@ -74,8 +74,7 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("Reason")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                        .HasColumnType("text");
 
                     b.Property<Guid?>("ReversesEntryId")
                         .HasColumnType("uuid");
@@ -458,6 +457,34 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("CourseAssessmentPlanVersions");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.CourseEvaluation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Evaluation")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Measures")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId")
+                        .IsUnique();
+
+                    b.ToTable("CourseEvaluations");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.CourseStaff", b =>
                 {
                     b.Property<Guid>("CourseId")
@@ -484,6 +511,82 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("CourseStaff");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.CourseTermFreeze", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssessmentPlanVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CombineRule")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("FinalWeight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<DateTime>("FrozenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("GradingPolicyVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("HomeworkWeight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("IncompleteComponents")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("MakeUpPolicy")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("MethodVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("MidtermWeight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal?>("PassThreshold")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal>("PracticeWeight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal>("ProjectWeight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal>("QuizWeight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<Guid>("TermId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId")
+                        .IsUnique();
+
+                    b.HasIndex("TermId");
+
+                    b.ToTable("CourseTermFreezes");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.Department", b =>
@@ -788,6 +891,11 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasPrecision(8, 2)
                         .HasColumnType("numeric(8,2)")
                         .HasDefaultValue(0m);
+
+                    b.Property<int>("MethodVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<decimal?>("RawScore")
                         .HasPrecision(8, 2)
@@ -1731,6 +1839,11 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasPrecision(8, 2)
                         .HasColumnType("numeric(8,2)");
 
+                    b.Property<int>("MethodVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<decimal?>("MidtermScore")
                         .HasPrecision(8, 2)
                         .HasColumnType("numeric(8,2)");
@@ -2015,6 +2128,17 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("Course");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.CourseEvaluation", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.CourseStaff", b =>
                 {
                     b.HasOne("SDS.Domain.Entities.User", "AssignedByUser")
@@ -2039,6 +2163,17 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.CourseTermFreeze", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Course");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.Department", b =>

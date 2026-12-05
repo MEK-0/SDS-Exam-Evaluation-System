@@ -9,12 +9,30 @@ export function useOrganization(enabled = true) {
   return useQuery({ queryKey: ORGANIZATION_KEY, queryFn: organizationApi.getOrganization, enabled, retry: false });
 }
 
-export function useOrganizationActions() {
+function useInvalidateOrganization() {
   const queryClient = useQueryClient();
-  const onSuccess = async () => {
+  return async () => {
     await queryClient.invalidateQueries({ queryKey: ORGANIZATION_KEY });
     await queryClient.invalidateQueries({ queryKey: ['academic-years'] });
+    await queryClient.invalidateQueries({ queryKey: ['courses'] });
   };
+}
+
+export function useTermClosePreview(termId: string) {
+  return useQuery({ queryKey: ['term-close-preview', termId], queryFn: () => organizationApi.getClosePreview(termId), retry: false, gcTime: 0 });
+}
+
+export function useCloseTerm() {
+  const onSuccess = useInvalidateOrganization();
+  return useMutation({
+    mutationFn: (input: { termId: string; status: TermStatus; confirmIncomplete: boolean }) =>
+      organizationApi.changeTermStatus(input.termId, input.status, input.confirmIncomplete),
+    onSuccess,
+  });
+}
+
+export function useOrganizationActions() {
+  const onSuccess = useInvalidateOrganization();
   return {
     createYear: useMutation({ mutationFn: organizationApi.createAcademicYear, onSuccess }),
     createTerm: useMutation({

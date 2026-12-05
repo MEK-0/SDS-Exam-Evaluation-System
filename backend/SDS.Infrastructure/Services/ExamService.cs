@@ -36,6 +36,7 @@ public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPoli
     public async Task<ExamResponse?> CreateExamAsync(Guid courseId, CreateExamRequest request, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanEditCourseAsync(courseId, cancellationToken)) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, courseId, cancellationToken);
         if (!Enum.IsDefined(request.ExamType) || !Enum.IsDefined(request.EvaluationType)) throw new ArgumentException("Geçersiz sınav veya değerlendirme türü.");
         var version = await ResolveTemplateVersionAsync(courseId, request.OpticalTemplateId, cancellationToken);
         var exam = new Exam

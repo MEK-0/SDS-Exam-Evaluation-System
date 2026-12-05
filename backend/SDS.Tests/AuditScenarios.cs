@@ -74,6 +74,7 @@ internal static class AuditScenarios
             await host.Service<IOpticalTemplateService>().SetDefaultAsync(host.Fixture.TemplateId, default);
             await host.ActAsync(() => host.Controller<AdminController>().UpdateOpticalSettings(new UpdateOpticalSystemSettingsRequest { StudentNumberStart = 0, StudentNumberLength = 9, BookletTypeStart = 9, BookletTypeLength = 1, AnswersStart = 10, AnswersLength = 25, EncodingName = "utf-8" }, default));
         },
+        ["CourseFileController.SaveEvaluation"] = host => host.ActAsync(() => host.Controller<CourseFileController>().SaveEvaluation(host.Fixture.CourseId, new SaveCourseEvaluationRequest { Evaluation = "Dönem verimli geçti", Measures = "Ek uygulama saati" }, default)),
         ["AuditController.Undo"] = async host =>
         {
             var students = await host.AddScoredExamAsync();
@@ -298,7 +299,7 @@ internal static class AuditScenarios
         },
         ["OrganizationController.CreateAcademicYear"] = host => host.ActAsync(() => host.Controller<OrganizationController>().CreateAcademicYear(new CreateAcademicYearRequest { Name = "2027-2028", IsActive = false }, default)),
         ["OrganizationController.CreateTerm"] = host => host.ActAsync(() => host.Controller<OrganizationController>().CreateTerm(new CreateTermRequest { AcademicYearId = host.Fixture.AcademicYearId, Season = TermSeason.Spring }, default)),
-        ["OrganizationController.ChangeTermStatus"] = host => host.ActAsync(() => host.Controller<OrganizationController>().ChangeTermStatus(host.Fixture.TermId, new ChangeTermStatusRequest { Status = TermStatus.Closed }, default)),
+        ["OrganizationController.ChangeTermStatus"] = host => host.ActAsync(() => host.Controller<OrganizationController>().ChangeTermStatus(host.Fixture.TermId, new ChangeTermStatusRequest { Status = TermStatus.Closed, ConfirmIncomplete = true }, default)),
         ["OrganizationController.CreateDepartment"] = host => host.ActAsync(() => host.Controller<OrganizationController>().CreateDepartment(host.Fixture.OwnFacultyId, new SaveDepartmentRequest { Name = "Yeni Bölüm" }, default)),
         ["OrganizationController.RenameDepartment"] = host => host.ActAsync(() => host.Controller<OrganizationController>().RenameDepartment(host.Fixture.OtherDepartmentId, new SaveDepartmentRequest { Name = "Yeni Ad" }, default)),
         ["OrganizationController.AssignDepartmentHead"] = host => host.ActAsync(() => host.Controller<OrganizationController>().AssignDepartmentHead(host.Fixture.OwnDepartmentId, new AssignRoleRequest { UserId = host.Fixture.NewcomerId }, default)),

@@ -59,11 +59,34 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     {
         var exam = await dbContext.Exams.AsNoTracking().Include(item => item.Course).SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken)) return null;
+        return await LoadDataAsync(exam, cancellationToken);
+    }
+
+    internal async Task<AnalysisResponse> BuildWithoutAccessCheckAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        var exam = await dbContext.Exams.AsNoTracking().Include(item => item.Course).SingleAsync(item => item.Id == examId, cancellationToken);
+        return Build(await LoadDataAsync(exam, cancellationToken), null);
+    }
+
+    internal async Task<ExamReading> ReadWithoutAccessCheckAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        var exam = await dbContext.Exams.AsNoTracking().Include(item => item.Course).SingleAsync(item => item.Id == examId, cancellationToken);
+        var data = await LoadDataAsync(exam, cancellationToken);
+        var matches = data.Matches.Where(item => item.ImportedStudentId.HasValue).ToDictionary(item => item.ImportedStudentId!.Value);
+        var graded = data.Results.Where(item => item.Status == GradeStatus.Graded && item.ReportedScore.HasValue).ToList();
+        var responses = BuildQuestions(data, graded, matches).ToDictionary(item => item.Row.QuestionNumber, item => item.Responses);
+        return new ExamReading(exam.Id, exam.ExamType, exam.ExamDate, exam.EvaluationNote, Build(data, null), responses, studentId => Build(data, studentId).SelectedStudent);
+    }
+
+    private async Task<AnalysisData> LoadDataAsync(Exam exam, CancellationToken cancellationToken)
+    {
+        var examId = exam.Id;
         if (exam.Status != ExamStatus.Completed) throw new InvalidOperationException("Sınav tamamlanmadan analiz raporu görüntülenemez.");
         var answerKey = await dbContext.ExamAnswerKeys.AsNoTracking().Include(item => item.Questions).Include(item => item.Booklets).ThenInclude(item => item.Questions).ThenInclude(item => item.ExamQuestion).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var imports = await dbContext.ExamImports.AsNoTracking().Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var matches = await dbContext.StudentMatches.AsNoTracking().Include(item => item.OpticalExamRecord).Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         var results = await dbContext.ExamResults.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
+        foreach (var result in results) CalculationMethod.EnsureSupported(result.MethodVersion);
         var outcomes = await dbContext.QuestionLearningOutcomes.AsNoTracking().Include(item => item.LearningOutcome).Include(item => item.ExamQuestion).Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         var mappings = await dbContext.BookletQuestionMappings.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         if (answerKey is null || imports is null) throw new InvalidOperationException("Sınav analiz verileri henüz tamamlanmamış.");

@@ -38,6 +38,16 @@ public sealed class OrganizationController(IOrganizationService organizationServ
             : Ok(ApiResponse<TermNode>.Ok(response, "Dönem oluşturuldu."));
     }
 
+    [HttpGet("terms/{termId:guid}/close-preview")]
+    [Authorize(Roles = RoleNames.Dean)]
+    public async Task<ActionResult<ApiResponse<TermClosePreviewResponse>>> GetClosePreview(Guid termId, CancellationToken cancellationToken)
+    {
+        var response = await organizationService.GetClosePreviewAsync(termId, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<TermClosePreviewResponse>.Fail("Dönem bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<TermClosePreviewResponse>.Ok(response));
+    }
+
     [HttpPut("terms/{termId:guid}/status")]
     [AuditedMutation]
     [Authorize(Roles = RoleNames.Dean)]

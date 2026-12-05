@@ -1,12 +1,14 @@
 // Sınav sihirbazının ilk adımında soru dosyası yükleme, sürüm listesi, indirme ve önizlemeye geçişi sunar.
 import { ChevronDown, Download, FileText, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { useExam } from '../../hooks/useExams';
 import { useDownloadQuestionPaper, useQuestionPapers, useUploadQuestionPaper } from '../../hooks/useQuestionPapers';
+import { useTermLock } from '../../hooks/useTermLock';
 import type { QuestionPaper } from '../../types/api';
 import { downloadBlob } from './downloadBlob';
 import { QuestionPaperReview } from './QuestionPaperReview';
@@ -37,6 +39,8 @@ function QuestionPaperPanel({ examId }: { examId: string }) {
   const uploadMutation = useUploadQuestionPaper(examId);
   const downloadMutation = useDownloadQuestionPaper(examId);
   const completed = examQuery.data?.status === 'Completed';
+  const { courseId = '' } = useParams();
+  const { isLocked } = useTermLock(courseId);
 
   const upload = (file: File | undefined) => {
     if (!file) return;
@@ -81,7 +85,7 @@ function QuestionPaperPanel({ examId }: { examId: string }) {
             event.currentTarget.value = '';
           }}
         />
-        <Button onClick={() => input.current?.click()} disabled={completed || examQuery.isLoading || uploadMutation.isPending}>
+        <Button onClick={() => input.current?.click()} disabled={completed || isLocked || examQuery.isLoading || uploadMutation.isPending}>
           <Upload size={16} />
           {uploadMutation.isPending ? 'Yükleniyor...' : 'Soru Dosyası Yükle'}
         </Button>
@@ -120,7 +124,7 @@ function QuestionPaperPanel({ examId }: { examId: string }) {
           examId={examId}
           paper={reviewed}
           approvedQuestions={approval?.questionPaperId === reviewed.id ? approval.questions : null}
-          readOnly={completed}
+          readOnly={completed || isLocked}
           onClose={() => setReviewedId('')}
         />
       )}

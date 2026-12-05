@@ -27,6 +27,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var data = await LoadCalculationDataAsync(examId, cancellationToken);
         if (data is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, data.Exam.CourseId, cancellationToken);
         if (data.Exam.Status == ExamStatus.Completed) throw new InvalidOperationException("Tamamlanmış sınavın notları yeniden hesaplanamaz. Not değişikliği gerekiyorsa gerekçeli not düzeltmesi kullanın.");
         EnsureReady(data.Exam, data.AnswerKey);
         await using var ownTransaction = dbContext.Database.CurrentTransaction is null
@@ -93,6 +94,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         ValidateScore(request.AdjustedScore);
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureCorrectableAsync(dbContext, exam, cancellationToken);
         var reason = RequireReason(request.Reason);
         var result = await dbContext.ExamResults.Include(item => item.Exam).SingleOrDefaultAsync(item => item.ExamId == examId && item.ImportedStudentId == importedStudentId, cancellationToken);
         if (result is null) throw new KeyNotFoundException("Öğrenci notu bulunamadı.");
@@ -109,6 +111,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         dbContext.GradeAdjustments.Add(adjustment);
         await auditLog.WriteAsync(AuditActions.GradeAdjusted, "GradeAdjustment", adjustment.Id, FormatScore(previous), FormatScore(adjustment.NewScore), reason, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
+        await RefreshTermResultsAsync(exam.CourseId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
     }
@@ -120,6 +123,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey)) throw new ArgumentException("Bonus işlemi için işlem anahtarı gereklidir.");
         var data = await LoadAsync(examId, true, cancellationToken);
         if (data is null) return null;
+        await TermWriteGuard.EnsureCorrectableAsync(dbContext, data.Exam, cancellationToken);
         var reason = RequireReason(request.Reason);
         var resultIds = data.Results.Where(item => request.ImportedStudentIds.Contains(item.ImportedStudentId) && item.Status == GradeStatus.Graded).Select(item => item.Id).ToList();
         if (resultIds.Count == 0) throw new ArgumentException("Bonus uygulanabilecek notlandırılmış öğrenci bulunamadı.");
@@ -141,6 +145,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         }
         await auditLog.WriteAsync(AuditActions.BonusApplied, AuditTargetTypes.GradeBonus, representativeId, null, $"Amount={FormatScore(request.Amount)};Students={results.Count}", reason, cancellationToken, new AuditContext(CourseId: data.Exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
+        await RefreshTermResultsAsync(data.Exam.CourseId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(examId, cancellationToken);
     }
@@ -149,6 +154,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var data = await LoadAsync(examId, true, cancellationToken);
         if (data is null) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, data.Exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(data.Exam, "Tamamlanmış sınava proje notu içe aktarılamaz. Not değişikliği gerekiyorsa gerekçeli not düzeltmesi kullanın.");
         var rows = ParseProjectGrades(content, fileName);
         var students = data.Students.ToDictionary(item => item.StudentNumber, StringComparer.Ordinal);
@@ -200,6 +206,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var exam = await GetAccessibleExamAsync(examId, edit, cancellationToken);
         if (exam is null) return null;
         var results = await dbContext.ExamResults.AsNoTracking().Include(item => item.Adjustments).Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
+        foreach (var result in results) CalculationMethod.EnsureSupported(result.MethodVersion);
         var students = await dbContext.ExamImports.Where(item => item.ExamId == examId).SelectMany(item => item.ImportedStudents).AsNoTracking().ToListAsync(cancellationToken);
         var projectGrades = await dbContext.ProjectGradeImports.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         var calculatedAt = results.Where(item => item.Status != GradeStatus.NotEntered).Max(item => (DateTime?)item.CalculatedAt);
@@ -241,7 +248,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         if (!exam.MatchingConfirmed) throw new InvalidOperationException("Puanlama için öğrenci eşleştirmesi onaylanmalıdır.");
     }
 
-    private static decimal CalculateScore(string answers, ExamBooklet booklet, OpticalTemplateVersion template)
+    internal static decimal CalculateScore(string answers, ExamBooklet booklet, OpticalTemplateVersion template)
     {
         var earned = 0m;
         var total = 0m;
@@ -272,6 +279,11 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var mark = answers[index];
         if (mark == template.DoubleMarkChar || mark == template.BlankMarkChar) return string.Empty;
         return mark.ToString().Trim().ToUpperInvariant();
+    }
+
+    private Task RefreshTermResultsAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        return new TermResultFreezer(dbContext, policies).RefreshCourseAsync(courseId, auditLog, cancellationToken);
     }
 
     private Task SyncFinalizedAsync(ExamResult result, CancellationToken cancellationToken) => ResultFinalizer.SyncAsync(result, policies, cancellationToken);

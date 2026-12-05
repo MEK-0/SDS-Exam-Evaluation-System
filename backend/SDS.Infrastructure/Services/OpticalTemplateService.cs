@@ -200,6 +200,7 @@ public sealed class OpticalTemplateService(SdsDbContext dbContext, ICurrentUser 
     {
         var exam = await dbContext.Exams.SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) return null;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         if (exam.Status == ExamStatus.Completed) throw new InvalidOperationException("Tamamlanmış sınavın optik şablonu değiştirilemez.");
         var hasStoredOpticalData = await dbContext.ExamImports
             .AnyAsync(item => item.ExamId == examId && (item.OpticalFileName != string.Empty || item.OpticalExamRecords.Any()), cancellationToken);

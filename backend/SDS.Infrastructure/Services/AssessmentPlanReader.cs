@@ -30,6 +30,7 @@ internal sealed class AssessmentPlanReader(SdsDbContext dbContext, IGradingPolic
     {
         var ids = courses.Select(item => item.Id).ToList();
         var frozen = (await dbContext.TermResults.AsNoTracking().Where(item => ids.Contains(item.CourseId)).Select(item => item.CourseId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        frozen.UnionWith(await dbContext.CourseTermFreezes.AsNoTracking().Where(item => ids.Contains(item.CourseId)).Select(item => item.CourseId).ToListAsync(cancellationToken));
         var versions = (await dbContext.CourseAssessmentPlanVersions.AsNoTracking().Where(item => ids.Contains(item.CourseId)).ToListAsync(cancellationToken)).ToLookup(item => item.CourseId);
         var withProjectGrades = (await dbContext.ProjectGradeImports.AsNoTracking().Where(item => ids.Contains(item.Exam.CourseId)).Select(item => item.Exam.CourseId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         var snapshots = new Dictionary<(Guid FacultyId, Guid TermId), GradingPolicySnapshot>();

@@ -1,4 +1,5 @@
 // Yeniden yüklemede elle girilen verileri korur, listeden çıkan öğrencileri onay ve denetim kaydıyla siler.
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Imports;
 using SDS.Application.Security;
@@ -44,13 +45,18 @@ internal sealed class ImportRoster
     {
         if (removed.Count == 0) return;
         var summary = Describe(removed);
+        var removedGrades = removed
+            .Where(HasEnteredGrade)
+            .OrderBy(item => item.StudentNumber, StringComparer.Ordinal)
+            .Select(DescribeRemovedGrade)
+            .ToList();
         var ids = removed.Select(item => item.Id).ToHashSet();
         dbContext.ExamResults.RemoveRange(results.Where(item => ids.Contains(item.ImportedStudentId)));
         dbContext.ProjectGradeImports.RemoveRange(projectGrades.Where(item => ids.Contains(item.ImportedStudentId)));
         dbContext.StudentQuestionScores.RemoveRange(questionScores.Where(item => ids.Contains(item.ImportedStudentId)));
         if (summary.GradedStudentCount > 0)
         {
-            await auditLog.WriteAsync(AuditActions.GradedStudentsRemoved, "Exam", exam.Id, $"GradedStudents={summary.GradedStudentCount}", null, null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
+            await auditLog.WriteAsync(AuditActions.GradedStudentsRemoved, "Exam", exam.Id, $"GradedStudents={summary.GradedStudentCount};{string.Join(';', removedGrades)}", null, null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         }
         await dbContext.SaveChangesAsync(cancellationToken);
         results.RemoveAll(item => ids.Contains(item.ImportedStudentId));
@@ -80,6 +86,13 @@ internal sealed class ImportRoster
     {
         var graded = removed.Count(HasEnteredGrade);
         return new GradeRemovalConfirmationResponse(graded, removed.Count - graded);
+    }
+
+    private string DescribeRemovedGrade(ImportedStudent student)
+    {
+        var score = results.SingleOrDefault(item => item.ImportedStudentId == student.Id)?.ReportedScore
+            ?? projectGrades.Where(item => item.ImportedStudentId == student.Id).Select(item => (decimal?)item.ProjectScore).FirstOrDefault();
+        return $"{student.StudentNumber}={score?.ToString("0.##", CultureInfo.InvariantCulture) ?? "-"}";
     }
 
     private bool HasEnteredGrade(ImportedStudent student)

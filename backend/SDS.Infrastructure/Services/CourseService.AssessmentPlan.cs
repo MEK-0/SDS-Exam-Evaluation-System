@@ -117,6 +117,7 @@ public sealed partial class CourseService
             plan.CombineRule,
             canEdit,
             isLocked,
+            termStatus,
             history);
     }
 }

@@ -1,12 +1,14 @@
 // Açık uçlu sınavın soru sayısı, maksimum puan ve soru azami puanı ayarlarını yönetir.
 import { Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { LoadingState } from '../../components/ui/State';
 import { StepIndicator } from '../../components/ui/StepIndicator';
 import { useOpenEndedSettings, useSaveOpenEndedSettings } from '../../hooks/useExams';
+import { useTermLock } from '../../hooks/useTermLock';
 import { ApiError, readScoreResetCount } from '../../services/apiError';
 import type { SaveOpenEndedSettingsInput } from '../../types/api';
 import { QuestionPointsEditor } from './QuestionPointsEditor';
@@ -20,6 +22,8 @@ export function OpenEndedSettingsStep({ examId, onBack, onNext }: { examId: stri
   const settings = useOpenEndedSettings(examId);
   const save = useSaveOpenEndedSettings(examId);
   const wizard = useExamWizard(examId);
+  const { courseId = '' } = useParams();
+  const { isLocked } = useTermLock(courseId);
   const [questionCount, setQuestionCount] = useState('10');
   const [maximumScore, setMaximumScore] = useState('100');
   const [points, setPoints] = useState<string[]>(() => distributeEqually(100, 10).map(String));
@@ -54,6 +58,7 @@ export function OpenEndedSettingsStep({ examId, onBack, onNext }: { examId: stri
   const pointsError = withoutPoints ? null : describePointsError(points, maximum);
   const resetCount = readScoreResetCount(save.error);
   const completed = wizard.isCompleted;
+  const readOnly = completed || isLocked;
 
   const resize = (nextCount: string, nextMaximum: string) => {
     const size = Number(nextCount);
@@ -85,11 +90,11 @@ export function OpenEndedSettingsStep({ examId, onBack, onNext }: { examId: stri
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="grid gap-2 text-sm font-semibold">
             Soru Sayısı
-            <input type="number" min="1" max={maximumQuestionCount} disabled={completed} value={questionCount} onChange={event => { setQuestionCount(event.target.value); resize(event.target.value, maximumScore); }} className="min-h-10 rounded-lg border border-slate-200 px-3" />
+            <input type="number" min="1" max={maximumQuestionCount} disabled={readOnly} value={questionCount} onChange={event => { setQuestionCount(event.target.value); resize(event.target.value, maximumScore); }} className="min-h-10 rounded-lg border border-slate-200 px-3" />
           </label>
           <label className="grid gap-2 text-sm font-semibold">
             Maksimum Puan
-            <input type="number" min="0.01" step="0.01" disabled={completed} value={maximumScore} onChange={event => { setMaximumScore(event.target.value); resize(questionCount, event.target.value); }} className="min-h-10 rounded-lg border border-slate-200 px-3" />
+            <input type="number" min="0.01" step="0.01" disabled={readOnly} value={maximumScore} onChange={event => { setMaximumScore(event.target.value); resize(questionCount, event.target.value); }} className="min-h-10 rounded-lg border border-slate-200 px-3" />
           </label>
         </div>
         <QuestionPointsEditor
@@ -97,16 +102,16 @@ export function OpenEndedSettingsStep({ examId, onBack, onNext }: { examId: stri
           points={points}
           total={sumPoints(points)}
           target={maximumValid ? maximum : null}
-          disabled={completed}
+          disabled={readOnly}
           onChange={(index, value) => { setEqual(false); setPoints(current => current.map((item, itemIndex) => (itemIndex === index ? value : item))); }}
           onDistribute={() => { setEqual(true); setPoints(distributeEqually(maximum, count).map(String)); }}
         />
-        {legacy && !completed && <p className="mt-3 text-sm text-slate-500">Bu sınavda soru puanı tanımlı değil; boş bırakırsanız toplam not girişi kullanılmaya devam eder.</p>}
-        {pointsError && !completed && <p role="alert" className="mt-4 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{pointsError}</p>}
+        {legacy && !readOnly && <p className="mt-3 text-sm text-slate-500">Bu sınavda soru puanı tanımlı değil; boş bırakırsanız toplam not girişi kullanılmaya devam eder.</p>}
+        {pointsError && !readOnly && <p role="alert" className="mt-4 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{pointsError}</p>}
         {save.isError && resetCount === null && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{save.error instanceof Error ? save.error.message : 'Ayarlar kaydedilemedi.'}</p>}
         <div className="mt-6 flex flex-wrap justify-between gap-3">
           <Button variant="secondary" onClick={onBack}>Geri</Button>
-          {completed
+          {readOnly
             ? <Button onClick={onNext}>İleri</Button>
             : <Button onClick={() => submit(false)} disabled={save.isPending || !countValid || !maximumValid || pointsError !== null}><Save size={16} />Kaydet ve İleri</Button>}
         </div>

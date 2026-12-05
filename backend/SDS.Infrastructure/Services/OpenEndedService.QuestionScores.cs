@@ -32,6 +32,7 @@ public sealed partial class OpenEndedService
     {
         var exam = await GetAccessibleExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
+        await TermWriteGuard.EnsureCorrectableAsync(dbContext, exam, cancellationToken);
         EnsureHasOpenSection(exam);
         var reason = RequireReason(request.Reason);
         if (request.Students.Count == 0) throw new ArgumentException("Kaydedilecek soru puanı bulunamadı.");
@@ -64,6 +65,7 @@ public sealed partial class OpenEndedService
         }
         await dbContext.SaveChangesAsync(cancellationToken);
         await RecalculateMixedAsync(exam, key, cancellationToken);
+        await RefreshTermResultsAsync(exam.CourseId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await BuildSheetAsync(exam, key, cancellationToken);
     }
@@ -142,7 +144,10 @@ public sealed partial class OpenEndedService
         var scored = result!;
         if (isMixed)
         {
-            var mixedRawScore = MixedRawScore(scored, total.Sum);
+            var restored = isCompleted && scored.Status == GradeStatus.Absent
+                ? await RestoreOpticalScoreAsync(write.Exam, write.StudentId, cancellationToken)
+                : null;
+            var mixedRawScore = restored is null ? MixedRawScore(scored, total.Sum) : OpenEndedScoreCalculator.Round(restored.Value + total.Sum);
             scored.ManualScore = total.Sum;
             OpenEndedResultScoring.ApplyRawScore(scored, mixedRawScore, write.Key.MaximumScore);
         }
@@ -287,6 +292,9 @@ public sealed partial class OpenEndedService
         var matches = isMixed
             ? await dbContext.StudentMatches.AsNoTracking().Where(item => item.ExamId == exam.Id && item.ImportedStudentId != null).ToDictionaryAsync(item => item.ImportedStudentId!.Value, cancellationToken)
             : [];
+        var restorable = isMixed && exam.Status == ExamStatus.Completed
+            ? await FindRestorableRecordsAsync(exam.Id, students, cancellationToken)
+            : [];
         var rows = students.OrderBy(item => item.StudentNumber, StringComparer.Ordinal).Select(student =>
         {
             results.TryGetValue(student.Id, out var result);
@@ -296,7 +304,7 @@ public sealed partial class OpenEndedService
             bool? hasOpticalRecord = match is null ? null : match.OpticalExamRecordId.HasValue;
             var hasConflict = exam.Status != ExamStatus.Completed && hasOpticalRecord == false && values.Count > 0;
             var opticalScore = isMixed && result?.Status == GradeStatus.Graded ? result.RawScore - result.ManualScore : null;
-            return new StudentScoreRowResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), result?.Status ?? GradeStatus.NotEntered, cells, values.Values.Sum(), result?.RawScore, result?.ReportedScore, values.Count == questions.Count, hasOpticalRecord, hasConflict, opticalScore);
+            return new StudentScoreRowResponse(student.Id, student.StudentNumber, $"{student.FirstName} {student.LastName}".Trim(), result?.Status ?? GradeStatus.NotEntered, cells, values.Values.Sum(), result?.RawScore, result?.ReportedScore, values.Count == questions.Count, hasOpticalRecord, hasConflict, opticalScore, result?.Status == GradeStatus.Absent && restorable.ContainsKey(student.Id));
         }).ToList();
         var maximums = questions.Select(item => new QuestionMaximumResponse(item.CanonicalQuestionNumber, item.Points)).ToList();
         return new QuestionScoreSheetResponse(exam.Id, key.MaximumScore, exam.Status == ExamStatus.Completed, maximums, rows, rows.Count(item => item.HasConflict));

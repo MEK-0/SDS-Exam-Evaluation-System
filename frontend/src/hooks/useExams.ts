@@ -1,7 +1,7 @@
 /* Sınav taslaklarını TanStack Query ile sunar. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { decideCancellationSuggestion, getCancellationSuggestions, acceptAbsentSuggestions, applyReverseBookletMapping, acceptSuggestion, addBonus, calculateGrades, completeExam, confirmMatching, createExam, createLearningOutcome, createManualMatch, downloadReport, getExamReportInfo, saveExamReportInfo, getAnalysis, getAnswerKey, getExam, getExams, getGrades, getImportPreview, getLearningOutcomePage, getLearningOutcomes, getMatching, getOpticalRecords, getTermAnalysis, ignoreOpticalRecord, importOpenEndedGrades, importProjectGrades, markStudentAbsent, removeImportFile, removeManualMatch, runMatching, saveBookletMappings, saveOpenEndedGrade, saveOpenEndedSettings, saveOutcomeMappings, updateAnswerKey, updateGrade, uploadExamFiles, uploadOpenEndedClassList, getOpenEndedSettings, getAnswerKeyVersions, getQuestionScores, saveQuestionScores, downloadQuestionScoreTemplate } from '../services/examApi';
-import type { EvaluationType, ExamType, LearningOutcomePage, UpdateAnswerKeyInput, SaveOpenEndedSettingsInput, SaveQuestionScoresInput, ReportFormat, ReportTarget, SaveExamReportInfoInput } from '../types/api';
+import type { EvaluationType, ExamType, LearningOutcomePage, UpdateAnswerKeyInput, SaveOpenEndedSettingsInput, SaveQuestionScoresInput, ReportFormat, ReportTarget, ReportDownloadParams, SaveExamReportInfoInput } from '../types/api';
 
 export function useExams(courseId: string) { return useQuery({ queryKey: ['courses', courseId, 'exams'], queryFn: () => getExams(courseId), enabled: Boolean(courseId), retry: false }); }
 export function useCreateExam(courseId: string) { const queryClient = useQueryClient(); return useMutation({ mutationFn: (input: { examType: ExamType; evaluationType: EvaluationType }) => createExam(courseId, input), onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'exams'] }) }); }
@@ -55,7 +55,9 @@ export function useCompleteExam(examId: string) { const queryClient = useQueryCl
 export function useAnalysis(examId: string, studentId?: string) { return useQuery({ queryKey: ['exams', examId, 'analysis', studentId ?? null], queryFn: () => getAnalysis(examId, studentId), enabled: Boolean(examId), retry: false, placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === examId ? previous : undefined }); }
 export function useDownloadReport() {
   return useMutation({
-    mutationFn: (input: { target: ReportTarget; id: string; format: ReportFormat }) => downloadReport(input.target, input.id, input.format),
+    mutationFn: (input: { target: ReportTarget; id: string; format: ReportFormat; params?: ReportDownloadParams }) => input.params
+      ? downloadReport(input.target, input.id, input.format, input.params)
+      : downloadReport(input.target, input.id, input.format),
   });
 }
 export function useExamReportInfo(examId: string) {

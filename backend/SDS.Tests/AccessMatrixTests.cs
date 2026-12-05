@@ -15,6 +15,7 @@ using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Grades;
 using SDS.Application.LearningOutcomes;
+using SDS.Application.QuestionBank;
 using SDS.Application.OpenEnded;
 using SDS.Application.QuestionPapers;
 using SDS.Application.Reports;
@@ -89,6 +90,26 @@ public sealed class AccessMatrixTests
         Probe.Of("AnalysisService", "Rapor indirme", ReadCourse, (f, r) => Rig.Analysis(f, r).ExportAsync(f.ExamId, ReportFormat.Pdf, default)),
         Probe.Of("GradeService", "Not listesi indirme", ReadCourse, (f, r) => Rig.Grades(f, r).ExportAsync(f.ExamId, ReportFormat.Docx, default)),
         Probe.Of("TermAnalysisService", "Rapor indirme", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).ExportAsync(f.CourseId, ReportFormat.Pdf, default)),
+        Probe.Of("TermComparisonService", "Okuma", ReadCourse, async (f, r) => await Rig.Comparison(f, r).GetAsync(await CatalogCourseIdAsync(f), default)),
+        Probe.Of("TermComparisonService", "Rapor indirme", ReadCourse, async (f, r) => await Rig.Comparison(f, r).ExportAsync(await CatalogCourseIdAsync(f), ReportFormat.Pdf, default)),
+        Probe.Of("QuestionBankService", "Okuma", ReadCourse, async (f, r) => await Rig.QuestionBank(f, r).GetAsync(new QuestionBankQuery { CatalogCourseId = await CatalogCourseIdAsync(f) }, default)),
+        Probe.Of("QuestionBankService", "Liste", ReadCourse, async (f, r) =>
+        {
+            var exam = await f.Context.Exams.SingleAsync(item => item.Id == f.ExamId);
+            exam.Status = ExamStatus.Completed;
+            await f.Context.SaveChangesAsync();
+            var catalogCourseId = await CatalogCourseIdAsync(f);
+            var response = await Rig.QuestionBank(f, r).GetAsync(new QuestionBankQuery(), default);
+            return response!.Courses.Any(item => item.CatalogCourseId == catalogCourseId) ? new object() : null;
+        }),
+        Probe.Of("CourseReportService", "Okuma", ReadCourse, (f, r) => Rig.CourseReports(f, r).GetStudentsAsync(f.CourseId, default)),
+        Probe.Of("CourseReportService", "Çıktı raporu indirme", ReadCourse, (f, r) => Rig.CourseReports(f, r).ExportOutcomesAsync(f.CourseId, ReportFormat.Pdf, default)),
+        Probe.Of("CourseReportService", "Örnek kâğıt indirme", ReadCourse, (f, r) => Rig.CourseReports(f, r).ExportSamplePapersAsync(f.ExamId, ReportFormat.Xlsx, true, default)),
+        Probe.Of("ManagementReportService", "Bölüm raporu", ManagementOnlyScope, (f, r) => Rig.ManagementReports(f, r).ExportDepartmentAsync(f.OwnDepartmentId, f.TermId, ReportFormat.Xlsx, default)),
+        Probe.Of("ManagementReportService", "Fakülte raporu", DeanOnlyOwnFaculty, (f, r) => Rig.ManagementReports(f, r).ExportFacultyAsync(f.OwnFacultyId, f.TermId, ReportFormat.Xlsx, default)),
+        Probe.Of("CourseFileService", "Okuma", ReadCourse, (f, r) => Rig.CourseFiles(f, r).GetEvaluationAsync(f.CourseId, default)),
+        Probe.Of("CourseFileService", "Yazma", EditCourse, (f, r) => Rig.CourseFiles(f, r).SaveEvaluationAsync(f.CourseId, new SaveCourseEvaluationRequest { Measures = "Önlem" }, default)),
+        Probe.Of("CourseFileService", "Dosya indirme", ReadCourse, (f, r) => Rig.CourseFiles(f, r).ExportAsync(f.CourseId, ReportFormat.Pdf, true, default)),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Kopyalama", AnyDean, (f, r) => Rig.Templates(f, r).CopyAsync(f.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
         Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),
@@ -117,7 +138,7 @@ public sealed class AccessMatrixTests
         Probe.Of("CourseService", "Yardımcı kaldırma", ManageStaff, async (f, r) => await Rig.Courses(f, r).RemoveAssistantAsync(f.CourseId, f.NewcomerId, default) ? new object() : null),
         Probe.Of("OrganizationService", "Yönetim", DeanOnlyOwnFaculty, (f, r) => Rig.Organization(f, r).CreateDepartmentAsync(f.OwnFacultyId, new SaveDepartmentRequest { Name = "Yeni Bölüm" }, default)),
         Probe.Of("OrganizationService", "Bölüm yeniden adlandırma", DeanOnlyOwnFaculty, (f, r) => Rig.Organization(f, r).RenameDepartmentAsync(f.OtherDepartmentId, new SaveDepartmentRequest { Name = "Yeni Ad" }, default)),
-        Probe.Of("OrganizationService", "Dönem durumu", AnyDean, (f, r) => Rig.Organization(f, r).ChangeTermStatusAsync(f.TermId, new ChangeTermStatusRequest { Status = TermStatus.Closed }, default)),
+        Probe.Of("OrganizationService", "Dönem durumu", DeanOnlyOwnFaculty, (f, r) => Rig.Organization(f, r).ChangeTermStatusAsync(f.TermId, new ChangeTermStatusRequest { Status = TermStatus.Closed }, default)),
         Probe.Of("AdminService", "Kullanıcı oluşturma", ManagementOnlyScope, (f, r) => Rig.Admin(f, r).CreateUserAsync(new CreateManagedUserRequest { FirstName = "Yeni", LastName = "Kişi", Username = Guid.NewGuid().ToString("N")[..8] + "@sds.local", Role = UserRole.Instructor, DepartmentId = f.OwnDepartmentId }, default)),
         Probe.Of("AdminService", "Başkan hesabı yönetimi", DeanOnlyOwnFaculty, async (f, r) => await Rig.Admin(f, r).UpdateUserAsync(f.HeadBId, new UpdateManagedUserRequest { FirstName = "Güncel", LastName = "Kişi", Username = "basb@sds.local", Role = UserRole.Admin, DepartmentId = null, IsActive = true }, default)),
         Probe.Of("AdminService", "Okuma", ManagementOnlyScope, async (f, r) => (await Rig.Admin(f, r).GetUserCoursesAsync(f.NewcomerId, default)).Any(item => item.Id == f.CourseId) ? new object() : null),
@@ -135,6 +156,11 @@ public sealed class AccessMatrixTests
         }),
         Probe.Of("AdminService", "Personel kaldırma", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).RemoveCourseAsync(f.NewcomerId, f.CourseId, default) ? new object() : null)
     ];
+
+    private static Task<Guid> CatalogCourseIdAsync(AccessFixture fixture)
+    {
+        return fixture.Context.Courses.Where(item => item.Id == fixture.CourseId).Select(item => item.CatalogCourseId).SingleAsync();
+    }
 
     private static async Task<Guid> AddQuestionPaperAsync(AccessFixture fixture)
     {
@@ -177,7 +203,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(20, controlled.Count);
+        Assert.Equal(25, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -248,6 +274,16 @@ public sealed class AccessMatrixTests
         public static ExamReportInfoService ReportInfo(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static TermAnalysisService TermAnalysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static TermComparisonService Comparison(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static QuestionBankService QuestionBank(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static CourseReportService CourseReports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static CourseFileService CourseFiles(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
+
+        public static ManagementReportService ManagementReports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
         public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 

@@ -4,7 +4,7 @@ using SDS.Domain.Entities;
 
 namespace SDS.Application.TermAnalysis;
 
-public sealed record TermAnalysisResponse(TermAnalysisSummary Summary, IReadOnlyCollection<TermStudentResponse> Students, IReadOnlyCollection<TermLetterResponse> LetterDistribution, IReadOnlyCollection<TermScoreDistributionResponse> ScoreDistribution, bool IsFrozen = false, OutcomeDefinitionNotice? OutcomeNotice = null, IReadOnlyCollection<TermComponentResponse>? Components = null);
+public sealed record TermAnalysisResponse(TermAnalysisSummary Summary, IReadOnlyCollection<TermStudentResponse> Students, IReadOnlyCollection<TermLetterResponse> LetterDistribution, IReadOnlyCollection<TermScoreDistributionResponse> ScoreDistribution, bool IsFrozen = false, OutcomeDefinitionNotice? OutcomeNotice = null, IReadOnlyCollection<TermComponentResponse>? Components = null, int? MethodVersion = null, string? FreezeNotice = null);
 public sealed record TermComponentResponse(ExamType Component, decimal Weight, decimal? Average);
 public sealed record OutcomeDefinitionNotice(string Message, IReadOnlyCollection<TermExamOutcomeVersion> Exams);
 public sealed record TermExamOutcomeVersion(ExamType ExamType, int VersionNo);

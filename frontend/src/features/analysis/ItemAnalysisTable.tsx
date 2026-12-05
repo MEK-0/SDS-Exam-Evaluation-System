@@ -2,9 +2,8 @@
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/State';
 import type { QuestionAnalysis } from '../../types/api';
-import { formatNumber, formatPercent } from './formatNumber';
+import { formatNumber, formatPercent, INSUFFICIENT_DATA } from './formatNumber';
 
-const INSUFFICIENT_DATA = 'Yetersiz veri';
 const COLUMNS = ['Soru', 'Puan', 'Ortalama puan', 'Doğru', 'Yanlış', 'Boş', 'Güçlük (p)', 'Zorluk (1–5)', 'Ayırt edicilik (D)'];
 
 function countText(count: number | null | undefined, rate: number | null | undefined): string {

@@ -48,6 +48,7 @@ public sealed record AssessmentPlanResponse(
     ComponentCombineRule CombineRule,
     bool CanEdit,
     bool IsLocked,
+    TermStatus TermStatus,
     IReadOnlyCollection<AssessmentPlanVersionResponse> Versions);
 
 public sealed record AssessmentPlanVersionResponse(

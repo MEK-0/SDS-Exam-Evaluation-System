@@ -18,6 +18,7 @@ public sealed class ExamResult
     public Guid? GradingPolicyVersionId { get; set; }
     public Guid? AnswerKeyVersionId { get; set; }
     public DateTime? FinalizedAt { get; set; }
+    public int MethodVersion { get; set; } = 1;
     public decimal? ReportedScore => FinalizedScore ?? AdjustedScore;
     public Exam Exam { get; set; } = null!;
     public ImportedStudent ImportedStudent { get; set; } = null!;

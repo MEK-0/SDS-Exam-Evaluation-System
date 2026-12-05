@@ -96,3 +96,23 @@ describe('FrozenTermNotice', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });
+
+describe('FrozenTermNotice sabitleme açıklaması', () => {
+  function renderWithText(isFrozen: boolean, freezeNotice: string) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <FrozenTermNotice courseId="c1" isFrozen={isFrozen} freezeNotice={freezeNotice} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it.each([
+    [true, 'Sonuçlar sabitlenmiştir (hesaplama yöntemi sürümü 1).'],
+    [false, 'Sabitlenmemiş: Bu dersin sonuçları dönem kapanışında sabitlenmemiş.'],
+  ])('K38_ShowsServerFreezeNoticeWhenFrozenIs%s', async (isFrozen, text) => {
+    authStore.setSession('t', instructor());
+    renderWithText(isFrozen, text);
+    expect(await screen.findByRole('status')).toHaveTextContent(text);
+  });
+});
