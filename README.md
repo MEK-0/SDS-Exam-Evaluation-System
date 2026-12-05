@@ -126,6 +126,8 @@ npm run sunum-ekranlari           # video için: npm run sunum-ekranlari -- --vi
 
 Ekran görüntüleri ve indirilen raporlar git dışındaki `docs/sunum-ekranlari/` klasörüne yazılır.
 
+Sunum için yavaş ve görünür imleçli video: `npm run sunum-video` (`tur-yavas.webm`; `ffmpeg` kuruluysa ayrıca MP4). `npm run sunum-ekranlari` bu klasörü baştan oluşturduğu için videoyu ekran turundan sonra kaydedin.
+
 ## Yedekleme ve geri yükleme
 
 ### Docker kurulumu
