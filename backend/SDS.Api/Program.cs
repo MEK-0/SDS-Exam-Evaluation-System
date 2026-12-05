@@ -55,6 +55,7 @@ if (app.Environment.IsDevelopment())
 }
 else
 {
+    ProductionConfiguration.EnsureSafe(app.Configuration);
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(default);
 }
