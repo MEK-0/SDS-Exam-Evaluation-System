@@ -89,7 +89,7 @@ public sealed record QuestionMaximumResponse(int QuestionNumber, decimal Maximum
 
 public sealed record StudentQuestionScoreResponse(int QuestionNumber, decimal? Points);
 
-public sealed record StudentScoreRowResponse(Guid ImportedStudentId, string StudentNumber, string StudentName, GradeStatus Status, IReadOnlyList<StudentQuestionScoreResponse> Scores, decimal EnteredTotal, decimal? RawScore, decimal? AdjustedScore, bool IsEntryComplete, bool? HasOpticalRecord = null, bool HasConflict = false, decimal? OpticalScore = null);
+public sealed record StudentScoreRowResponse(Guid ImportedStudentId, string StudentNumber, string StudentName, GradeStatus Status, IReadOnlyList<StudentQuestionScoreResponse> Scores, decimal EnteredTotal, decimal? RawScore, decimal? AdjustedScore, bool IsEntryComplete, bool? HasOpticalRecord = null, bool HasConflict = false, decimal? OpticalScore = null, bool CanRestoreOpticalScore = false);
 
 public sealed record QuestionScoreSheetResponse(Guid ExamId, decimal MaximumScore, bool IsFinalized, IReadOnlyList<QuestionMaximumResponse> Questions, IReadOnlyList<StudentScoreRowResponse> Students, int ConflictCount = 0);
 

@@ -78,10 +78,10 @@ public sealed class ReuploadAndOpenEndedScoreTests
         Assert.Equal(1, await exam.Context.ExamResults.CountAsync(item => item.ExamId == exam.Id));
         Assert.Equal(80m, (await exam.ResultAsync(Two)).AdjustedScore);
         var entry = await exam.Context.AuditEntries.AsNoTracking().SingleAsync(item => item.Action == AuditActions.GradedStudentsRemoved);
-        Assert.Equal("GradedStudents=1", entry.OldValue);
+        Assert.Equal($"GradedStudents=1;{One}=70", entry.OldValue);
         Assert.Equal(exam.Id, entry.TargetId);
         Assert.Equal(exam.Setup.CourseId, entry.CourseId);
-        Assert.DoesNotContain(One, $"{entry.OldValue}{entry.NewValue}{entry.Reason}");
+        Assert.DoesNotContain("Kurgu", $"{entry.OldValue}{entry.NewValue}{entry.Reason}");
     }
 
     [Fact]
