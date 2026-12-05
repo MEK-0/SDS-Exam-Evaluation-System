@@ -457,6 +457,34 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("CourseAssessmentPlanVersions");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.CourseEvaluation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Evaluation")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Measures")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId")
+                        .IsUnique();
+
+                    b.ToTable("CourseEvaluations");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.CourseStaff", b =>
                 {
                     b.Property<Guid>("CourseId")
@@ -2090,6 +2118,17 @@ namespace SDS.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.CourseAssessmentPlanVersion", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.CourseEvaluation", b =>
                 {
                     b.HasOne("SDS.Domain.Entities.Course", "Course")
                         .WithMany()
