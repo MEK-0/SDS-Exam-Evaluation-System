@@ -21,6 +21,8 @@ internal static class ArchiveFixture
     {
         var context = fixture.Context;
         var source = await context.Courses.AsNoTracking().SingleAsync(item => item.Id == fixture.CourseId);
+        var sourceYear = await context.AcademicYears.SingleAsync(item => item.Id == source.AcademicYearId);
+        if (!sourceYear.Name.StartsWith("9999-", StringComparison.Ordinal)) sourceYear.Name = $"9999-{sourceYear.Id}";
         var academicYear = new AcademicYear { Id = Guid.NewGuid(), Name = year };
         var term = new Term { Id = Guid.NewGuid(), AcademicYearId = academicYear.Id, Season = TermSeason.Fall, Status = TermStatus.Open };
         var course = new Course { Id = Guid.NewGuid(), Code = source.Code, Name = source.Name, AcademicYearId = academicYear.Id, DepartmentId = source.DepartmentId, TermId = term.Id, CatalogCourseId = source.CatalogCourseId, OutcomeSetVersionId = version.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
