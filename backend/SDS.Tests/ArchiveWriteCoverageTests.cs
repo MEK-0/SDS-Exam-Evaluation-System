@@ -233,6 +233,7 @@ public sealed class ArchiveWriteCoverageTests
             await host.Context.SaveChangesAsync();
             return () => Run(host.Controller<OpticalTemplatesController>().BindToExam(host.Fixture.ExamId, new BindExamTemplateRequest { TemplateId = other.Id }, default));
         },
+        ["CourseFileController.SaveEvaluation"] = host => Ready(() => Run(host.Controller<CourseFileController>().SaveEvaluation(host.Fixture.CourseId, new SaveCourseEvaluationRequest { Measures = "Ek uygulama saati" }, default))),
         ["CoursesController.SaveAssessmentPlan"] = host => Ready(() => Run(host.Controller<CoursesController>().SaveAssessmentPlan(host.Fixture.CourseId, new SaveAssessmentPlanRequest { MidtermWeight = 30, FinalWeight = 70, Reason = Reason }, default))),
         ["CoursesController.UpdateCourse"] = async host =>
         {

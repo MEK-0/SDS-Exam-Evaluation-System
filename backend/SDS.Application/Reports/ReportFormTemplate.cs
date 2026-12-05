@@ -25,4 +25,6 @@ public static class ReportFormTemplate
     public static ReportFormDefinition DepartmentReport { get; } = new("BÖLÜM DÖNEM RAPORU");
 
     public static ReportFormDefinition FacultyReport { get; } = new("FAKÜLTE DÖNEM RAPORU");
+
+    public static ReportFormDefinition CourseFile { get; } = new("MÜDEK DERS DEĞERLENDİRME DOSYASI");
 }

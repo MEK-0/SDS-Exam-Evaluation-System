@@ -74,6 +74,7 @@ internal static class AuditScenarios
             await host.Service<IOpticalTemplateService>().SetDefaultAsync(host.Fixture.TemplateId, default);
             await host.ActAsync(() => host.Controller<AdminController>().UpdateOpticalSettings(new UpdateOpticalSystemSettingsRequest { StudentNumberStart = 0, StudentNumberLength = 9, BookletTypeStart = 9, BookletTypeLength = 1, AnswersStart = 10, AnswersLength = 25, EncodingName = "utf-8" }, default));
         },
+        ["CourseFileController.SaveEvaluation"] = host => host.ActAsync(() => host.Controller<CourseFileController>().SaveEvaluation(host.Fixture.CourseId, new SaveCourseEvaluationRequest { Evaluation = "Dönem verimli geçti", Measures = "Ek uygulama saati" }, default)),
         ["AuditController.Undo"] = async host =>
         {
             var students = await host.AddScoredExamAsync();

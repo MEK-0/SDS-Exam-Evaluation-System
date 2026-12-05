@@ -107,6 +107,9 @@ public sealed class AccessMatrixTests
         Probe.Of("CourseReportService", "Örnek kâğıt indirme", ReadCourse, (f, r) => Rig.CourseReports(f, r).ExportSamplePapersAsync(f.ExamId, ReportFormat.Xlsx, true, default)),
         Probe.Of("ManagementReportService", "Bölüm raporu", ManagementOnlyScope, (f, r) => Rig.ManagementReports(f, r).ExportDepartmentAsync(f.OwnDepartmentId, f.TermId, ReportFormat.Xlsx, default)),
         Probe.Of("ManagementReportService", "Fakülte raporu", DeanOnlyOwnFaculty, (f, r) => Rig.ManagementReports(f, r).ExportFacultyAsync(f.OwnFacultyId, f.TermId, ReportFormat.Xlsx, default)),
+        Probe.Of("CourseFileService", "Okuma", ReadCourse, (f, r) => Rig.CourseFiles(f, r).GetEvaluationAsync(f.CourseId, default)),
+        Probe.Of("CourseFileService", "Yazma", EditCourse, (f, r) => Rig.CourseFiles(f, r).SaveEvaluationAsync(f.CourseId, new SaveCourseEvaluationRequest { Measures = "Önlem" }, default)),
+        Probe.Of("CourseFileService", "Dosya indirme", ReadCourse, (f, r) => Rig.CourseFiles(f, r).ExportAsync(f.CourseId, ReportFormat.Pdf, true, default)),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Kopyalama", AnyDean, (f, r) => Rig.Templates(f, r).CopyAsync(f.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
         Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),
@@ -200,7 +203,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(24, controlled.Count);
+        Assert.Equal(25, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -277,6 +280,8 @@ public sealed class AccessMatrixTests
         public static QuestionBankService QuestionBank(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
         public static CourseReportService CourseReports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static CourseFileService CourseFiles(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static ManagementReportService ManagementReports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 

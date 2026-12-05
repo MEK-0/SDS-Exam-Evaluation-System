@@ -45,6 +45,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<ExamAnswerKeyVersion> ExamAnswerKeyVersions => Set<ExamAnswerKeyVersion>();
     public DbSet<TermResult> TermResults => Set<TermResult>();
     public DbSet<CourseTermFreeze> CourseTermFreezes => Set<CourseTermFreeze>();
+    public DbSet<CourseEvaluation> CourseEvaluations => Set<CourseEvaluation>();
     public DbSet<QuestionPaperVersion> QuestionPaperVersions => Set<QuestionPaperVersion>();
     public DbSet<QuestionPaperApproval> QuestionPaperApprovals => Set<QuestionPaperApproval>();
     public DbSet<CourseAssessmentPlanVersion> CourseAssessmentPlanVersions => Set<CourseAssessmentPlanVersion>();
@@ -503,6 +504,14 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.PracticeWeight).HasPrecision(5, 2);
             entity.Property(item => item.QuizWeight).HasPrecision(5, 2);
             entity.Property(item => item.LetterGrade).HasMaxLength(8);
+            entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<CourseEvaluation>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => item.CourseId).IsUnique();
+            entity.Property(item => item.Evaluation).HasMaxLength(4000);
+            entity.Property(item => item.Measures).HasMaxLength(4000);
             entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<CourseTermFreeze>(entity =>
