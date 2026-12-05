@@ -10,6 +10,7 @@ import { useOrganization, useOrganizationActions } from '../../hooks/useOrganiza
 import { getManagedUsers } from '../../services/adminApi';
 import type { DepartmentNode, FacultyNode, OrganizationUserRef, TermNode, TermSeason, TermStatus } from '../../types/api';
 import { ErrorText } from './ErrorText';
+import { TermCloseDialog } from './TermCloseDialog';
 
 const SEASON_LABELS: Record<TermSeason, string> = { Fall: 'Güz', Spring: 'Bahar' };
 const STATUS_LABELS: Record<TermStatus, string> = { Open: 'Açık', Closed: 'Kapalı', Archived: 'Arşiv' };
@@ -195,16 +196,27 @@ function YearsBlock({ faculty, actions }: { faculty: FacultyNode; actions: Actio
 }
 
 function TermRow({ term, actions }: { term: TermNode; actions: Actions }) {
+  const [closing, setClosing] = useState<'Closed' | 'Archived' | null>(null);
+  const changeStatus = (status: TermStatus) => {
+    if (status === 'Open') {
+      actions.changeTermStatus.mutate({ termId: term.id, status });
+      return;
+    }
+    setClosing(status);
+  };
   return (
     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
       <span>{SEASON_LABELS[term.season]} · <strong>{STATUS_LABELS[term.status]}</strong></span>
       <span className="flex gap-2">
         {nextStatuses(term.status).map(status => (
-          <Button key={status} variant="secondary" onClick={() => actions.changeTermStatus.mutate({ termId: term.id, status })}>
+          <Button key={status} variant="secondary" onClick={() => changeStatus(status)}>
             {STATUS_LABELS[status]} Yap
           </Button>
         ))}
       </span>
+      {closing && (
+        <TermCloseDialog termId={term.id} status={closing} termLabel={`${term.academicYear} ${SEASON_LABELS[term.season]}`} onClose={() => setClosing(null)} />
+      )}
     </div>
   );
 }

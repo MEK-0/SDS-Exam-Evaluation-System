@@ -1,6 +1,6 @@
 // Fakülte, bölüm, akademik yıl, dönem ve yönetim rolü API çağrılarını sunar.
 import { apiClient } from './apiClient';
-import type { AcademicYearNode, ApiResponse, DepartmentNode, Organization, TermNode, TermSeason, TermStatus } from '../types/api';
+import type { AcademicYearNode, ApiResponse, DepartmentNode, Organization, TermClosePreview, TermNode, TermSeason, TermStatus } from '../types/api';
 
 async function unwrap<T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T> {
   const response = await request;
@@ -16,8 +16,11 @@ export const createAcademicYear = (input: { name: string; isActive: boolean }) =
 export const createTerm = (input: { academicYearId: string; season: TermSeason }) =>
   unwrap<TermNode>(apiClient.post('/organization/terms', input));
 
-export const changeTermStatus = (termId: string, status: TermStatus) =>
-  unwrap<TermNode>(apiClient.put(`/organization/terms/${termId}/status`, { status }));
+export const getClosePreview = (termId: string) =>
+  unwrap<TermClosePreview>(apiClient.get(`/organization/terms/${termId}/close-preview`));
+
+export const changeTermStatus = (termId: string, status: TermStatus, confirmIncomplete = false) =>
+  unwrap<TermNode>(apiClient.put(`/organization/terms/${termId}/status`, confirmIncomplete ? { status, confirmIncomplete } : { status }));
 
 export const createDepartment = (facultyId: string, name: string) =>
   unwrap<DepartmentNode>(apiClient.post(`/organization/faculties/${facultyId}/departments`, { name }));

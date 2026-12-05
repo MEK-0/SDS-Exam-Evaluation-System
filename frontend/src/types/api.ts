@@ -72,6 +72,16 @@ export interface AcademicYearNode { id: string; name: string; isActive: boolean;
 export interface DepartmentNode { id: string; facultyId: string; name: string; heads: OrganizationUserRef[]; }
 export interface FacultyNode { id: string; name: string; deans: OrganizationUserRef[]; departments: DepartmentNode[]; academicYears: AcademicYearNode[]; }
 export interface Organization { faculties: FacultyNode[]; }
+export interface IncompleteCourse {
+  courseId: string;
+  code: string;
+  name: string;
+  departmentName: string;
+  missingComponents: ExamType[];
+  missingComponentNames: string[];
+  studentCount: number;
+}
+export interface TermClosePreview { termId: string; incompleteCourses: IncompleteCourse[]; }
 export interface AcademicYear { id: string; name: string; isActive: boolean; }
 export type ExamType = 'Midterm' | 'Final' | 'MakeUp' | 'Project' | 'Homework' | 'Practice' | 'Quiz';
 export type PlanMakeUpRule = 'FacultyRule' | 'ReplacesFinal' | 'OnlyIfHigher';
@@ -232,6 +242,7 @@ export interface StudentScoreRow {
   hasOpticalRecord: boolean | null;
   hasConflict: boolean;
   opticalScore: number | null;
+  canRestoreOpticalScore?: boolean;
 }
 export interface QuestionScoreSheet {
   examId: string;
@@ -244,7 +255,7 @@ export interface QuestionScoreSheet {
 export interface TermAnalysisSummary { totalStudents: number; participatingStudents: number; weightedAverage: number | null; successRate: number | null; midtermAverage: number | null; finalAverage: number | null; makeUpAverage: number | null; effectiveExamLabel: string; midtermWeight: number; finalWeight: number; neverAttendedStudents?: number | null; passedCount?: number | null; median?: number | null; standardDeviation?: number | null; minimum?: number | null; maximum?: number | null; passThreshold?: number | null; }
 export interface TermStudent { studentNumber: string; studentName: string; midtermScore: number | null; finalScore: number | null; makeUpScore: number | null; effectiveExamScore: number | null; weightedScore: number | null; letterGrade: string | null; status: string; projectScore?: number | null; homeworkScore?: number | null; practiceScore?: number | null; quizScore?: number | null; neverAttended?: boolean | null; }
 export interface TermComponent { component: ExamType; weight: number; average: number | null; }
-export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; outcomeNotice?: OutcomeDefinitionNotice | null; components?: TermComponent[] | null; }
+export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; outcomeNotice?: OutcomeDefinitionNotice | null; components?: TermComponent[] | null; methodVersion?: number | null; freezeNotice?: string | null; }
 export interface OutcomeDefinitionNotice { message: string; exams: Array<{ examType: ExamType; versionNo: number }>; }
 
 export type OpticalEncodingMode = 'Auto' | 'Utf8' | 'Windows1254';
