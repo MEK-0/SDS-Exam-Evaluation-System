@@ -14,7 +14,7 @@ public sealed class ExamReportInfoService(SdsDbContext dbContext, IAccessPolicy 
     {
         var exam = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken)) return null;
-        return ToResponse(exam);
+        return ToResponse(exam) with { IsLocked = !await IsTermOpenAsync(exam.CourseId, cancellationToken) };
     }
 
     public async Task<ExamReportInfoResponse?> SaveAsync(Guid examId, SaveExamReportInfoRequest request, CancellationToken cancellationToken)
@@ -34,11 +34,16 @@ public sealed class ExamReportInfoService(SdsDbContext dbContext, IAccessPolicy 
 
     private async Task EnsureTermOpenAsync(Guid courseId, CancellationToken cancellationToken)
     {
+        if (!await IsTermOpenAsync(courseId, cancellationToken)) throw new InvalidOperationException("Kapalı ya da arşivlenmiş dönemdeki sınavın tarihi ve değerlendirme metni değiştirilemez.");
+    }
+
+    private async Task<bool> IsTermOpenAsync(Guid courseId, CancellationToken cancellationToken)
+    {
         var status = await dbContext.Courses.AsNoTracking()
             .Where(item => item.Id == courseId)
             .Select(item => item.Term.Status)
             .SingleAsync(cancellationToken);
-        if (status != TermStatus.Open) throw new InvalidOperationException("Kapalı ya da arşivlenmiş dönemdeki sınavın tarihi ve değerlendirme metni değiştirilemez.");
+        return status == TermStatus.Open;
     }
 
     private static string? NormalizeNote(string? value)

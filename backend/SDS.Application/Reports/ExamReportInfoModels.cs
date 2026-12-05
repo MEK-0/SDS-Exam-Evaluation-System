@@ -13,7 +13,7 @@ public sealed class SaveExamReportInfoRequest
     public string? EvaluationNote { get; set; }
 }
 
-public sealed record ExamReportInfoResponse(Guid ExamId, DateOnly? ExamDate, string? EvaluationNote);
+public sealed record ExamReportInfoResponse(Guid ExamId, DateOnly? ExamDate, string? EvaluationNote, bool IsLocked = false);
 
 public interface IExamReportInfoService
 {

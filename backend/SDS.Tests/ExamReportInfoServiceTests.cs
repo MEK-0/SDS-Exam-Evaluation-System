@@ -74,12 +74,14 @@ public sealed class ExamReportInfoServiceTests
         var examId = await fixture.CompleteExamAsync(fixture.CourseId, ExamType.Midterm, ("111111111", 80m));
         var service = new ExamReportInfoService(fixture.Context, new AccessPolicy(fixture.Context, fixture.Dean), new AuditLog(fixture.Context, fixture.Dean));
         await service.SaveAsync(examId, new SaveExamReportInfoRequest { EvaluationNote = "İlk metin" }, default);
+        Assert.False((await service.GetAsync(examId, default))!.IsLocked);
         await fixture.SetTermStatusAsync(fixture.TermId, status);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveAsync(examId, new SaveExamReportInfoRequest { EvaluationNote = "Sonradan", ExamDate = new DateOnly(2026, 11, 20) }, default));
 
         var stored = await service.GetAsync(examId, default);
         Assert.Equal("İlk metin", stored!.EvaluationNote);
+        Assert.True(stored.IsLocked);
         Assert.Null(stored.ExamDate);
         Assert.Equal(1, await fixture.Context.AuditEntries.CountAsync(item => item.Action == AuditActions.ExamReportInfoSaved));
     }

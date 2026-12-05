@@ -203,6 +203,15 @@ describe('Sınav analiz ekranı', () => {
     expect(await screen.findByText('Rapor bilgileri kaydedildi.')).toBeInTheDocument();
   });
 
+  it('KK7_Y6_12_ReportInfoIsDisabledInClosedTerm', async () => {
+    vi.mocked(examApi.getExamReportInfo).mockResolvedValue({ examId: 'e1', examDate: '2026-11-20', evaluationNote: 'Kayıtlı metin', isLocked: true });
+    renderAnalysis();
+    expect(await screen.findByText('Dönem kapalı, değiştirilemez')).toBeInTheDocument();
+    expect(screen.getByLabelText('Sınav tarihi')).toBeDisabled();
+    expect(screen.getByLabelText('Sınavın Değerlendirmesi')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Rapor Bilgilerini Kaydet' })).toBeDisabled();
+  });
+
   it('Y5_33_ReportInfoShowsPermissionErrorOnSave', async () => {
     vi.mocked(examApi.saveExamReportInfo).mockRejectedValue(new Error('Sınav bulunamadı veya erişim yetkiniz yok.'));
     const user = userEvent.setup();

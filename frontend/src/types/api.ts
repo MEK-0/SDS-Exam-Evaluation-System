@@ -200,7 +200,7 @@ export interface StudentOutcome { id: string; code: string; description: string;
 export interface LetterCount { letter: string; count: number; percentage: number; }
 export interface ScoreRange { label: string; count: number; percentage: number; }
 export interface OpenEndedDistribution { questionNumber: number; maximumPoints: number; participatingCount: number; averageScore: number | null; bands: ScoreRange[]; }
-export interface ExamReportInfo { examId: string; examDate: string | null; evaluationNote: string | null; }
+export interface ExamReportInfo { examId: string; examDate: string | null; evaluationNote: string | null; isLocked?: boolean; }
 export interface SaveExamReportInfoInput { examDate: string | null; evaluationNote: string | null; }
 export type ReportFormat = 'xlsx' | 'pdf' | 'docx';
 export type ReportTarget = 'analysis' | 'grades' | 'term';
