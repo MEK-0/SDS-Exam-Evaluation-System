@@ -54,3 +54,12 @@ export function selectableTerms(faculty: FacultyNode | undefined): TermNode[] {
   const lastBlocked = sorted.reduce((last, term, index) => (term.status === 'Open' ? last : index), -1);
   return sorted.slice(lastBlocked + 1);
 }
+
+export const OUTCOME_THRESHOLD_LABEL = 'Öğrenme çıktısı başarı eşiği (%)';
+export const OUTCOME_THRESHOLD_MESSAGE = 'Öğrenme çıktısı başarı eşiği 0–100 arasında olmalıdır.';
+
+export function outcomeThresholdIsValid(value: string): boolean {
+  if (value.trim() === '') return true;
+  const parsed = parseNumber(value);
+  return parsed !== null && parsed >= 0 && parsed <= 100;
+}

@@ -12,7 +12,7 @@ import { useOrganization } from '../../hooks/useOrganization';
 import { authStore } from '../../services/authStore';
 import type { GradingPolicy, MakeUpPolicy, TermNode } from '../../types/api';
 import { ErrorText } from './ErrorText';
-import { MAKE_UP_POLICY_LABELS, MAKE_UP_POLICY_NOTES, parseNumber, POLICY_REASON_REQUIRED_MESSAGE, selectableTerms, termLabel, THRESHOLD_KEYS, THRESHOLD_LABELS, THRESHOLD_ORDER_MESSAGE, thresholdsAreValid, weightsTotal } from './gradingPolicy';
+import { MAKE_UP_POLICY_LABELS, MAKE_UP_POLICY_NOTES, OUTCOME_THRESHOLD_LABEL, OUTCOME_THRESHOLD_MESSAGE, outcomeThresholdIsValid, parseNumber, POLICY_REASON_REQUIRED_MESSAGE, selectableTerms, termLabel, THRESHOLD_KEYS, THRESHOLD_LABELS, THRESHOLD_ORDER_MESSAGE, thresholdsAreValid, weightsTotal } from './gradingPolicy';
 import type { ThresholdKey } from './gradingPolicy';
 import { PolicyVersionHistory } from './PolicyVersionHistory';
 
@@ -86,12 +86,14 @@ function GradingForm({ policy, facultyId, terms, termsLoading, termsError, onRet
   const [final, setFinal] = useState(String(policy.finalWeight));
   const [makeUpPolicy, setMakeUpPolicy] = useState<MakeUpPolicy>(policy.makeUpPolicy);
   const [effectiveTermId, setEffectiveTermId] = useState('');
+  const [outcomeThreshold, setOutcomeThreshold] = useState(String(policy.outcomeSuccessThreshold ?? ''));
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const thresholdsOk = thresholdsAreValid(thresholds);
   const total = weightsTotal(midterm, final);
   const totalOk = total === 100;
-  const canSave = thresholdsOk && totalOk && !save.isPending;
+  const outcomeThresholdOk = outcomeThresholdIsValid(outcomeThreshold);
+  const canSave = thresholdsOk && totalOk && outcomeThresholdOk && !save.isPending;
 
   function submit() {
     const validation = validateReason(reason, POLICY_REASON_REQUIRED_MESSAGE);
@@ -112,6 +114,7 @@ function GradingForm({ policy, facultyId, terms, termsLoading, termsError, onRet
       facultyId,
       effectiveTermId: effectiveTermId || undefined,
       reason: reason.trim(),
+      outcomeSuccessThreshold: parseNumber(outcomeThreshold) ?? undefined,
     }, { onSuccess: () => setReason('') });
   }
 
@@ -174,6 +177,19 @@ function GradingForm({ policy, facultyId, terms, termsLoading, termsError, onRet
           <Select label="Bütünleme politikası" value={makeUpPolicy} onChange={event => setMakeUpPolicy(event.target.value as MakeUpPolicy)}>
             {Object.entries(MAKE_UP_POLICY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
+        </div>
+        <div className="mt-4 grid gap-2 sm:max-w-xs">
+          <Input
+            label={OUTCOME_THRESHOLD_LABEL}
+            type="number"
+            inputMode="decimal"
+            min={0}
+            max={100}
+            value={outcomeThreshold}
+            onChange={event => setOutcomeThreshold(event.target.value)}
+          />
+          <p className="text-xs text-slate-500">Başarı oranı bu eşiğin altında kalan öğrenme çıktısı "Düşük" sayılır.</p>
+          {!outcomeThresholdOk ? <p className="text-sm text-red-600" role="alert">{OUTCOME_THRESHOLD_MESSAGE}</p> : null}
         </div>
         {termsError ? (
           <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-red-700">
