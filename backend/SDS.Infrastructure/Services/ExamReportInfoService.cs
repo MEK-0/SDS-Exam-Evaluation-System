@@ -21,6 +21,7 @@ public sealed class ExamReportInfoService(SdsDbContext dbContext, IAccessPolicy 
     {
         var exam = await dbContext.Exams.SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) return null;
+        await EnsureTermOpenAsync(exam.CourseId, cancellationToken);
         var note = NormalizeNote(request.EvaluationNote);
         if (exam.ExamDate == request.ExamDate && exam.EvaluationNote == note) return ToResponse(exam);
         var previous = Describe(exam);
@@ -29,6 +30,15 @@ public sealed class ExamReportInfoService(SdsDbContext dbContext, IAccessPolicy 
         await auditLog.WriteAsync(AuditActions.ExamReportInfoSaved, "Exam", exam.Id, previous, Describe(exam), null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         return ToResponse(exam);
+    }
+
+    private async Task EnsureTermOpenAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        var status = await dbContext.Courses.AsNoTracking()
+            .Where(item => item.Id == courseId)
+            .Select(item => item.Term.Status)
+            .SingleAsync(cancellationToken);
+        if (status != TermStatus.Open) throw new InvalidOperationException("Kapalı ya da arşivlenmiş dönemdeki sınavın tarihi ve değerlendirme metni değiştirilemez.");
     }
 
     private static string? NormalizeNote(string? value)

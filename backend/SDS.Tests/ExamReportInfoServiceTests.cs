@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Reports;
 using SDS.Application.Security;
+using SDS.Domain.Entities;
 using SDS.Infrastructure.Services;
 using Xunit;
 
@@ -62,6 +63,25 @@ public sealed class ExamReportInfoServiceTests
         Assert.Null(await service.GetAsync(fixture.ExamId, default));
         Assert.Null(await service.SaveAsync(fixture.ExamId, new SaveExamReportInfoRequest { EvaluationNote = "x" }, default));
         Assert.False(await fixture.Context.Exams.AnyAsync(item => item.Id == fixture.ExamId && item.EvaluationNote != null));
+    }
+
+    [Theory]
+    [InlineData(TermStatus.Closed)]
+    [InlineData(TermStatus.Archived)]
+    public async Task KK7_Y6_12_ReportInfoIsLockedInClosedTerm(TermStatus status)
+    {
+        await using var fixture = await TermPolicyFixture.CreateAsync();
+        var examId = await fixture.CompleteExamAsync(fixture.CourseId, ExamType.Midterm, ("111111111", 80m));
+        var service = new ExamReportInfoService(fixture.Context, new AccessPolicy(fixture.Context, fixture.Dean), new AuditLog(fixture.Context, fixture.Dean));
+        await service.SaveAsync(examId, new SaveExamReportInfoRequest { EvaluationNote = "İlk metin" }, default);
+        await fixture.SetTermStatusAsync(fixture.TermId, status);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveAsync(examId, new SaveExamReportInfoRequest { EvaluationNote = "Sonradan", ExamDate = new DateOnly(2026, 11, 20) }, default));
+
+        var stored = await service.GetAsync(examId, default);
+        Assert.Equal("İlk metin", stored!.EvaluationNote);
+        Assert.Null(stored.ExamDate);
+        Assert.Equal(1, await fixture.Context.AuditEntries.CountAsync(item => item.Action == AuditActions.ExamReportInfoSaved));
     }
 
     private static ExamReportInfoService Service(ScoringFixture fixture, ICurrentUser user)
