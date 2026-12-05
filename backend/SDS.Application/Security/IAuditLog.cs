@@ -44,6 +44,7 @@ public static class AuditActions
     public const string CourseUpdated = "CourseUpdated";
     public const string AssessmentPlanChanged = "AssessmentPlanChanged";
     public const string ExamCompleted = "ExamCompleted";
+    public const string ExamReportInfoSaved = "ExamReportInfoSaved";
     public const string CoordinatorLinked = "CoordinatorLinked";
     public const string LearningOutcomeAdded = "LearningOutcomeAdded";
     public const string OutcomeSetVersionChanged = "OutcomeSetVersionChanged";

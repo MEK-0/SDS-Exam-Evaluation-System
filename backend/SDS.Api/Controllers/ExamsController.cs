@@ -20,7 +20,7 @@ namespace SDS.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api")]
-public sealed class ExamsController(IExamService examService, IStudentDataImportService importService, IAnswerKeyService answerKeyService, IStudentMatchingService matchingService, IGradeService gradeService, ILearningOutcomeService learningOutcomeService, IAnalysisService analysisService, IOpenEndedService openEndedService, ITermAnalysisService termAnalysisService, ICancellationSuggestionService cancellationSuggestionService) : ControllerBase
+public sealed class ExamsController(IExamService examService, IStudentDataImportService importService, IAnswerKeyService answerKeyService, IStudentMatchingService matchingService, IGradeService gradeService, ILearningOutcomeService learningOutcomeService, IAnalysisService analysisService, IOpenEndedService openEndedService, ITermAnalysisService termAnalysisService, ICancellationSuggestionService cancellationSuggestionService, IExamReportInfoService examReportInfoService) : ControllerBase
 {
     [HttpGet("courses/{courseId:guid}/exams")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ExamResponse>>>> GetCourseExams(Guid courseId, CancellationToken cancellationToken)
@@ -432,6 +432,13 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     {
         var response = await gradeService.ExportAsync(examId, ReportFormats.Parse(format), cancellationToken);
         return Download(response, "Sınav bulunamadı veya erişim yetkiniz yok.");
+    }
+
+    [HttpGet("exams/{examId:guid}/report-info")]
+    public async Task<ActionResult<ApiResponse<ExamReportInfoResponse>>> GetReportInfo(Guid examId, CancellationToken cancellationToken)
+    {
+        var response = await examReportInfoService.GetAsync(examId, cancellationToken);
+        return response is null ? NotFound(ApiResponse<ExamReportInfoResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<ExamReportInfoResponse>.Ok(response));
     }
 
     private IActionResult Download(ReportFile? file, string notFoundMessage)
