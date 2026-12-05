@@ -1,8 +1,9 @@
 // Bir raporu PDF, Excel ve Word olarak indirme düğmelerini ve indirme hatasını sunar.
 import { Download } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { useDownloadReport } from '../../hooks/useExams';
-import type { ReportFormat, ReportTarget } from '../../types/api';
+import type { ReportDownloadParams, ReportFormat, ReportTarget } from '../../types/api';
 import { downloadBlob } from '../exams/downloadBlob';
 
 const FORMATS: Array<{ format: ReportFormat; label: string }> = [
@@ -11,14 +12,33 @@ const FORMATS: Array<{ format: ReportFormat; label: string }> = [
   { format: 'docx', label: 'Word İndir' },
 ];
 
-export function ReportDownloads({ target, id }: { target: ReportTarget; id: string }) {
+interface ReportDownloadsProps {
+  target: ReportTarget;
+  id: string;
+  params?: ReportDownloadParams;
+  anonymousDefault?: boolean;
+}
+
+export function ReportDownloads({ target, id, params, anonymousDefault }: ReportDownloadsProps) {
   const download = useDownloadReport();
+  const canHide = anonymousDefault !== undefined;
+  const [anonymous, setAnonymous] = useState(anonymousDefault ?? false);
   const start = (format: ReportFormat) => {
-    download.mutate({ target, id, format }, { onSuccess: file => downloadBlob(file.blob, file.fileName) });
+    const query = canHide ? { ...params, anonymous } : params;
+    download.mutate({ target, id, format, params: query }, { onSuccess: file => downloadBlob(file.blob, file.fileName) });
   };
 
   return (
     <div className="grid gap-2 print:hidden">
+      {canHide && (
+        <div>
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+            <input type="checkbox" className="h-4 w-4 accent-brand-500" checked={anonymous} onChange={event => setAnonymous(event.target.checked)} />
+            Kimlik bilgilerini gizle
+          </label>
+          <p className="mt-1 text-xs text-slate-500">Yalnız indirilen dosyada uygulanır; ekranlarda kimlik bilgileri görünmeye devam eder.</p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {FORMATS.map(item => (
           <Button key={item.format} variant="secondary" onClick={() => start(item.format)} disabled={download.isPending}>

@@ -10,3 +10,7 @@ export function formatPercent(value: number | null | undefined, empty = '—'): 
 }
 
 export const INSUFFICIENT_DATA = 'Yetersiz veri';
+
+export function formatDate(value: string | null | undefined, empty = '—'): string {
+  return value ? value.split('-').reverse().join('.') : empty;
+}

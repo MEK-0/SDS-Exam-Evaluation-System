@@ -16,7 +16,7 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
   const canManage = canAccessManagement(user);
   const items = breadcrumbs.length ? breadcrumbs : [{ label: location.pathname === '/dashboard' ? 'Ana Sayfa' : 'SDS' }];
   const resolvedItems = items;
-  const navLinks = [{ to: '/dashboard', label: 'Ders Panosu' }, { to: '/soru-bankasi', label: 'Soru Bankası' }, ...(canManage ? [{ to: '/yonetim', label: 'Yönetim Paneli' }] : [])];
+  const navLinks = [{ to: '/dashboard', label: 'Ders Panosu' }, { to: '/soru-bankasi', label: 'Soru Bankası' }, ...(canManage ? [{ to: '/raporlar', label: 'Kurum Raporları' }, { to: '/yonetim', label: 'Yönetim Paneli' }] : [])];
 
   function logout() {
     authStore.clear();

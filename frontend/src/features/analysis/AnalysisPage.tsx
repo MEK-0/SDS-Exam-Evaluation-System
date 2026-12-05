@@ -1,5 +1,5 @@
 /* Gerçek sınav verileriyle başarı analiz raporunu sunar. */
-import { Printer, RefreshCw } from 'lucide-react';
+import { FileStack, Printer, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -21,7 +21,7 @@ import { StudentPerformanceCard } from './StudentPerformanceCard';
 import { SummaryCards } from './SummaryCards';
 
 export function AnalysisPage() {
-  const { examId = '', courseId = '' } = useParams();
+  const { examId = '', courseId = '', examType = '' } = useParams();
   const navigate = useNavigate();
   const [studentId, setStudentId] = useState('');
   const analysis = useAnalysis(examId, studentId || undefined);
@@ -47,6 +47,9 @@ export function AnalysisPage() {
         </div>
         <div className="flex flex-wrap items-start gap-2 print:hidden">
           <Button variant="secondary" onClick={() => window.print()}><Printer size={16} /> Yazdır</Button>
+          <Button variant="secondary" onClick={() => navigate(`/course/${courseId}/exam/${examType}/sample-papers/${examId}`)}>
+            <FileStack size={16} /> Örnek Kâğıtlar
+          </Button>
           <ReportDownloads target="analysis" id={examId} />
         </div>
       </div>

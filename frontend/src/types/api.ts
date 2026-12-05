@@ -213,7 +213,12 @@ export interface OpenEndedDistribution { questionNumber: number; maximumPoints: 
 export interface ExamReportInfo { examId: string; examDate: string | null; evaluationNote: string | null; isLocked?: boolean; }
 export interface SaveExamReportInfoInput { examDate: string | null; evaluationNote: string | null; }
 export type ReportFormat = 'xlsx' | 'pdf' | 'docx';
-export type ReportTarget = 'analysis' | 'grades' | 'term' | 'comparison';
+export type ReportTarget = 'analysis' | 'grades' | 'term' | 'comparison' | 'student' | 'outcomes' | 'samplePapers' | 'department' | 'faculty' | 'courseFile';
+export interface ReportDownloadParams {
+  studentNumber?: string;
+  termId?: string;
+  anonymous?: boolean;
+}
 export interface DownloadedReport { blob: Blob; fileName: string; }
 export interface AnalysisResponse { summary: AnalysisSummary; general: AnalysisGeneral; students: AnalysisStudent[]; selectedStudent: AnalysisStudentDetail | null; scoreDistribution: ScoreDistribution[]; questions: QuestionAnalysis[]; choices: ChoiceDistribution[]; learningOutcomes: LearningOutcomeAnalysis[]; letterDistribution?: LetterCount[] | null; scoreRanges?: ScoreRange[] | null; openEndedDistributions?: OpenEndedDistribution[] | null; }
 export interface OpenEndedSettings { examId: string; questionCount: number; maximumScore: number; updatedAt: string; questionPoints?: number[] | null; }
@@ -554,3 +559,153 @@ export interface QuestionBankResponse {
   courses: QuestionBankCourse[];
   outcomes: QuestionBankOutcome[];
 }
+export interface ReportStudentOption { studentNumber: string; studentName: string; }
+export interface StudentExamLine {
+  examId: string;
+  examType: ExamType;
+  examTypeName: string;
+  examDate: string | null;
+  status: string;
+  score: number | null;
+}
+export interface StudentComponentLine { component: ExamType; componentName: string; weight: number; score: number | null; }
+export interface StudentOutcomeLine {
+  outcomeId: string;
+  code: string;
+  versionNo: number;
+  description: string;
+  successRate: number | null;
+  earnedPoints: number;
+  distributedPoints: number;
+  status: string;
+}
+export interface StudentReport {
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  termName: string;
+  studentNumber: string;
+  studentName: string;
+  exams: StudentExamLine[];
+  term: TermStudent | null;
+  components: StudentComponentLine[];
+  termMessage: string | null;
+  isFrozen: boolean;
+  freezeNotice: string | null;
+  outcomeSuccessThreshold: number;
+  outcomes: StudentOutcomeLine[];
+}
+export interface OutcomeMeasuringQuestion {
+  examId: string;
+  examType: ExamType;
+  examTypeName: string;
+  questionNumber: number;
+  points: number;
+  sharePercent: number;
+  isExcluded: boolean;
+  successRate: number | null;
+}
+export interface CourseOutcomeLine extends StudentOutcomeLine { questions: OutcomeMeasuringQuestion[]; }
+export interface CourseOutcomeReport {
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  termName: string;
+  outcomeSuccessThreshold: number;
+  outcomes: CourseOutcomeLine[];
+  notice: string | null;
+}
+export interface SampleAnswer {
+  questionNumber: number;
+  studentAnswer: string | null;
+  correctAnswer: string | null;
+  points: number | null;
+  maximumPoints: number | null;
+  note: string | null;
+}
+export interface SamplePaper {
+  level: string;
+  studentNumber: string;
+  studentName: string;
+  bookletCode: string | null;
+  score: number;
+  answers: SampleAnswer[];
+}
+export interface SamplePapers {
+  examId: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  examType: ExamType;
+  examTypeName: string;
+  examDate: string | null;
+  papers: SamplePaper[];
+  message: string | null;
+}
+export interface CourseSummaryLine {
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  studentCount: number;
+  participatingStudents: number | null;
+  average: number | null;
+  passedCount: number | null;
+  passRate: number | null;
+  isComplete: boolean;
+  completionStatus: string;
+  isFrozen: boolean;
+  note: string | null;
+}
+export interface ReportTotals {
+  courseCount: number;
+  completedCourseCount: number;
+  studentCount: number;
+  participatingStudents: number;
+  average: number | null;
+  passedCount: number;
+  passRate: number | null;
+}
+export interface DepartmentReport {
+  departmentId: string;
+  departmentName: string;
+  facultyName: string;
+  termId: string;
+  termName: string;
+  termStatus: TermStatus;
+  courses: CourseSummaryLine[];
+  totals: ReportTotals;
+}
+export interface DepartmentSummaryLine { departmentId: string; departmentName: string; totals: ReportTotals; }
+export interface FacultyReport {
+  facultyId: string;
+  facultyName: string;
+  termId: string;
+  termName: string;
+  termStatus: TermStatus;
+  departments: DepartmentSummaryLine[];
+  totals: ReportTotals;
+}
+export interface OutcomeTermComparisonLine {
+  outcomeId: string;
+  code: string;
+  versionNo: number;
+  description: string;
+  previousSuccessRate: number | null;
+  currentSuccessRate: number | null;
+}
+export interface PreviousTermEvaluation {
+  courseId: string;
+  termName: string;
+  measures: string | null;
+  outcomes: OutcomeTermComparisonLine[];
+}
+export interface CourseEvaluation {
+  courseId: string;
+  termName: string;
+  evaluation: string | null;
+  measures: string | null;
+  isLocked: boolean;
+  canEdit: boolean;
+  previous: PreviousTermEvaluation | null;
+}
+export interface SaveCourseEvaluationInput { evaluation: string | null; measures: string | null; }

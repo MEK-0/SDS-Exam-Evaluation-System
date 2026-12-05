@@ -11,6 +11,7 @@ import { formatWeight } from '../courses/assessmentPlan';
 import { formatNumber, formatPercent } from './formatNumber';
 import { FrozenTermNotice } from './FrozenTermNotice';
 import { ReportDownloads } from './ReportDownloads';
+import { CourseReportLinks } from '../reports/CourseReportLinks';
 import { buildTermColumns, componentAverages, formatScore } from './termReportColumns';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
 
@@ -40,6 +41,9 @@ export function TermAnalysisPage() {
           <Button onClick={() => query.refetch()}>Tekrar Dene</Button>
           <Button variant="secondary" onClick={() => navigate(`/course/${courseId}/term-comparison`)}>Dönemleri Karşılaştır</Button>
         </div>
+        <div className="mt-4">
+          <CourseReportLinks courseId={courseId} />
+        </div>
       </Card>
     );
   }
@@ -65,6 +69,7 @@ export function TermAnalysisPage() {
           <ReportDownloads target="term" id={courseId} />
         </div>
       </div>
+      <CourseReportLinks courseId={courseId} />
       <FrozenTermNotice courseId={courseId} isFrozen={query.data.isFrozen} freezeNotice={query.data.freezeNotice} />
       {query.data.outcomeNotice && <p role="note" className="rounded-lg border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">{query.data.outcomeNotice.message}</p>}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

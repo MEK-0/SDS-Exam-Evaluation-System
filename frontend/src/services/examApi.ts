@@ -1,6 +1,6 @@
 /* Sınav taslağı API çağrılarını sunar. */
 import { apiClient } from './apiClient';
-import type { CancellationSuggestionsResponse, ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse, AnswerKeyVersion, SaveOpenEndedSettingsInput, QuestionScoreSheet, SaveQuestionScoresInput, DownloadedReport, ExamReportInfo, ReportFormat, ReportTarget, SaveExamReportInfoInput } from '../types/api';
+import type { CancellationSuggestionsResponse, ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse, AnswerKeyVersion, SaveOpenEndedSettingsInput, QuestionScoreSheet, SaveQuestionScoresInput, DownloadedReport, ReportDownloadParams, ExamReportInfo, ReportFormat, ReportTarget, SaveExamReportInfoInput } from '../types/api';
 import { readServerMessage } from './apiError';
 import { readFileName } from './contentDisposition';
 
@@ -125,12 +125,18 @@ const REPORTS: Record<ReportTarget, { path: (id: string) => string; fallbackName
   grades: { path: id => `/exams/${id}/grades/export`, fallbackName: 'not-listesi' },
   term: { path: id => `/courses/${id}/term-analysis/export`, fallbackName: 'donem-degerlendirme' },
   comparison: { path: id => `/catalog/courses/${id}/term-comparison/export`, fallbackName: 'donem-karsilastirma' },
+  student: { path: id => `/courses/${id}/reports/student/export`, fallbackName: 'ogrenci-raporu' },
+  outcomes: { path: id => `/courses/${id}/reports/outcomes/export`, fallbackName: 'ogrenme-ciktisi-raporu' },
+  samplePapers: { path: id => `/exams/${id}/reports/sample-papers/export`, fallbackName: 'ornek-kagitlar' },
+  department: { path: id => `/reports/departments/${id}/export`, fallbackName: 'bolum-raporu' },
+  faculty: { path: id => `/reports/faculties/${id}/export`, fallbackName: 'fakulte-raporu' },
+  courseFile: { path: id => `/courses/${id}/course-file/export`, fallbackName: 'ders-degerlendirme-dosyasi' },
 };
 
-export async function downloadReport(target: ReportTarget, id: string, format: ReportFormat): Promise<DownloadedReport> {
+export async function downloadReport(target: ReportTarget, id: string, format: ReportFormat, params: ReportDownloadParams = {}): Promise<DownloadedReport> {
   const report = REPORTS[target];
   try {
-    const response = await apiClient.get<Blob>(report.path(id), { params: { format }, responseType: 'blob' });
+    const response = await apiClient.get<Blob>(report.path(id), { params: { format, ...params }, responseType: 'blob' });
     const fileName = readFileName(response.headers['content-disposition']) ?? `${report.fallbackName}.${format}`;
     return { blob: response.data, fileName };
   } catch (error) {

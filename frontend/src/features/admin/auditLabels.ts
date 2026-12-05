@@ -20,6 +20,7 @@ export const ACTION_LABELS: Record<string, string> = {
   UserUpdated: 'Kullanıcı güncellendi',
   CourseCreated: 'Ders oluşturuldu',
   CourseUpdated: 'Ders güncellendi',
+  CourseEvaluationSaved: 'Ders değerlendirmesi kaydedildi',
   CoordinatorLinked: 'Koordinatör hesabı derslere bağlandı',
   LearningOutcomeAdded: 'Öğrenme çıktısı eklendi',
   OutcomeSetVersionChanged: 'Öğrenme çıktısı sürümü değişti',
