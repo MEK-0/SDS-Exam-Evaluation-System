@@ -1,4 +1,5 @@
 // Not hesaplama, düzeltme ve proje notu işlemlerinin API modellerini tanımlar.
+using SDS.Application.Reports;
 using SDS.Domain.Entities;
 
 namespace SDS.Application.Grades;
@@ -32,4 +33,5 @@ public interface IGradeService
     Task<GradesResponse?> AddBonusAsync(Guid examId, BonusRequest request, CancellationToken cancellationToken);
     Task<ProjectGradeImportResponse?> ImportProjectGradesAsync(Guid examId, Stream content, string fileName, CancellationToken cancellationToken);
     Task<GradeSummaryResponse?> GetSummaryAsync(Guid examId, CancellationToken cancellationToken);
+    Task<ReportFile?> ExportAsync(Guid examId, ReportFormat format, CancellationToken cancellationToken);
 }

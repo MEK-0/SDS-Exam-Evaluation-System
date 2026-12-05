@@ -1,4 +1,5 @@
 // Dönem değerlendirme raporunun API modellerini ve hesaplama sözleşmesini tanımlar.
+using SDS.Application.Reports;
 using SDS.Domain.Entities;
 
 namespace SDS.Application.TermAnalysis;
@@ -15,4 +16,5 @@ public interface ITermAnalysisService
 {
     Task<TermAnalysisResponse?> GetAsync(Guid courseId, CancellationToken cancellationToken);
     Task<byte[]?> ExportAsync(Guid courseId, CancellationToken cancellationToken);
+    Task<ReportFile?> ExportAsync(Guid courseId, ReportFormat format, CancellationToken cancellationToken);
 }

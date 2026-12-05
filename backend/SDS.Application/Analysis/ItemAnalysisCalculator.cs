@@ -21,7 +21,8 @@ public sealed record ItemStatistics(
     decimal? Difficulty,
     int? DifficultyLevel,
     decimal? Discrimination,
-    string? DiscriminationNote);
+    string? DiscriminationNote,
+    decimal? AverageEarned);
 
 public sealed record ItemGroups(IReadOnlyList<ItemResponseInput> Upper, IReadOnlyList<ItemResponseInput> Lower);
 
@@ -53,7 +54,8 @@ public static class ItemAnalysisCalculator
             AnalysisRounding.Round(difficulty),
             DifficultyLevel(difficulty),
             AnalysisRounding.Round(discrimination),
-            discrimination is null ? InsufficientData : null);
+            discrimination is null ? InsufficientData : null,
+            count == 0 ? null : AnalysisRounding.Round(responses.Average(item => item.Earned)));
     }
 
     public static ItemGroups? Groups(IReadOnlyCollection<ItemResponseInput> responses)

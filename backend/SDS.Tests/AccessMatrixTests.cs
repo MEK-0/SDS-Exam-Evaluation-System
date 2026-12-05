@@ -17,6 +17,7 @@ using SDS.Application.Grades;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.OpenEnded;
 using SDS.Application.QuestionPapers;
+using SDS.Application.Reports;
 using SDS.Application.Organization;
 using SDS.Application.Admin;
 using SDS.Application.Audit;
@@ -83,6 +84,9 @@ public sealed class AccessMatrixTests
         Probe.Of("QuestionPaperService", "Onay", EditCourse, async (f, r) => await Rig.QuestionPapers(f, r).ApproveAsync(f.ExamId, await AddQuestionPaperAsync(f), new ApproveQuestionPaperRequest(), default)),
         Probe.Of("AnalysisService", "Okuma", ReadCourse, (f, r) => Rig.Analysis(f, r).GetAsync(f.ExamId, null, default)),
         Probe.Of("TermAnalysisService", "Okuma", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).GetAsync(f.CourseId, default)),
+        Probe.Of("AnalysisService", "Rapor indirme", ReadCourse, (f, r) => Rig.Analysis(f, r).ExportAsync(f.ExamId, ReportFormat.Pdf, default)),
+        Probe.Of("GradeService", "Not listesi indirme", ReadCourse, (f, r) => Rig.Grades(f, r).ExportAsync(f.ExamId, ReportFormat.Docx, default)),
+        Probe.Of("TermAnalysisService", "Rapor indirme", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).ExportAsync(f.CourseId, ReportFormat.Pdf, default)),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Kopyalama", AnyDean, (f, r) => Rig.Templates(f, r).CopyAsync(f.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
         Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),

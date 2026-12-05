@@ -1,13 +1,14 @@
-// Sınav sonuçlarını gerçek verilerden analiz eder ve Excel raporu üretir.
-using ClosedXML.Excel;
+// Sınav sonuçlarını gerçek verilerden analiz eder ve sınav raporunu üretir.
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Analysis;
 using SDS.Application.Grades;
 using SDS.Application.GradingPolicies;
 using SDS.Application.Imports;
+using SDS.Application.Reports;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
+using SDS.Infrastructure.Reports;
 
 namespace SDS.Infrastructure.Services;
 
@@ -24,42 +25,34 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
 
     public async Task<byte[]?> ExportAsync(Guid examId, CancellationToken cancellationToken)
     {
+        var file = await ExportAsync(examId, ReportFormat.Xlsx, cancellationToken);
+        return file?.Content;
+    }
+
+    public async Task<ReportFile?> ExportAsync(Guid examId, ReportFormat format, CancellationToken cancellationToken)
+    {
         var data = await LoadAsync(examId, cancellationToken);
         if (data is null) return null;
-        var analysis = Build(data, null);
-        using var workbook = new XLWorkbook();
-        var general = workbook.Worksheets.Add("Genel Bilgiler");
-        general.Cell(1, 1).Value = "Sınav Başarı Analiz Raporu";
-        general.Cell(3, 1).Value = "Ders"; general.Cell(3, 2).Value = $"{analysis.General.CourseCode} — {analysis.General.CourseName}";
-        general.Cell(4, 1).Value = "Sınav Türü"; general.Cell(4, 2).Value = analysis.General.ExamType;
-        general.Cell(5, 1).Value = "Sınav Formatı"; general.Cell(5, 2).Value = analysis.General.ExamFormat;
-        general.Cell(6, 1).Value = "Soru Sayısı"; general.Cell(6, 2).Value = analysis.General.QuestionCount;
-        general.Cell(7, 1).Value = "Maks. Puan"; general.Cell(7, 2).Value = analysis.General.MaximumScore;
-        general.Cell(9, 1).Value = "İstatistik"; general.Cell(9, 2).Value = "Değer";
-        var summaryRows = new[] { ("Toplam Öğrenci", analysis.Summary.TotalStudents.ToString()), ("Sınava Katılan", analysis.Summary.ParticipatingStudents.ToString()), ("Ortalama Puan", Format(analysis.Summary.Average)), ("Medyan", Format(analysis.Summary.Median)), ("Standart Sapma", Format(analysis.Summary.StandardDeviation)), ("Min / Maks", $"{Format(analysis.Summary.Minimum)} / {Format(analysis.Summary.Maximum)}") };
-        for (var index = 0; index < summaryRows.Length; index++) { general.Cell(10 + index, 1).Value = summaryRows[index].Item1; general.Cell(10 + index, 2).Value = summaryRows[index].Item2; }
-        var students = workbook.Worksheets.Add("Öğrenci Sonuçları");
-        WriteHeader(students, new[] { "Öğrenci Numarası", "Ad Soyad", "Durum", "Puan" });
-        for (var index = 0; index < analysis.Students.Count; index++) { var row = analysis.Students.ElementAt(index); students.Cell(index + 2, 1).SetValue(row.StudentNumber).Style.NumberFormat.Format = "@"; students.Cell(index + 2, 2).Value = row.StudentName; students.Cell(index + 2, 3).Value = row.Status; if (row.Score.HasValue) students.Cell(index + 2, 4).Value = row.Score.Value; }
-        var questions = workbook.Worksheets.Add("Soru Analizi");
-        WriteHeader(questions, new[] { "Soru", "Başarı Oranı", "Doğru", "Katılan" });
-        for (var index = 0; index < analysis.Questions.Count; index++) { var row = analysis.Questions.ElementAt(index); questions.Cell(index + 2, 1).Value = row.QuestionNumber; questions.Cell(index + 2, 2).Value = row.SuccessRate / 100m; questions.Cell(index + 2, 2).Style.NumberFormat.Format = "0.00%"; questions.Cell(index + 2, 3).Value = row.CorrectCount; questions.Cell(index + 2, 4).Value = row.ParticipatingCount; }
-        if (analysis.Questions.Any(item => item.MaximumPoints.HasValue))
-        {
-            questions.Cell(1, 5).Value = "Azami Puan";
-            questions.Cell(1, 6).Value = "Ortalama Puan";
-            for (var index = 0; index < analysis.Questions.Count; index++)
-            {
-                var row = analysis.Questions.ElementAt(index);
-                if (row.MaximumPoints.HasValue) questions.Cell(index + 2, 5).Value = row.MaximumPoints.Value;
-                if (row.AverageScore.HasValue) questions.Cell(index + 2, 6).Value = row.AverageScore.Value;
-            }
-        }
-        var outcomes = workbook.Worksheets.Add("Öğrenme Çıktıları");
-        WriteHeader(outcomes, new[] { "#", "Öğrenme Çıktısı", "Eşleşen Sorular", "Başarı Oranı", "Dağıtılan Puan" });
-        for (var index = 0; index < analysis.LearningOutcomes.Count; index++) { var row = analysis.LearningOutcomes.ElementAt(index); outcomes.Cell(index + 2, 1).Value = index + 1; outcomes.Cell(index + 2, 2).Value = row.Description; outcomes.Cell(index + 2, 3).Value = string.Join(", ", row.Shares.Select(FormatShare)); if (row.SuccessRate.HasValue) { outcomes.Cell(index + 2, 4).Value = row.SuccessRate.Value / 100m; outcomes.Cell(index + 2, 4).Style.NumberFormat.Format = "0.00%"; } outcomes.Cell(index + 2, 5).Value = row.DistributedPoints; outcomes.Cell(index + 2, 5).Style.NumberFormat.Format = "0.00"; }
-        foreach (var sheet in workbook.Worksheets) { sheet.Columns().AdjustToContents(); sheet.SheetView.FreezeRows(1); sheet.PageSetup.PageOrientation = XLPageOrientation.Landscape; sheet.PageSetup.FitToPages(1, 0); }
-        using var stream = new MemoryStream(); workbook.SaveAs(stream); return stream.ToArray();
+        var matches = data.Matches.Where(item => item.ImportedStudentId.HasValue).ToDictionary(item => item.ImportedStudentId!.Value);
+        var graded = data.Results.Where(item => item.Status == GradeStatus.Graded && item.ReportedScore.HasValue).ToList();
+        var responses = BuildQuestions(data, graded, matches).ToDictionary(item => item.Row.QuestionNumber, item => item.Responses);
+        var course = await ReportCourseReader.ReadAsync(dbContext, data.Exam.CourseId, cancellationToken);
+        var input = new ExamReportInput(
+            course,
+            Build(data, null),
+            data.AnswerKey.Questions
+                .OrderBy(item => item.CanonicalQuestionNumber)
+                .Select(item => new ReportExamQuestion(item.CanonicalQuestionNumber, item.Points))
+                .ToList(),
+            responses,
+            data.AnswerKey.Booklets.Count,
+            data.Exam.ExamDate,
+            data.Exam.EvaluationNote,
+            ReportCourseReader.Today());
+        return new ReportFile(
+            ReportRenderer.Render(ExamReportBuilder.Build(input), format),
+            ReportFormats.ContentType(format),
+            ReportFormats.FileName(format, course.CourseCode, input.Analysis.General.ExamType, "sinav-analiz-raporu"));
     }
 
     private async Task<AnalysisData?> LoadAsync(Guid examId, CancellationToken cancellationToken)
@@ -129,7 +122,8 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
             graded.Count == 0 ? ItemAnalysisCalculator.InsufficientData : null,
             pass.PassedCount,
             ClassStatisticsCalculator.AverageExcludingLowScores(scores),
-            data.Policy.OutcomeSuccessThreshold);
+            data.Policy.OutcomeSuccessThreshold,
+            data.Results.Count(item => item.Status == GradeStatus.Absent));
         var questions = BuildQuestions(data, graded, matches);
         var questionRows = questions.Select(item => item.Row).ToList();
         var responses = questions.ToDictionary(item => item.Row.QuestionNumber, item => item.Responses);
@@ -203,6 +197,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
                 WrongRate = item.WrongRate,
                 BlankRate = item.BlankRate
             };
+            row = row with { Points = logical.Points, MeanPoints = logical.Points > 0 ? item.AverageEarned : null };
             rows.Add(new MeasuredQuestion(WithItemStatistics(row, item), responses));
         }
         return rows;
@@ -226,7 +221,11 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         var successRate = earned.Count == 0 ? 0 : AnalysisRounding.Round(earned.Sum() * 100m / (question.Points * earned.Count));
         var average = earned.Count == 0 ? (decimal?)null : AnalysisRounding.Round(earned.Average());
         var item = ItemAnalysisCalculator.Calculate(responses);
-        var row = new QuestionAnalysisResponse(question.CanonicalQuestionNumber, successRate, item.CorrectCount, earned.Count, question.Points, average);
+        var row = new QuestionAnalysisResponse(question.CanonicalQuestionNumber, successRate, item.CorrectCount, earned.Count, question.Points, average)
+        {
+            Points = question.Points,
+            MeanPoints = average
+        };
         return new MeasuredQuestion(WithItemStatistics(row, item), responses);
     }
 
@@ -333,11 +332,6 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
             : link.ExamQuestion.Status == ExamQuestionStatus.Cancelled;
     }
 
-    private static string FormatShare(OutcomeQuestionShareResponse share)
-    {
-        return share.SharePercent == 100m ? $"S{share.QuestionNumber}" : $"S{share.QuestionNumber} (%{share.SharePercent:0.##})";
-    }
-
     private static IReadOnlyCollection<ChoiceDistributionResponse> BuildChoices(AnalysisData data, IReadOnlyCollection<ExamResult> graded, IReadOnlyDictionary<Guid, StudentMatch> matches)
     {
         var output = new List<ChoiceDistributionResponse>();
@@ -431,9 +425,6 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     private static bool IsCorrect(string answer, string accepted) => !string.IsNullOrWhiteSpace(answer) && accepted.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(answer, StringComparer.OrdinalIgnoreCase);
     private static string ExamFormatText(EvaluationType type) => type switch { EvaluationType.MultipleChoice => "Çoktan Seçmeli", EvaluationType.OpenEnded => "Açık Uçlu", EvaluationType.Mixed => "Karma", _ => type.ToString() };
     private static string ExamTypeText(ExamType type) => ExamTypeCodes.GetDisplayName(type);
-    private static string Format(decimal? value) => value?.ToString("0.##") ?? "—";
-    private static void WriteHeader(IXLWorksheet sheet, IReadOnlyCollection<string> headers) { for (var index = 0; index < headers.Count; index++) sheet.Cell(1, index + 1).Value = headers.ElementAt(index); sheet.Row(1).Style.Font.Bold = true; }
-
     private sealed record AnalysisData(Exam Exam, ExamAnswerKey AnswerKey, IReadOnlyCollection<ImportedStudent> Students, IReadOnlyCollection<OpticalExamRecord> OpticalRecords, IReadOnlyCollection<StudentMatch> Matches, IReadOnlyCollection<ExamResult> Results, IReadOnlyCollection<QuestionLearningOutcome> Outcomes, ILookup<Guid, BookletQuestionMapping> Mappings, ILookup<Guid, StudentQuestionScore> QuestionScores, GradingPolicySnapshot Policy, IReadOnlyCollection<LearningOutcome> OutcomeSet, char BlankMark);
 
     private sealed record MeasuredQuestion(QuestionAnalysisResponse Row, IReadOnlyList<ItemResponseInput> Responses);

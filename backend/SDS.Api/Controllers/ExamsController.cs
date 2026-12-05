@@ -11,6 +11,7 @@ using SDS.Application.Matching;
 using SDS.Application.Grades;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.Analysis;
+using SDS.Application.Reports;
 using SDS.Application.OpenEnded;
 using SDS.Application.TermAnalysis;
 
@@ -36,10 +37,10 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpGet("courses/{courseId:guid}/term-analysis/export")]
-    public async Task<IActionResult> ExportTermAnalysis(Guid courseId, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportTermAnalysis(Guid courseId, CancellationToken cancellationToken, [FromQuery] string? format = null)
     {
-        var response = await termAnalysisService.ExportAsync(courseId, cancellationToken);
-        return response is null ? NotFound() : File(response, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "donem-degerlendirme.xlsx");
+        var response = await termAnalysisService.ExportAsync(courseId, ReportFormats.Parse(format), cancellationToken);
+        return Download(response, "Dönem verileri bulunamadı veya erişim yetkiniz yok.");
     }
 
     [HttpPost("courses/{courseId:guid}/exams")]
@@ -420,10 +421,24 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpGet("exams/{examId:guid}/analysis/export")]
-    public async Task<IActionResult> ExportAnalysis(Guid examId, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportAnalysis(Guid examId, CancellationToken cancellationToken, [FromQuery] string? format = null)
     {
-        var response = await analysisService.ExportAsync(examId, cancellationToken);
-        return response is null ? NotFound(ApiResponse<object>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : File(response, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "sinav-analiz-raporu.xlsx");
+        var response = await analysisService.ExportAsync(examId, ReportFormats.Parse(format), cancellationToken);
+        return Download(response, "Sınav bulunamadı veya erişim yetkiniz yok.");
+    }
+
+    [HttpGet("exams/{examId:guid}/grades/export")]
+    public async Task<IActionResult> ExportGrades(Guid examId, CancellationToken cancellationToken, [FromQuery] string? format = null)
+    {
+        var response = await gradeService.ExportAsync(examId, ReportFormats.Parse(format), cancellationToken);
+        return Download(response, "Sınav bulunamadı veya erişim yetkiniz yok.");
+    }
+
+    private IActionResult Download(ReportFile? file, string notFoundMessage)
+    {
+        return file is null
+            ? NotFound(ApiResponse<object>.Fail(notFoundMessage))
+            : File(file.Content, file.ContentType, file.FileName);
     }
 
     private static void ValidateFile(IFormFile? file, string extension, string label)
