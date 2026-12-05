@@ -96,7 +96,12 @@ public sealed class DevelopmentSeeder(
         dbContext.CourseStaff.Add(new CourseStaff { CourseId = courseId, UserId = userId, Kind = kind, AssignedByUserId = assignedByUserId, CreatedAt = DateTime.UtcNow });
     }
 
-    private string GetRequiredPassword(string key) => configuration[key] ?? throw new InvalidOperationException($"{key} yapılandırması bulunamadı.");
+    private string GetRequiredPassword(string key)
+    {
+        var password = configuration[key];
+        if (string.IsNullOrWhiteSpace(password)) throw new InvalidOperationException($"{key} yapılandırması bulunamadı.");
+        return password;
+    }
 
     private async Task<Guid> GetOrCreateDevelopmentTemplateVersionAsync(CancellationToken cancellationToken)
     {

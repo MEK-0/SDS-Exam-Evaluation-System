@@ -91,6 +91,7 @@ public static class DependencyInjection
         services.AddScoped<IDatabaseBackup, PostgresDatabaseBackup>();
         services.AddScoped<IDatabaseMigrator, EfDatabaseMigrator>();
         services.AddScoped<MigrationGuard>();
+        services.AddScoped<FirstAdminSeeder>();
         services.AddScoped<DatabaseInitializer>();
         services.AddScoped<BolognaDevelopmentSeeder>();
         services.AddScoped<DevelopmentSeeder>();
