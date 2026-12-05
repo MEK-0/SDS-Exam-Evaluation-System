@@ -15,6 +15,7 @@ using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Grades;
 using SDS.Application.LearningOutcomes;
+using SDS.Application.QuestionBank;
 using SDS.Application.OpenEnded;
 using SDS.Application.QuestionPapers;
 using SDS.Application.Reports;
@@ -91,6 +92,16 @@ public sealed class AccessMatrixTests
         Probe.Of("TermAnalysisService", "Rapor indirme", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).ExportAsync(f.CourseId, ReportFormat.Pdf, default)),
         Probe.Of("TermComparisonService", "Okuma", ReadCourse, async (f, r) => await Rig.Comparison(f, r).GetAsync(await CatalogCourseIdAsync(f), default)),
         Probe.Of("TermComparisonService", "Rapor indirme", ReadCourse, async (f, r) => await Rig.Comparison(f, r).ExportAsync(await CatalogCourseIdAsync(f), ReportFormat.Pdf, default)),
+        Probe.Of("QuestionBankService", "Okuma", ReadCourse, async (f, r) => await Rig.QuestionBank(f, r).GetAsync(new QuestionBankQuery { CatalogCourseId = await CatalogCourseIdAsync(f) }, default)),
+        Probe.Of("QuestionBankService", "Liste", ReadCourse, async (f, r) =>
+        {
+            var exam = await f.Context.Exams.SingleAsync(item => item.Id == f.ExamId);
+            exam.Status = ExamStatus.Completed;
+            await f.Context.SaveChangesAsync();
+            var catalogCourseId = await CatalogCourseIdAsync(f);
+            var response = await Rig.QuestionBank(f, r).GetAsync(new QuestionBankQuery(), default);
+            return response!.Courses.Any(item => item.CatalogCourseId == catalogCourseId) ? new object() : null;
+        }),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Kopyalama", AnyDean, (f, r) => Rig.Templates(f, r).CopyAsync(f.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
         Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),
@@ -184,7 +195,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(21, controlled.Count);
+        Assert.Equal(22, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -257,6 +268,8 @@ public sealed class AccessMatrixTests
         public static TermAnalysisService TermAnalysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
         public static TermComparisonService Comparison(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static QuestionBankService QuestionBank(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
         public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 

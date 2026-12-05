@@ -11,6 +11,7 @@ using SDS.Application.Coordinators;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Imports;
+using SDS.Application.QuestionBank;
 using SDS.Application.QuestionPapers;
 using SDS.Application.Reports;
 using SDS.Application.AnswerKeys;
@@ -79,6 +80,7 @@ public static class DependencyInjection
         services.AddScoped<TermResultFreezer>();
         services.AddScoped<ITermAnalysisService, TermAnalysisService>();
         services.AddScoped<ITermComparisonService, TermComparisonService>();
+        services.AddScoped<IQuestionBankService, QuestionBankService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IOpticalTemplateService, OpticalTemplateService>();
         services.AddScoped<OpticalTemplateSeeder>();
