@@ -31,3 +31,5 @@ PHASE_*.md
 *AGENT_INSTRUCTIONS*
 test-data/
 *.dump
+.demo/
+docs/sunum-ekranlari/

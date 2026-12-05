@@ -1,0 +1,16 @@
+# Demo katmanı: docker-compose.yml üzerine, "demo" profiliyle veri tohumlayan tek seferlik servis ekler.
+services:
+  demo-seed:
+    image: node:24-alpine
+    profiles: ["demo"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SDS_DEMO_ADMIN_USERNAME: ${Bootstrap__AdminUsername:-}
+      SDS_DEMO_BOOTSTRAP_PASSWORD: ${Bootstrap__AdminPassword:-}
+      SDS_DEMO_PASSWORD: ${SDS_DEMO_PASSWORD:-}
+    volumes:
+      - ./scripts/demo:/demo:ro
+      - ./test-data:/data:ro
+    command: ["node", "/demo/seed.mjs"]

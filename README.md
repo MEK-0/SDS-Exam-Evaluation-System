@@ -111,6 +111,21 @@ Demo verisi **yalnız Development ortamında** oluşturulur. Şifreler depoda tu
 
 `Bologna__SnapshotPath` ile bir Bologna kopyası verilirse koordinatör hesapları da açılır. Geçici şifreleri `Credentials__PasswordFile` ile belirtilen, git dışında tutulması gereken dosyaya yazılır.
 
+## Demo yığını ve sunum ekran turu
+
+`scripts/demo-baslat.sh`, normal kurulumdan ayrı bir `sds-demo` yığını kurar (`http://127.0.0.1:8088`) ve herkese açık API üzerinden anonim demo verisi yükler: Bologna kataloğu, arşivlenmiş bir önceki dönem ve güncel dönemde tamamlanmış sınavlar. Parolalar ilk çalıştırmada üretilip git dışındaki `.demo/vars` dosyasına yazılır. `--sifirla` yalnız demo yığınının verisini silip yeniden kurar.
+
+Betik, depoda bulunmayan `test-data/` altındaki yerel dosyaları ister: `bologna/bologna-bilgisayar-muhendisligi.json` ve `synthetic-exam-25/`.
+
+```bash
+scripts/demo-baslat.sh
+cd frontend
+npx playwright install chromium   # bir kez
+npm run sunum-ekranlari           # video için: npm run sunum-ekranlari -- --video
+```
+
+Ekran görüntüleri ve indirilen raporlar git dışındaki `docs/sunum-ekranlari/` klasörüne yazılır.
+
 ## Yedekleme ve geri yükleme
 
 ### Docker kurulumu
