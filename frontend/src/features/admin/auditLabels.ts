@@ -10,6 +10,7 @@ export const ACTION_LABELS: Record<string, string> = {
   DepartmentHeadAssigned: 'Bölüm başkanı atandı',
   DepartmentHeadRemoved: 'Bölüm başkanı kaldırıldı',
   TermStatusChanged: 'Dönem durumu değişti',
+  TermResultsRecalculated: 'Dönem sonuçları yeniden hesaplandı',
   LoginSucceeded: 'Başarılı giriş',
   LoginFailed: 'Başarısız giriş',
   PasswordChanged: 'Şifre değiştirildi',
@@ -79,6 +80,32 @@ export const TARGET_TYPE_LABELS: Record<string, string> = {
   Term: 'Dönem',
   User: 'Kullanıcı',
 };
+
+export interface AuditValues {
+  text: string;
+  items: string[];
+}
+
+export function describeAuditValues(action: string, oldValue: string | null, newValue: string | null): AuditValues {
+  if (action === 'GradedStudentsRemoved' && oldValue?.startsWith('GradedStudents=')) {
+    const [total, ...students] = oldValue.split(';').filter(part => part !== '');
+    return {
+      text: `${total.slice('GradedStudents='.length)} notlu öğrenci silindi`,
+      items: students.map(describeRemovedStudent),
+    };
+  }
+  if (action === 'TermResultsRecalculated' && newValue?.startsWith('ChangedStudents=')) {
+    return { text: `${newValue.slice('ChangedStudents='.length)} öğrencinin dönem sonucu değişti`, items: [] };
+  }
+  const previous = action === 'StudentMatchManual' && oldValue === 'Replaced' ? 'Önceki eşleştirme değiştirildi' : oldValue;
+  return { text: [previous, newValue].filter(value => value !== null && value !== '').join(' → '), items: [] };
+}
+
+function describeRemovedStudent(part: string): string {
+  const [studentNumber, score] = part.split('=');
+  if (score === undefined || score === '-') return `${studentNumber}: nihai not yok`;
+  return `${studentNumber}: ${score.replace('.', ',')}`;
+}
 
 export function actionLabel(action: string): string {
   return ACTION_LABELS[action] ?? action;

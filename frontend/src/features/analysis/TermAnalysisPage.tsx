@@ -57,7 +57,7 @@ export function TermAnalysisPage() {
         </div>
         <ReportDownloads target="term" id={courseId} />
       </div>
-      <FrozenTermNotice courseId={courseId} isFrozen={query.data.isFrozen} />
+      <FrozenTermNotice courseId={courseId} isFrozen={query.data.isFrozen} freezeNotice={query.data.freezeNotice} />
       {query.data.outcomeNotice && <p role="note" className="rounded-lg border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">{query.data.outcomeNotice.message}</p>}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Metric label="Toplam öğrenci" value={formatNumber(summary.totalStudents)} />

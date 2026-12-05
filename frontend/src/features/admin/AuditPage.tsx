@@ -7,7 +7,7 @@ import { ReasonField, validateReason } from '../../components/ui/ReasonField';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { useAuditEntries, useUndoAuditEntry } from '../../hooks/useAudit';
 import type { AuditEntry } from '../../types/api';
-import { ACTION_LABELS, TARGET_TYPE_LABELS, actionLabel, targetTypeLabel } from './auditLabels';
+import { ACTION_LABELS, TARGET_TYPE_LABELS, actionLabel, describeAuditValues, targetTypeLabel } from './auditLabels';
 import { ErrorText } from './ErrorText';
 
 const PAGE_SIZE = 25;
@@ -116,7 +116,7 @@ export function AuditPage() {
 }
 
 function AuditRow({ item, onUndo }: { item: AuditEntry; onUndo: () => void }) {
-  const values = [item.oldValue, item.newValue].filter(value => value !== null && value !== '').join(' → ');
+  const values = describeAuditValues(item.action, item.oldValue, item.newValue);
   const course = item.courseCode ? `${item.courseCode}${item.courseName ? ` · ${item.courseName}` : ''}` : '-';
   return (
     <tr className="border-t border-slate-100 align-top">
@@ -128,7 +128,14 @@ function AuditRow({ item, onUndo }: { item: AuditEntry; onUndo: () => void }) {
       </td>
       <td className="px-4 py-3">{targetTypeLabel(item.targetType)}</td>
       <td className="px-4 py-3">{course}</td>
-      <td className="px-4 py-3 text-slate-600">{values || '-'}</td>
+      <td className="px-4 py-3 text-slate-600">
+        {values.text || '-'}
+        {values.items.length > 0 ? (
+          <ul aria-label="Silinen notlar" className="mt-1 max-h-32 list-disc overflow-y-auto pl-4">
+            {values.items.map(value => <li key={value}>{value}</li>)}
+          </ul>
+        ) : null}
+      </td>
       <td className="px-4 py-3 text-slate-600">{item.reason ?? '-'}</td>
       <td className="px-4 py-3 text-right">
         {item.canUndo ? <Button variant="secondary" onClick={onUndo}>Geri Al</Button> : null}

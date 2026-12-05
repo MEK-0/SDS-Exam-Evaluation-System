@@ -77,4 +77,10 @@ describe('TermAnalysisPage', () => {
     await screen.findByText('Hiçbir sınava girmeyen');
     expect(metricValue('Hiçbir sınava girmeyen')).toHaveTextContent('-');
   });
+
+  it('K43_FrozenCourseWithoutStudentsShowsEmptyList', async () => {
+    vi.mocked(examApi.getTermAnalysis).mockResolvedValue({ ...report, students: [], isFrozen: true, methodVersion: 1 });
+    renderPage();
+    expect(await screen.findByText('Raporda öğrenci bulunmuyor.')).toBeInTheDocument();
+  });
 });
