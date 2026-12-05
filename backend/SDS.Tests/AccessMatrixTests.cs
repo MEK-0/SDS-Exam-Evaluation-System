@@ -89,6 +89,8 @@ public sealed class AccessMatrixTests
         Probe.Of("AnalysisService", "Rapor indirme", ReadCourse, (f, r) => Rig.Analysis(f, r).ExportAsync(f.ExamId, ReportFormat.Pdf, default)),
         Probe.Of("GradeService", "Not listesi indirme", ReadCourse, (f, r) => Rig.Grades(f, r).ExportAsync(f.ExamId, ReportFormat.Docx, default)),
         Probe.Of("TermAnalysisService", "Rapor indirme", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).ExportAsync(f.CourseId, ReportFormat.Pdf, default)),
+        Probe.Of("TermComparisonService", "Okuma", ReadCourse, async (f, r) => await Rig.Comparison(f, r).GetAsync(await CatalogCourseIdAsync(f), default)),
+        Probe.Of("TermComparisonService", "Rapor indirme", ReadCourse, async (f, r) => await Rig.Comparison(f, r).ExportAsync(await CatalogCourseIdAsync(f), ReportFormat.Pdf, default)),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Kopyalama", AnyDean, (f, r) => Rig.Templates(f, r).CopyAsync(f.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
         Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),
@@ -136,6 +138,11 @@ public sealed class AccessMatrixTests
         Probe.Of("AdminService", "Personel kaldırma", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).RemoveCourseAsync(f.NewcomerId, f.CourseId, default) ? new object() : null)
     ];
 
+    private static Task<Guid> CatalogCourseIdAsync(AccessFixture fixture)
+    {
+        return fixture.Context.Courses.Where(item => item.Id == fixture.CourseId).Select(item => item.CatalogCourseId).SingleAsync();
+    }
+
     private static async Task<Guid> AddQuestionPaperAsync(AccessFixture fixture)
     {
         var paper = new QuestionPaperVersion { Id = Guid.NewGuid(), ExamId = fixture.ExamId, VersionNo = 1, FileName = "soru.pdf", Format = QuestionPaperFormat.Pdf, SizeBytes = 1, Content = [1], IsParseable = true, UploadedAt = DateTime.UtcNow };
@@ -177,7 +184,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(20, controlled.Count);
+        Assert.Equal(21, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -248,6 +255,8 @@ public sealed class AccessMatrixTests
         public static ExamReportInfoService ReportInfo(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static TermAnalysisService TermAnalysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static TermComparisonService Comparison(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
         public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 

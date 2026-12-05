@@ -13,4 +13,6 @@ public static class ReportFormTemplate
     public static ReportFormDefinition GradeList { get; } = new("SINAV NOT LİSTESİ");
 
     public static ReportFormDefinition TermReport { get; } = new("DÖNEM DEĞERLENDİRME RAPORU");
+
+    public static ReportFormDefinition TermComparison { get; } = new("DÖNEM KARŞILAŞTIRMA RAPORU");
 }

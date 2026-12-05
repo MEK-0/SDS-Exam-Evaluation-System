@@ -18,13 +18,20 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
 {
     public async Task<TermComputation?> ComputeAsync(Guid courseId, CancellationToken cancellationToken)
     {
+        var (computation, unavailableReason) = await TryComputeAsync(courseId, cancellationToken);
+        if (unavailableReason is not null) throw new InvalidOperationException(unavailableReason);
+        return computation;
+    }
+
+    public async Task<(TermComputation? Computation, string? UnavailableReason)> TryComputeAsync(Guid courseId, CancellationToken cancellationToken)
+    {
         var rules = await LoadCurrentRulesAsync(courseId, cancellationToken);
-        if (rules is null) return null;
+        if (rules is null) return (null, null);
         var (policy, plan) = rules.Value;
         var data = await LoadAsync(courseId, cancellationToken);
         var missing = plan.Weights.MissingComponents(CompletedTypes(data), data.ProjectGrades.Count > 0);
-        if (missing.Count > 0) throw new InvalidOperationException($"Dönem değerlendirmesi için şu bileşenlerin sınavı tamamlanmalıdır: {string.Join(", ", missing.Select(ExamTypeCodes.GetDisplayName))}.");
-        return new TermComputation(BuildStudents(data, plan, policy.Thresholds, false), policy, plan);
+        if (missing.Count > 0) return (null, $"Dönem değerlendirmesi için şu bileşenlerin sınavı tamamlanmalıdır: {string.Join(", ", missing.Select(ExamTypeCodes.GetDisplayName))}.");
+        return (new TermComputation(BuildStudents(data, plan, policy.Thresholds, false), policy, plan), null);
     }
 
     public async Task<TermInspection?> InspectAsync(Guid courseId, CancellationToken cancellationToken)

@@ -30,6 +30,10 @@ public interface IAccessPolicy
     Task<IReadOnlyCollection<Guid>> GetManageableUserIdsAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyCollection<Guid>?> GetReadableCourseIdsAsync(CancellationToken cancellationToken);
+
+    Task<bool> CanReadCatalogCourseAsync(Guid catalogCourseId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyCollection<Guid>> GetReadableCatalogCourseIdsAsync(CancellationToken cancellationToken);
 }
 
 public sealed record ManagementScope(IReadOnlyCollection<Guid> DeanFacultyIds, IReadOnlyCollection<Guid> HeadDepartmentIds);

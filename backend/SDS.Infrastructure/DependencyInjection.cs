@@ -21,6 +21,7 @@ using SDS.Application.LearningOutcomes;
 using SDS.Application.Analysis;
 using SDS.Application.OpenEnded;
 using SDS.Application.TermAnalysis;
+using SDS.Application.TermComparison;
 using SDS.Application.Admin;
 using SDS.Application.Organization;
 using SDS.Application.OpticalTemplates;
@@ -77,6 +78,7 @@ public static class DependencyInjection
         services.AddScoped<IGradingPolicyReader, GradingPolicyReader>();
         services.AddScoped<TermResultFreezer>();
         services.AddScoped<ITermAnalysisService, TermAnalysisService>();
+        services.AddScoped<ITermComparisonService, TermComparisonService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IOpticalTemplateService, OpticalTemplateService>();
         services.AddScoped<OpticalTemplateSeeder>();

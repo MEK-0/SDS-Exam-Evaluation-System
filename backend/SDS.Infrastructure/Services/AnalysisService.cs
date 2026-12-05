@@ -59,6 +59,18 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     {
         var exam = await dbContext.Exams.AsNoTracking().Include(item => item.Course).SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken)) return null;
+        return await LoadDataAsync(exam, cancellationToken);
+    }
+
+    internal async Task<AnalysisResponse> BuildWithoutAccessCheckAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        var exam = await dbContext.Exams.AsNoTracking().Include(item => item.Course).SingleAsync(item => item.Id == examId, cancellationToken);
+        return Build(await LoadDataAsync(exam, cancellationToken), null);
+    }
+
+    private async Task<AnalysisData> LoadDataAsync(Exam exam, CancellationToken cancellationToken)
+    {
+        var examId = exam.Id;
         if (exam.Status != ExamStatus.Completed) throw new InvalidOperationException("Sınav tamamlanmadan analiz raporu görüntülenemez.");
         var answerKey = await dbContext.ExamAnswerKeys.AsNoTracking().Include(item => item.Questions).Include(item => item.Booklets).ThenInclude(item => item.Questions).ThenInclude(item => item.ExamQuestion).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
         var imports = await dbContext.ExamImports.AsNoTracking().Include(item => item.ImportedStudents).Include(item => item.OpticalExamRecords).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);

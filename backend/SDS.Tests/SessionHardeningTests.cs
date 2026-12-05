@@ -26,7 +26,7 @@ public sealed class SessionHardeningTests
     {
         await using var fixture = await AccessFixture.CreateAsync();
         var methods = typeof(IAccessPolicy).GetMethods();
-        Assert.Equal(14, methods.Length);
+        Assert.Equal(16, methods.Length);
         var active = await InvokeAllAsync(fixture, AccessRole.DeanWhoIsStaff, methods);
         Assert.Contains(true, active.Select(item => item.Allowed));
         await SetActiveAsync(fixture, AccessRole.DeanWhoIsStaff, false);

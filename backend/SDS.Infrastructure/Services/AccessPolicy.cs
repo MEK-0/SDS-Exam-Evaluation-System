@@ -153,6 +153,28 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<bool> CanReadCatalogCourseAsync(Guid catalogCourseId, CancellationToken cancellationToken)
+    {
+        var readable = await GetReadableCatalogCourseIdsAsync(cancellationToken);
+        return readable.Contains(catalogCourseId);
+    }
+
+    public async Task<IReadOnlyCollection<Guid>> GetReadableCatalogCourseIdsAsync(CancellationToken cancellationToken)
+    {
+        var userId = await GetActiveUserIdAsync(cancellationToken);
+        if (userId is null) return [];
+        var scope = await GetManagementScopeAsync(cancellationToken);
+        var deanFaculties = scope.DeanFacultyIds.ToList();
+        var headDepartments = scope.HeadDepartmentIds.ToList();
+        return await dbContext.CatalogCourses
+            .AsNoTracking()
+            .Where(item => item.Courses.Any(course => course.Staff.Any(staff => staff.UserId == userId.Value))
+                || deanFaculties.Contains(item.Department.FacultyId)
+                || headDepartments.Contains(item.DepartmentId))
+            .Select(item => item.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     private async Task<Guid?> GetActiveUserIdAsync(CancellationToken cancellationToken)
     {
         var userId = currentUser.Get().Id;
