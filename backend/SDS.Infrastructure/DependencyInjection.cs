@@ -81,6 +81,8 @@ public static class DependencyInjection
         services.AddScoped<ITermAnalysisService, TermAnalysisService>();
         services.AddScoped<ITermComparisonService, TermComparisonService>();
         services.AddScoped<IQuestionBankService, QuestionBankService>();
+        services.AddScoped<ICourseReportService, CourseReportService>();
+        services.AddScoped<IManagementReportService, ManagementReportService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IOpticalTemplateService, OpticalTemplateService>();
         services.AddScoped<OpticalTemplateSeeder>();

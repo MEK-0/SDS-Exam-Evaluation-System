@@ -119,12 +119,7 @@ public sealed class TermComparisonService(SdsDbContext dbContext, IAccessPolicy 
         foreach (var examId in mappedExamIds)
         {
             var response = await analysis.BuildWithoutAccessCheckAsync(examId, cancellationToken);
-            measures.AddRange(response.LearningOutcomes.Select(outcome => new ExamOutcomeMeasure(
-                outcome.Id,
-                outcome.SuccessRate,
-                (outcome.Contributions ?? [])
-                    .Where(item => !item.IsExcluded && item.SuccessRate.HasValue)
-                    .Sum(item => item.Points * item.SharePercent / 100m))));
+            measures.AddRange(OutcomeMeasures.From(response));
         }
 
         return measures;

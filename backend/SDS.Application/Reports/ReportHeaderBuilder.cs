@@ -33,6 +33,19 @@ public static class ReportHeaderBuilder
         return new ReportHeader(lines, fields);
     }
 
+    public static ReportHeader BuildInstitution(ReportFormDefinition form, string facultyName, string? departmentName)
+    {
+        var lines = new List<string>
+        {
+            ReportFormTemplate.Country,
+            ReportFormTemplate.University,
+            ReportCells.Upper(ReportCells.Clean(facultyName.Trim()))
+        };
+        if (departmentName is not null) lines.Add(DepartmentLine(departmentName));
+        lines.Add(form.FormName);
+        return new ReportHeader(lines, []);
+    }
+
     public static ReportTable CourseTable(ReportCourseInfo course, DateOnly reportDate, params (string Label, ReportCell Value)[] extra)
     {
         var rows = new List<(string Label, ReportCell Value)>

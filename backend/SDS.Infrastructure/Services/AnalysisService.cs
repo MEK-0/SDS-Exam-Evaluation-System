@@ -68,6 +68,16 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         return Build(await LoadDataAsync(exam, cancellationToken), null);
     }
 
+    internal async Task<ExamReading> ReadWithoutAccessCheckAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        var exam = await dbContext.Exams.AsNoTracking().Include(item => item.Course).SingleAsync(item => item.Id == examId, cancellationToken);
+        var data = await LoadDataAsync(exam, cancellationToken);
+        var matches = data.Matches.Where(item => item.ImportedStudentId.HasValue).ToDictionary(item => item.ImportedStudentId!.Value);
+        var graded = data.Results.Where(item => item.Status == GradeStatus.Graded && item.ReportedScore.HasValue).ToList();
+        var responses = BuildQuestions(data, graded, matches).ToDictionary(item => item.Row.QuestionNumber, item => item.Responses);
+        return new ExamReading(exam.Id, exam.ExamType, exam.ExamDate, exam.EvaluationNote, Build(data, null), responses, studentId => Build(data, studentId).SelectedStudent);
+    }
+
     private async Task<AnalysisData> LoadDataAsync(Exam exam, CancellationToken cancellationToken)
     {
         var examId = exam.Id;

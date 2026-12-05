@@ -102,6 +102,11 @@ public sealed class AccessMatrixTests
             var response = await Rig.QuestionBank(f, r).GetAsync(new QuestionBankQuery(), default);
             return response!.Courses.Any(item => item.CatalogCourseId == catalogCourseId) ? new object() : null;
         }),
+        Probe.Of("CourseReportService", "Okuma", ReadCourse, (f, r) => Rig.CourseReports(f, r).GetStudentsAsync(f.CourseId, default)),
+        Probe.Of("CourseReportService", "Çıktı raporu indirme", ReadCourse, (f, r) => Rig.CourseReports(f, r).ExportOutcomesAsync(f.CourseId, ReportFormat.Pdf, default)),
+        Probe.Of("CourseReportService", "Örnek kâğıt indirme", ReadCourse, (f, r) => Rig.CourseReports(f, r).ExportSamplePapersAsync(f.ExamId, ReportFormat.Xlsx, true, default)),
+        Probe.Of("ManagementReportService", "Bölüm raporu", ManagementOnlyScope, (f, r) => Rig.ManagementReports(f, r).ExportDepartmentAsync(f.OwnDepartmentId, f.TermId, ReportFormat.Xlsx, default)),
+        Probe.Of("ManagementReportService", "Fakülte raporu", DeanOnlyOwnFaculty, (f, r) => Rig.ManagementReports(f, r).ExportFacultyAsync(f.OwnFacultyId, f.TermId, ReportFormat.Xlsx, default)),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Kopyalama", AnyDean, (f, r) => Rig.Templates(f, r).CopyAsync(f.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
         Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),
@@ -195,7 +200,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(22, controlled.Count);
+        Assert.Equal(24, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -270,6 +275,10 @@ public sealed class AccessMatrixTests
         public static TermComparisonService Comparison(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
         public static QuestionBankService QuestionBank(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static CourseReportService CourseReports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static ManagementReportService ManagementReports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
         public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 

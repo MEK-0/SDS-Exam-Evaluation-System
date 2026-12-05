@@ -15,4 +15,14 @@ public static class ReportFormTemplate
     public static ReportFormDefinition TermReport { get; } = new("DÖNEM DEĞERLENDİRME RAPORU");
 
     public static ReportFormDefinition TermComparison { get; } = new("DÖNEM KARŞILAŞTIRMA RAPORU");
+
+    public static ReportFormDefinition StudentReport { get; } = new("ÖĞRENCİ DERS RAPORU");
+
+    public static ReportFormDefinition OutcomeReport { get; } = new("DERS ÖĞRENME ÇIKTISI RAPORU");
+
+    public static ReportFormDefinition SamplePapers { get; } = new("ÖRNEK SINAV KÂĞITLARI");
+
+    public static ReportFormDefinition DepartmentReport { get; } = new("BÖLÜM DÖNEM RAPORU");
+
+    public static ReportFormDefinition FacultyReport { get; } = new("FAKÜLTE DÖNEM RAPORU");
 }
