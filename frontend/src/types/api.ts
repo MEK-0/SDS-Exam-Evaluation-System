@@ -71,13 +71,49 @@ export interface DepartmentNode { id: string; facultyId: string; name: string; h
 export interface FacultyNode { id: string; name: string; deans: OrganizationUserRef[]; departments: DepartmentNode[]; academicYears: AcademicYearNode[]; }
 export interface Organization { faculties: FacultyNode[]; }
 export interface AcademicYear { id: string; name: string; isActive: boolean; }
-export type ExamType = 'Midterm' | 'Final' | 'MakeUp';
-export type EvaluationType = 'MultipleChoice' | 'OpenEnded';
+export type ExamType = 'Midterm' | 'Final' | 'MakeUp' | 'Project' | 'Homework' | 'Practice' | 'Quiz';
+export type PlanMakeUpRule = 'FacultyRule' | 'ReplacesFinal' | 'OnlyIfHigher';
+export type ComponentCombineRule = 'Average' | 'Latest';
+export interface AssessmentPlanWeights {
+  midtermWeight: number;
+  finalWeight: number;
+  projectWeight: number;
+  homeworkWeight: number;
+  practiceWeight: number;
+  quizWeight: number;
+}
+export interface SaveAssessmentPlanInput extends AssessmentPlanWeights {
+  makeUpRule: PlanMakeUpRule;
+  combineRule: ComponentCombineRule;
+  reason: string;
+}
+export interface AssessmentPlanVersion extends AssessmentPlanWeights {
+  id: string;
+  versionNo: number;
+  makeUpRule: PlanMakeUpRule;
+  combineRule: ComponentCombineRule;
+  reason: string;
+  createdAt: string;
+  createdByName: string;
+}
+export interface AssessmentPlan extends AssessmentPlanWeights {
+  courseId: string;
+  isDefault: boolean;
+  versionId: string | null;
+  versionNo: number;
+  makeUpRule: PlanMakeUpRule;
+  effectiveMakeUpPolicy: MakeUpPolicy;
+  combineRule: ComponentCombineRule;
+  canEdit: boolean;
+  isLocked: boolean;
+  versions: AssessmentPlanVersion[];
+}
+export type EvaluationType = 'MultipleChoice' | 'OpenEnded' | 'Mixed';
 export interface Exam { id: string; courseId: string; examType: ExamType; evaluationType: EvaluationType; status: 'Draft' | 'Completed'; createdAt: string; opticalTemplateId: string; opticalTemplateName: string; opticalTemplateVersionId: string; opticalTemplateVersionNo: number; }
 export interface OpticalRecordPreview { lineNumber: number; studentNumber: string; studentName: string; bookletType: string; answers: string; isValid: boolean; errorMessage: string | null; isAnswerKey: boolean; examTypeValue: string; }
 export interface StudentPreview { rowNumber: number; studentNumber: string; firstName: string; lastName: string; sourceFileName: string; }
 export interface ImportIssue { source: string; rowNumber: number | null; message: string; }
-export interface ImportPreview { importId: string; opticalFileName: string; classListFileName: string; classListFileNames: string[]; totalOpticalRecordCount: number; validOpticalRecordCount: number; invalidOpticalRecordCount: number; studentCount: number; opticalRecords: OpticalRecordPreview[]; students: StudentPreview[]; issues: ImportIssue[]; warnings: ImportIssue[]; createdAt: string; }
+export interface ImportPreview { importId: string; opticalFileName: string; classListFileName: string; classListFileNames: string[]; totalOpticalRecordCount: number; validOpticalRecordCount: number; invalidOpticalRecordCount: number; studentCount: number; opticalRecords: OpticalRecordPreview[]; students: StudentPreview[]; issues: ImportIssue[]; warnings: ImportIssue[]; createdAt: string; removedUngradedStudentCount?: number; removedGradedStudentCount?: number; templateSuggestion?: OpticalTemplateSuggestion | null; }
 export type AnswerKeyStatus = 'Draft' | 'Validated';
 export type ExamQuestionStatus = 'Active' | 'Cancelled';
 export type CancelledQuestionPolicy = 'ExcludeFromTotal' | 'RedistributeToActiveQuestions';
@@ -99,7 +135,9 @@ export interface CancellationSuggestion {
 export interface CancellationSuggestionsResponse { items: CancellationSuggestion[]; pendingCount: number; }
 export interface BookletQuestion { id: string; examQuestionId: string; examQuestionNumber: number; displayQuestionNumber: number; acceptedAnswers: string[]; points: number; status: ExamQuestionStatus; cancellationPolicy: QuestionCancellationPolicy; }
 export interface AnswerKeyBooklet { id: string; bookletCode: string; questionCount: number; questions: BookletQuestion[]; }
-export interface AnswerKey { id: string; examId: string; maximumScore: number; questionCount: number; dynamicScoring: boolean; allowMultipleAnswers: boolean; cancelledQuestionPolicy: CancelledQuestionPolicy; status: AnswerKeyStatus; updatedAt: string; isComplete: boolean; questions: AnswerKeyQuestion[]; booklets: AnswerKeyBooklet[]; validationIssues: string[]; cancellationSuggestions: CancellationSuggestion[]; pendingCancellationSuggestionCount: number; droppedOutcomeLinkCount: number; }
+export interface AnswerKey { id: string; examId: string; maximumScore: number; questionCount: number; dynamicScoring: boolean; allowMultipleAnswers: boolean; cancelledQuestionPolicy: CancelledQuestionPolicy; status: AnswerKeyStatus; updatedAt: string; isComplete: boolean; questions: AnswerKeyQuestion[]; booklets: AnswerKeyBooklet[]; validationIssues: string[]; cancellationSuggestions: CancellationSuggestion[]; pendingCancellationSuggestionCount: number; droppedOutcomeLinkCount: number; manualQuestions?: ManualQuestion[] | null; }
+export interface ManualQuestion { questionNumber: number; points: number; }
+export interface ManualQuestionInput { points: number; }
 export interface AnswerKeyVersion {
   id: string;
   versionNo: number;
@@ -114,7 +152,7 @@ export interface AnswerKeyVersion {
 export interface AnswerKeyQuestionInput { canonicalQuestionNumber: number; points: number; status: ExamQuestionStatus; source?: QuestionScoreSource; }
 export interface BookletQuestionInput { examQuestionNumber: number; displayQuestionNumber: number; acceptedAnswers: string[]; status?: ExamQuestionStatus; cancellationPolicy?: QuestionCancellationPolicy; }
 export interface AnswerKeyBookletInput { bookletCode: string; questions: BookletQuestionInput[]; }
-export interface UpdateAnswerKeyInput { maximumScore: number; questionCount: number; dynamicScoring: boolean; allowMultipleAnswers: boolean; cancelledQuestionPolicy: CancelledQuestionPolicy; questions: AnswerKeyQuestionInput[]; booklets: AnswerKeyBookletInput[]; }
+export interface UpdateAnswerKeyInput { maximumScore: number; questionCount: number; dynamicScoring: boolean; allowMultipleAnswers: boolean; cancelledQuestionPolicy: CancelledQuestionPolicy; questions: AnswerKeyQuestionInput[]; booklets: AnswerKeyBookletInput[]; manualQuestions?: ManualQuestionInput[]; confirmScoreReset?: boolean; }
 export interface OpticalRecord { id: string; lineNumber: number; studentNumber: string; studentName: string; bookletType: string; answers: string; isValid: boolean; errorMessage: string | null; isAnswerKey: boolean; }
 export type StudentMatchType = 'Exact' | 'Normalized' | 'Manual';
 export type StudentMatchStatus = 'Matched' | 'Unmatched' | 'Conflict' | 'Absent';
@@ -132,10 +170,10 @@ export interface MatchSuggestion {
   reason: string;
 }
 export interface MatchingResponse { summary: MatchingSummary; records: MatchingRecord[]; updatedAt: string | null; suggestions: MatchSuggestion[]; }
-export type GradeStatus = 'Graded' | 'Absent' | 'NotEntered';
+export type GradeStatus = 'Graded' | 'Absent' | 'NotEntered' | 'Incomplete';
 export interface GradeRow { resultId: string; importedStudentId: string; studentNumber: string; studentName: string; rawScore: number | null; adjustedScore: number | null; adjustmentAmount: number; projectScore: number | null; status: GradeStatus; updatedAt: string; letterGrade: string | null; scaledScore: number | null; isManuallyAdjusted: boolean; }
 export interface GradeSummary { totalStudentCount: number; gradedStudentCount: number; absentStudentCount: number; averageScore: number | null; medianScore: number | null; standardDeviation: number | null; highestScore: number | null; lowestScore: number | null; }
-export interface GradesResponse { rows: GradeRow[]; summary: GradeSummary; calculatedAt: string | null; pendingCancellationSuggestionCount: number; maximumScore: number; manuallyAdjustedStudentIds: string[] | null; isFinalized: boolean; finalizedAt: string | null; }
+export interface GradesResponse { rows: GradeRow[]; summary: GradeSummary; calculatedAt: string | null; pendingCancellationSuggestionCount: number; maximumScore: number; manuallyAdjustedStudentIds: string[] | null; isFinalized: boolean; finalizedAt: string | null; manualScoreConflictStudentIds?: string[] | null; }
 export interface OpenEndedGradeImportResponse { grades: GradesResponse; importedCount: number; issues: string[]; }
 export interface ProjectGradeImportResponse { grades: GradesResponse; importedCount: number; issues: string[]; }
 export interface LearningOutcome { id: string; courseId: string; description: string; displayOrder: number; updatedAt: string; code: string; }
@@ -143,22 +181,58 @@ export interface BookletQuestionMappingItem { referenceQuestionNumber: number; b
 export interface BookletQuestionMapping { referenceBookletCode: string; bookletCode: string; items: BookletQuestionMappingItem[]; }
 export interface QuestionShare { questionNumber: number; sharePercent: number; }
 export interface LearningOutcomeQuestionMapping { learningOutcomeId: string; questionNumbers: number[]; shares?: QuestionShare[]; }
-export interface LearningOutcomePage { outcomes: LearningOutcome[]; bookletMappings: BookletQuestionMapping[]; questionMappings: LearningOutcomeQuestionMapping[]; questionCount: number; isMultipleChoice: boolean; isComplete: boolean; }
+export interface LearningOutcomePage { outcomes: LearningOutcome[]; bookletMappings: BookletQuestionMapping[]; questionMappings: LearningOutcomeQuestionMapping[]; questionCount: number; isMultipleChoice: boolean; isComplete: boolean; opticalQuestionCount?: number; }
 export interface AnalysisSummary { totalStudents: number; participatingStudents: number; average: number | null; median: number | null; standardDeviation: number | null; minimum: number | null; maximum: number | null; successRate: number | null; successThreshold: number | null; successMessage: string | null; }
 export interface AnalysisGeneral { courseCode: string; courseName: string; examType: string; examFormat: string; questionCount: number; maximumScore: number; }
 export interface AnalysisStudent { studentId: string; studentNumber: string; studentName: string; status: string; score: number | null; }
 export interface StudentQuestion { questionNumber: number; studentAnswer: string; acceptedAnswer: string; isCorrect: boolean; isBlank: boolean; }
-export interface AnalysisStudentDetail { studentId: string; studentNumber: string; studentName: string; status: string; bookletCode: string | null; rawScore: number | null; adjustedScore: number | null; correctCount: number; wrongCount: number; blankCount: number; questions: StudentQuestion[]; }
+export interface AnalysisStudentDetail { studentId: string; studentNumber: string; studentName: string; status: string; bookletCode: string | null; rawScore: number | null; adjustedScore: number | null; correctCount: number; wrongCount: number; blankCount: number; questions: StudentQuestion[]; manualQuestions?: StudentManualQuestion[] | null; opticalScore?: number | null; manualScore?: number | null; }
+export interface StudentManualQuestion { questionNumber: number; points: number | null; maximumPoints: number; }
 export interface ScoreDistribution { label: string; count: number; }
-export interface QuestionAnalysis { questionNumber: number; successRate: number; correctCount: number; participatingCount: number; }
+export interface QuestionAnalysis { questionNumber: number; successRate: number; correctCount: number; participatingCount: number; maximumPoints?: number | null; averageScore?: number | null; }
 export interface Choice { option: string; count: number; percentage: number; isCorrect: boolean; }
 export interface ChoiceDistribution { questionNumber: number; bookletCode: string; choices: Choice[]; blankCount: number; participatingCount: number; }
 export interface LearningOutcomeAnalysis { id: string; description: string; questionNumbers: number[]; successRate: number | null; distributedPoints: number; shares: QuestionShare[]; }
 export interface AnalysisResponse { summary: AnalysisSummary; general: AnalysisGeneral; students: AnalysisStudent[]; selectedStudent: AnalysisStudentDetail | null; scoreDistribution: ScoreDistribution[]; questions: QuestionAnalysis[]; choices: ChoiceDistribution[]; learningOutcomes: LearningOutcomeAnalysis[]; }
-export interface OpenEndedSettings { examId: string; questionCount: number; maximumScore: number; updatedAt: string; }
-export interface TermAnalysisSummary { totalStudents: number; participatingStudents: number; weightedAverage: number | null; successRate: number | null; midtermAverage: number | null; finalAverage: number | null; makeUpAverage: number | null; effectiveExamLabel: string; midtermWeight: number; finalWeight: number; }
-export interface TermStudent { studentNumber: string; studentName: string; midtermScore: number | null; finalScore: number | null; makeUpScore: number | null; effectiveExamScore: number | null; weightedScore: number | null; letterGrade: string | null; status: string; }
-export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; outcomeNotice?: OutcomeDefinitionNotice | null; }
+export interface OpenEndedSettings { examId: string; questionCount: number; maximumScore: number; updatedAt: string; questionPoints?: number[] | null; }
+export interface SaveOpenEndedSettingsInput {
+  questionCount: number;
+  maximumScore: number;
+  questionPoints?: number[];
+  distributeEqually?: boolean;
+  confirmScoreReset?: boolean;
+}
+export interface QuestionScoreInput { questionNumber: number; points: number | null; }
+export interface StudentQuestionScoresInput { importedStudentId: string; scores: QuestionScoreInput[]; }
+export interface SaveQuestionScoresInput { students: StudentQuestionScoresInput[]; reason: string; confirmOverrideReplacement?: boolean; }
+export interface QuestionMaximum { questionNumber: number; maximumPoints: number; }
+export interface StudentQuestionScore { questionNumber: number; points: number | null; }
+export interface StudentScoreRow {
+  importedStudentId: string;
+  studentNumber: string;
+  studentName: string;
+  status: GradeStatus;
+  scores: StudentQuestionScore[];
+  enteredTotal: number;
+  rawScore: number | null;
+  adjustedScore: number | null;
+  isEntryComplete: boolean;
+  hasOpticalRecord: boolean | null;
+  hasConflict: boolean;
+  opticalScore: number | null;
+}
+export interface QuestionScoreSheet {
+  examId: string;
+  maximumScore: number;
+  isFinalized: boolean;
+  questions: QuestionMaximum[];
+  students: StudentScoreRow[];
+  conflictCount: number;
+}
+export interface TermAnalysisSummary { totalStudents: number; participatingStudents: number; weightedAverage: number | null; successRate: number | null; midtermAverage: number | null; finalAverage: number | null; makeUpAverage: number | null; effectiveExamLabel: string; midtermWeight: number; finalWeight: number; neverAttendedStudents?: number | null; }
+export interface TermStudent { studentNumber: string; studentName: string; midtermScore: number | null; finalScore: number | null; makeUpScore: number | null; effectiveExamScore: number | null; weightedScore: number | null; letterGrade: string | null; status: string; projectScore?: number | null; homeworkScore?: number | null; practiceScore?: number | null; quizScore?: number | null; neverAttended?: boolean | null; }
+export interface TermComponent { component: ExamType; weight: number; average: number | null; }
+export interface TermAnalysisResponse { summary: TermAnalysisSummary; students: TermStudent[]; letterDistribution: Array<{ letter: string; count: number }>; scoreDistribution: ScoreDistribution[]; isFrozen: boolean; outcomeNotice?: OutcomeDefinitionNotice | null; components?: TermComponent[] | null; }
 export interface OutcomeDefinitionNotice { message: string; exams: Array<{ examType: ExamType; versionNo: number }>; }
 
 export type OpticalEncodingMode = 'Auto' | 'Utf8' | 'Windows1254';
@@ -294,3 +368,76 @@ export interface CoordinatorAccountsResult { passwordDelivery: PasswordDelivery;
 export interface CreateCourseInput { catalogCourseId: string; termId: string; responsibleUserId?: string; }
 export interface CourseWithoutResponsible { courseId: string; code: string; name: string; coordinatorName: string | null; }
 export interface OpenTermCoursesResult { candidateCount: number; openedCount: number; skippedCount: number; withoutResponsible: CourseWithoutResponsible[]; }
+
+export interface OpticalTemplateSuggestion {
+  templateId: string;
+  templateName: string;
+  versionNo: number;
+  validRecordCount: number;
+  totalRecordCount: number;
+  matchedStudentCount: number;
+  message: string;
+}
+
+export type QuestionPaperFormat = 'Pdf' | 'Docx';
+
+export interface UnreadableField {
+  field: string;
+  reason: string;
+}
+
+export interface PaperOption {
+  label: string;
+  text: string | null;
+}
+
+export interface ApprovedQuestion {
+  number: number;
+  text: string | null;
+  options: PaperOption[];
+  answer: string | null;
+  points: number | null;
+}
+
+export interface ParsedPaperQuestion extends ApprovedQuestion {
+  unreadable: UnreadableField[];
+  notes: string[];
+}
+
+export interface QuestionPaperParseResult {
+  parsed: boolean;
+  error: string | null;
+  questions: ParsedPaperQuestion[];
+  warnings: string[];
+}
+
+export interface QuestionPaper {
+  id: string;
+  versionNo: number;
+  fileName: string;
+  format: QuestionPaperFormat;
+  sizeBytes: number;
+  isParseable: boolean;
+  parseError: string | null;
+  uploadedAt: string;
+  uploadedByName: string;
+}
+
+export interface QuestionPaperApproval {
+  id: string;
+  questionPaperId: string;
+  versionNo: number;
+  approvedAt: string;
+  approvedByName: string;
+  questions: ApprovedQuestion[];
+}
+
+export interface QuestionPaperList {
+  papers: QuestionPaper[];
+  approval: QuestionPaperApproval | null;
+}
+
+export interface QuestionPaperPreview {
+  paper: QuestionPaper;
+  result: QuestionPaperParseResult;
+}

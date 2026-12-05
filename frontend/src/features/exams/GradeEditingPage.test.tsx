@@ -145,7 +145,7 @@ describe('GradeEditingPage', () => {
     const user = userEvent.setup();
     renderPage('&mode=open-ended');
     await screen.findByText('Ali Veli');
-    const input = screen.getByDisplayValue('100');
+    const input = screen.getByDisplayValue('120');
     await user.clear(input);
     await user.type(input, '80');
     await user.tab();
@@ -185,7 +185,8 @@ describe('GradeEditingPage', () => {
     const user = userEvent.setup();
     renderPage('&mode=open-ended');
     await screen.findByText('Ali Veli');
-    await user.click(screen.getByDisplayValue('95'));
+    expect(screen.getByText('95')).toBeInTheDocument();
+    await user.click(screen.getByDisplayValue('85'));
     await user.tab();
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(screen.queryByRole('dialog', { name: 'Not Değişikliği Gerekçesi' })).not.toBeInTheDocument();
@@ -206,5 +207,25 @@ describe('GradeEditingPage', () => {
     renderPage();
     await screen.findByText('Ali Veli');
     expect(screen.queryByText('Kesinleşti')).not.toBeInTheDocument();
+  });
+
+  it('H20_DraftExamWithGradedRowsRecalculatesOnEntry', async () => {
+    getGrades.mockResolvedValue(response(0, [row({})]));
+    vi.mocked(examApi.calculateGrades).mockResolvedValue(response(0, [row({})]));
+    renderPage();
+    await waitFor(() => expect(examApi.calculateGrades).toHaveBeenCalledTimes(1));
+  });
+
+  it('KK7_Y2_30_CompletedOpenEndedCorrectionCanBeRevertedToStoredRawScore', async () => {
+    getGrades.mockResolvedValue({ ...response(0, [row({ rawScore: 85, adjustedScore: 95, scaledScore: null })]), isFinalized: true, finalizedAt: '2026-02-01T00:00:00Z' });
+    vi.mocked(examApi.saveOpenEndedGrade).mockResolvedValue(response(0, [row({ rawScore: 85 })]));
+    const user = userEvent.setup();
+    renderPage('&mode=open-ended');
+    await screen.findByText('Ali Veli');
+    const input = screen.getByDisplayValue('85');
+    await user.clear(input);
+    await user.type(input, '85');
+    await user.tab();
+    expect(await screen.findByRole('dialog', { name: 'Not Değişikliği Gerekçesi' })).toBeInTheDocument();
   });
 });

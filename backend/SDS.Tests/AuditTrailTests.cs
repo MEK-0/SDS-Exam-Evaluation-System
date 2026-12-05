@@ -115,7 +115,7 @@ public sealed class AuditTrailTests
         await open.SaveGradeAsync(examId, studentId, new OpenEndedGradeRequest { RawScore = 80, Reason = Reason }, default);
         await host.Service<IGradeService>().AddBonusAsync(examId, new BonusRequest { ImportedStudentIds = [studentId], Amount = 5, IdempotencyKey = "taslak-bonus", Reason = Reason }, default);
 
-        await open.SaveGradeAsync(examId, studentId, new OpenEndedGradeRequest { RawScore = 85, Reason = Reason }, default);
+        await open.SaveGradeAsync(examId, studentId, new OpenEndedGradeRequest { RawScore = 80, Reason = Reason }, default);
         await open.SaveGradeAsync(examId, studentId, new OpenEndedGradeRequest { IsAbsent = true, Reason = Reason }, default);
         await open.SaveGradeAsync(examId, studentId, new OpenEndedGradeRequest { IsAbsent = true, Reason = Reason }, default);
 

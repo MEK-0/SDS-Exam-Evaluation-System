@@ -1,5 +1,6 @@
 // Denetim kaydı işlem ve hedef türü değerlerini Türkçe etiketlere çevirir.
 export const ACTION_LABELS: Record<string, string> = {
+  AssessmentPlanChanged: 'Değerlendirme planı değişti',
   CourseAssistantAssigned: 'Ders asistanı atandı',
   CourseAssistantRemoved: 'Ders asistanı kaldırıldı',
   CourseResponsibleAssigned: 'Ders sorumlusu atandı',
@@ -34,9 +35,12 @@ export const ACTION_LABELS: Record<string, string> = {
   AnswerKeySaved: 'Cevap anahtarı kaydedildi',
   CancellationSuggestionApproved: 'Soru iptal önerisi onaylandı',
   CancellationSuggestionRejected: 'Soru iptal önerisi reddedildi',
+  QuestionPaperUploaded: 'Soru dosyası yüklendi',
+  QuestionPaperApproved: 'Soru dosyası soruları onaylandı',
   FilesImported: 'Dosyalar içe aktarıldı',
   ClassListImported: 'Sınıf listesi içe aktarıldı',
   FilesRemoved: 'Dosyalar kaldırıldı',
+  GradedStudentsRemoved: 'Notu olan öğrenciler listeden silindi',
   StudentMatchingRun: 'Öğrenci eşleştirme çalıştırıldı',
   StudentMatchingConfirmed: 'Öğrenci eşleştirme onaylandı',
   StudentMatchManual: 'Manuel eşleştirme yapıldı',
@@ -59,6 +63,7 @@ export const ACTION_LABELS: Record<string, string> = {
 export const TARGET_TYPE_LABELS: Record<string, string> = {
   CancellationSuggestion: 'İptal önerisi',
   Course: 'Ders',
+  CourseAssessmentPlanVersion: 'Değerlendirme planı sürümü',
   Department: 'Bölüm',
   Exam: 'Sınav',
   ExamResult: 'Sınav sonucu',
@@ -66,6 +71,7 @@ export const TARGET_TYPE_LABELS: Record<string, string> = {
   GradeAdjustment: 'Not düzeltmesi',
   GradeBonus: 'Bonus işlemi',
   GradingPolicy: 'Notlandırma yönetmeliği',
+  ImportedStudent: 'Sınav öğrencisi',
   GradingPolicyVersion: 'Notlandırma yönetmeliği sürümü',
   OpticalTemplate: 'Optik şablon',
   StudentMatch: 'Öğrenci eşleştirme',

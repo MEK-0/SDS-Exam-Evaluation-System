@@ -16,6 +16,7 @@ using SDS.Application.Imports;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.Matching;
 using SDS.Application.OpenEnded;
+using SDS.Application.QuestionPapers;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Importing;
@@ -34,6 +35,8 @@ public sealed class CompletedExamWriteLockTests
         ["ExamsController.RemoveFiles#classList"] = exams => exams.Imports.RemoveAsync(exams.ExamId, "classList", null, default),
         ["ExamsController.UpdateAnswerKey"] = exams => exams.Setup.AnswerKeys.UpdateAsync(exams.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "BB")), default),
         ["ExamsController.UpdateBooklets"] = exams => exams.Setup.AnswerKeys.UpdateAsync(exams.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "CC")), default),
+        ["QuestionPapersController.Upload"] = exams => exams.QuestionPapers.UploadAsync(exams.ExamId, new MemoryStream(), "soru.pdf", default),
+        ["QuestionPapersController.Approve"] = exams => exams.QuestionPapers.ApproveAsync(exams.ExamId, Guid.NewGuid(), new ApproveQuestionPaperRequest(), default),
         ["ExamsController.RunMatching"] = exams => exams.Matching.RunAsync(exams.ExamId, default),
         ["ExamsController.CreateManualMatch"] = exams => exams.Matching.CreateManualAsync(exams.ExamId, new ManualMatchRequest { ImportedStudentId = exams.UnmatchedStudentId, OpticalExamRecordId = exams.FreeRecordId }, default),
         ["ExamsController.MarkAbsent"] = exams => exams.Matching.MarkAbsentAsync(exams.ExamId, new MarkAbsentRequest { ImportedStudentId = exams.UnmatchedStudentId }, default),
@@ -53,6 +56,7 @@ public sealed class CompletedExamWriteLockTests
         ["ExamsController.ImportOpenEndedGrades"] = exams => exams.ImportOpenEndedGradesAsync(),
         ["ExamsController.SaveOpenEndedGrade#newResult"] = exams => exams.OpenEnded.SaveGradeAsync(exams.OpenExamId, exams.OpenStudentWithoutResultId, new OpenEndedGradeRequest { RawScore = 50, Reason = "Sonradan giriş" }, default),
         ["ExamsController.SaveOpenEndedGrade#absent"] = exams => exams.OpenEnded.SaveGradeAsync(exams.OpenExamId, exams.OpenStudentId, new OpenEndedGradeRequest { IsAbsent = true, Reason = "Durum değişikliği" }, default),
+        ["ExamsController.SaveOpenEndedQuestionScores#newResult"] = exams => exams.OpenEnded.SaveQuestionScoresAsync(exams.OpenExamId, new SaveQuestionScoresRequest { Reason = "Sonradan giriş", Students = [new StudentQuestionScoresInput { ImportedStudentId = exams.OpenStudentWithoutResultId, Scores = [new QuestionScoreInput { QuestionNumber = 1, Points = 10 }] }] }, default),
         ["OpticalTemplatesController.BindToExam"] = exams => exams.Templates.BindToExamAsync(exams.ExamId, exams.OtherTemplateId, default)
     };
 
@@ -255,6 +259,7 @@ public sealed class CompletedExamWriteLockTests
         private AuditLog Audit => new(Setup.Context, Setup.Dean);
         public StudentDataImportService Imports => new(Setup.Context, Access, new OpticalFileParser(), new ClassListParser(), Audit);
         public StudentMatchingService Matching => new(Setup.Context, Setup.Dean, Access, Audit);
+        public QuestionPaperService QuestionPapers => new(Setup.Context, Access, Setup.Dean, new QuestionPaperParser(), Audit);
         public CancellationSuggestionService Suggestions => new(Setup.Context, Setup.Dean, Access, Setup.Grades, Audit);
         public OpenEndedService OpenEnded => new(Setup.Context, Setup.Dean, Access, Setup.Grades, Audit);
         public OpticalTemplateService Templates => new(Setup.Context, Setup.Dean, Access, Audit);
@@ -355,6 +360,7 @@ public sealed class CompletedExamWriteLockTests
             lines.AddRange((await context.StudentMatches.AsNoTracking().ToListAsync()).Select(item => $"match|{item.Id}|{item.Status}|{item.MatchType}"));
             lines.AddRange((await context.ExamResults.AsNoTracking().ToListAsync()).Select(item => $"result|{item.Id}|{item.Status}|{item.RawScore}|{item.AdjustedScore}|{item.FinalizedScore}"));
             lines.AddRange((await context.GradeAdjustments.AsNoTracking().ToListAsync()).Select(item => $"adjustment|{item.Id}"));
+            lines.AddRange((await context.StudentQuestionScores.AsNoTracking().ToListAsync()).Select(item => $"question-score|{item.Id}|{item.Points}"));
             lines.AddRange((await context.ProjectGradeImports.AsNoTracking().ToListAsync()).Select(item => $"project|{item.Id}|{item.ProjectScore}"));
             lines.AddRange((await context.BookletQuestionMappings.AsNoTracking().ToListAsync()).Select(item => $"booklet-map|{item.Id}"));
             lines.AddRange((await context.QuestionLearningOutcomes.AsNoTracking().ToListAsync()).Select(item => $"outcome-map|{item.Id}"));

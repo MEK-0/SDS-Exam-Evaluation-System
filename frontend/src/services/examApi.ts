@@ -1,11 +1,22 @@
 /* Sınav taslağı API çağrılarını sunar. */
 import { apiClient } from './apiClient';
-import type { CancellationSuggestionsResponse, ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse, AnswerKeyVersion } from '../types/api';
+import type { CancellationSuggestionsResponse, ApiResponse, AnswerKey, Exam, EvaluationType, ExamType, ImportPreview, OpticalRecord, UpdateAnswerKeyInput, AnswerKeyBooklet, MatchingResponse, GradesResponse, ProjectGradeImportResponse, LearningOutcome, LearningOutcomePage, AnalysisResponse, OpenEndedSettings, OpenEndedGradeImportResponse, TermAnalysisResponse, AnswerKeyVersion, SaveOpenEndedSettingsInput, QuestionScoreSheet, SaveQuestionScoresInput } from '../types/api';
 
 export async function getExams(courseId: string): Promise<Exam[]> { const response = await apiClient.get<ApiResponse<Exam[]>>(`/courses/${courseId}/exams`); return response.data.data ?? []; }
 export async function createExam(courseId: string, input: { examType: ExamType; evaluationType: EvaluationType }): Promise<Exam> { const response = await apiClient.post<ApiResponse<Exam>>(`/courses/${courseId}/exams`, input); if (!response.data.data) throw new Error(response.data.message ?? 'Sınav oluşturulamadı.'); return response.data.data; }
-export async function uploadExamFiles(examId: string, opticalFile: File, classListFiles: File[]): Promise<ImportPreview> { const formData = new FormData(); formData.append('opticalFile', opticalFile); classListFiles.forEach(file => formData.append('classListFiles', file)); const response = await apiClient.post<ApiResponse<ImportPreview>>(`/exams/${examId}/files`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }); if (!response.data.data) throw new Error(response.data.message ?? 'Dosyalar işlenemedi.'); return response.data.data; }
-export async function removeImportFile(examId: string, fileType: 'optical' | 'classList', fileName?: string): Promise<void> { await apiClient.delete(`/exams/${examId}/files`, { params: { fileType, fileName } }); }
+export async function uploadExamFiles(examId: string, opticalFile: File, classListFiles: File[], confirmGradeRemoval = false): Promise<ImportPreview> {
+  const formData = new FormData();
+  formData.append('opticalFile', opticalFile);
+  classListFiles.forEach(file => formData.append('classListFiles', file));
+  if (confirmGradeRemoval) formData.append('confirmGradeRemoval', 'true');
+  const response = await apiClient.post<ApiResponse<ImportPreview>>(`/exams/${examId}/files`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+  if (!response.data.data) throw new Error(response.data.message ?? 'Dosyalar işlenemedi.');
+  return response.data.data;
+}
+export async function removeImportFile(examId: string, fileType: 'optical' | 'classList', fileName?: string, confirmGradeRemoval = false): Promise<void> {
+  const params = { fileType, fileName, confirmGradeRemoval: confirmGradeRemoval ? true : undefined };
+  await apiClient.delete(`/exams/${examId}/files`, { params });
+}
 export async function getImportPreview(examId: string): Promise<ImportPreview> { const response = await apiClient.get<ApiResponse<ImportPreview>>(`/exams/${examId}/import-preview`); if (!response.data.data) throw new Error(response.data.message ?? 'Import önizlemesi bulunamadı.'); return response.data.data; }
 export async function getAnswerKey(examId: string): Promise<AnswerKey> { const response = await apiClient.get<ApiResponse<AnswerKey>>(`/exams/${examId}/answer-key`); if (!response.data.data) throw new Error(response.data.message ?? 'Cevap anahtarı alınamadı.'); return response.data.data; }
 export async function updateAnswerKey(examId: string, input: UpdateAnswerKeyInput): Promise<AnswerKey> { const response = await apiClient.put<ApiResponse<AnswerKey>>(`/exams/${examId}/answer-key`, input); if (!response.data.data) throw new Error(response.data.message ?? 'Cevap anahtarı kaydedilemedi.'); return response.data.data; }
@@ -33,10 +44,21 @@ export async function getAnalysis(examId: string, studentId?: string): Promise<A
 export async function downloadAnalysisExcel(examId: string): Promise<Blob> { const response = await apiClient.get<Blob>(`/exams/${examId}/analysis/export`, { responseType: 'blob' }); return response.data; }
 export async function getTermAnalysis(courseId: string): Promise<TermAnalysisResponse> { const response = await apiClient.get<ApiResponse<TermAnalysisResponse>>(`/courses/${courseId}/term-analysis`); if (!response.data.data) throw new Error(response.data.message ?? 'Dönem analizi alınamadı.'); return response.data.data; }
 export async function downloadTermAnalysisExcel(courseId: string): Promise<Blob> { const response = await apiClient.get<Blob>(`/courses/${courseId}/term-analysis/export`, { responseType: 'blob' }); return response.data; }
-export async function uploadOpenEndedClassList(examId: string, files: File[]): Promise<ImportPreview> { const formData = new FormData(); files.forEach(file => formData.append('classListFiles', file)); const response = await apiClient.post<ApiResponse<ImportPreview>>(`/exams/${examId}/open-ended/class-list`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }); if (!response.data.data) throw new Error(response.data.message ?? 'Sınıf listesi yüklenemedi.'); return response.data.data; }
+export async function uploadOpenEndedClassList(examId: string, files: File[], confirmGradeRemoval = false): Promise<ImportPreview> {
+  const formData = new FormData();
+  files.forEach(file => formData.append('classListFiles', file));
+  if (confirmGradeRemoval) formData.append('confirmGradeRemoval', 'true');
+  const response = await apiClient.post<ApiResponse<ImportPreview>>(`/exams/${examId}/open-ended/class-list`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+  if (!response.data.data) throw new Error(response.data.message ?? 'Sınıf listesi yüklenemedi.');
+  return response.data.data;
+}
 export async function getOpenEndedSettings(examId: string): Promise<OpenEndedSettings> { const response = await apiClient.get<ApiResponse<OpenEndedSettings>>(`/exams/${examId}/open-ended/settings`); if (!response.data.data) throw new Error(response.data.message ?? 'Sınav ayarları alınamadı.'); return response.data.data; }
-export async function saveOpenEndedSettings(examId: string, questionCount: number, maximumScore: number): Promise<OpenEndedSettings> { const response = await apiClient.put<ApiResponse<OpenEndedSettings>>(`/exams/${examId}/open-ended/settings`, { questionCount, maximumScore }); if (!response.data.data) throw new Error(response.data.message ?? 'Sınav ayarları kaydedilemedi.'); return response.data.data; }
-export async function saveOpenEndedGrade(examId: string, studentId: string, rawScore: number | null, isAbsent: boolean, reason: string): Promise<GradesResponse> { const response = await apiClient.put<ApiResponse<GradesResponse>>(`/exams/${examId}/open-ended/grades/${studentId}`, { rawScore, isAbsent, reason }); if (!response.data.data) throw new Error(response.data.message ?? 'Ham not kaydedilemedi.'); return response.data.data; }
+export async function saveOpenEndedSettings(examId: string, input: SaveOpenEndedSettingsInput): Promise<OpenEndedSettings> {
+  const response = await apiClient.put<ApiResponse<OpenEndedSettings>>(`/exams/${examId}/open-ended/settings`, input);
+  if (!response.data.data) throw new Error(response.data.message ?? 'Sınav ayarları kaydedilemedi.');
+  return response.data.data;
+}
+export async function saveOpenEndedGrade(examId: string, studentId: string, rawScore: number | null, isAbsent: boolean, reason: string, confirmScoreRemoval?: boolean): Promise<GradesResponse> { const response = await apiClient.put<ApiResponse<GradesResponse>>(`/exams/${examId}/open-ended/grades/${studentId}`, { rawScore, isAbsent, reason, confirmScoreRemoval }); if (!response.data.data) throw new Error(response.data.message ?? 'Ham not kaydedilemedi.'); return response.data.data; }
 export async function importOpenEndedGrades(examId: string, file: File): Promise<OpenEndedGradeImportResponse> { const formData = new FormData(); formData.append('file', file); const response = await apiClient.post<ApiResponse<OpenEndedGradeImportResponse>>(`/exams/${examId}/open-ended/grades/import`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }); if (!response.data.data) throw new Error(response.data.message ?? 'Açık uçlu notları işlenemedi.'); return response.data.data; }
 
 export async function getExam(examId: string): Promise<Exam> {
@@ -79,4 +101,21 @@ export async function getAnswerKeyVersions(examId: string): Promise<AnswerKeyVer
   const response = await apiClient.get<ApiResponse<AnswerKeyVersion[]>>(`/exams/${examId}/answer-key/versions`);
   if (!response.data.data) throw new Error(response.data.message ?? 'Cevap anahtarı sürüm geçmişi alınamadı.');
   return response.data.data;
+}
+
+export async function getQuestionScores(examId: string): Promise<QuestionScoreSheet> {
+  const response = await apiClient.get<ApiResponse<QuestionScoreSheet>>(`/exams/${examId}/open-ended/question-scores`);
+  if (!response.data.data) throw new Error(response.data.message ?? 'Soru puanları alınamadı.');
+  return response.data.data;
+}
+
+export async function saveQuestionScores(examId: string, input: SaveQuestionScoresInput): Promise<QuestionScoreSheet> {
+  const response = await apiClient.put<ApiResponse<QuestionScoreSheet>>(`/exams/${examId}/open-ended/question-scores`, input);
+  if (!response.data.data) throw new Error(response.data.message ?? 'Soru puanları kaydedilemedi.');
+  return response.data.data;
+}
+
+export async function downloadQuestionScoreTemplate(examId: string): Promise<Blob> {
+  const response = await apiClient.get<Blob>(`/exams/${examId}/open-ended/question-scores/template`, { responseType: 'blob' });
+  return response.data;
 }

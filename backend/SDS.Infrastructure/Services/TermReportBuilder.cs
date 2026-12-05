@@ -1,14 +1,15 @@
-// Dersin vize, final ve bütünleme sonuçlarından, dönemin not kuralı sürümüyle dönem raporu satırlarını hesaplar.
+// Dersin değerlendirme planına ve dönemin not kuralı sürümüne göre dönem raporu satırlarını hesaplar.
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Grades;
 using SDS.Application.GradingPolicies;
+using SDS.Application.Imports;
 using SDS.Application.TermAnalysis;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-internal sealed record TermComputation(IReadOnlyList<TermStudentResponse> Students, GradingPolicySnapshot Policy);
+internal sealed record TermComputation(IReadOnlyList<TermStudentResponse> Students, GradingPolicySnapshot Policy, EffectiveAssessmentPlan Plan);
 
 internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyReader policies)
 {
@@ -19,54 +20,44 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
             .Select(item => new { item.TermId, item.Department.FacultyId })
             .SingleOrDefaultAsync(cancellationToken);
         if (course is null) return null;
-        var selected = await SelectExamsAsync(courseId, cancellationToken);
-        if (!InfrastructureServiceSupport.IsTermEvaluationAvailable(selected.Keys.Select(type => (type, ExamStatus.Completed))))
+        var policy = await policies.GetForTermAsync(course.FacultyId, course.TermId, cancellationToken);
+        var plan = await new AssessmentPlanReader(dbContext, policies).GetAsync(courseId, policy, cancellationToken);
+        var data = await LoadAsync(courseId, cancellationToken);
+        var completedTypes = data.Exams.Where(item => item.Exam.IsCompleted).Select(item => item.Type).Distinct().ToList();
+        var missing = plan.Weights.MissingComponents(completedTypes, data.ProjectGrades.Count > 0);
+        if (missing.Count > 0)
         {
-            if (throwWhenUnavailable) throw new InvalidOperationException("Dönem değerlendirmesi için vize ile final ya da bütünleme sınavının tamamlanmış olması gerekir.");
+            if (throwWhenUnavailable) throw new InvalidOperationException($"Dönem değerlendirmesi için şu bileşenlerin sınavı tamamlanmalıdır: {string.Join(", ", missing.Select(ExamTypeCodes.GetDisplayName))}.");
             return null;
         }
-        var records = new Dictionary<ExamType, IReadOnlyCollection<TermRecord>>();
-        foreach (var pair in selected) records[pair.Key] = await LoadRecordsAsync(pair.Value.Id, cancellationToken);
-        var policy = await policies.GetForTermAsync(course.FacultyId, course.TermId, cancellationToken);
-        return new TermComputation(BuildStudents(records, policy), policy);
+        return new TermComputation(BuildStudents(data, plan, policy), policy, plan);
     }
 
     public async Task<OutcomeDefinitionNotice?> GetOutcomeNoticeAsync(Guid courseId, CancellationToken cancellationToken)
     {
-        var selected = await SelectExamsAsync(courseId, cancellationToken);
-        var examIds = selected.Values.Select(item => item.Id).ToList();
+        var exams = await dbContext.Exams.AsNoTracking()
+            .Where(item => item.CourseId == courseId && item.Status == ExamStatus.Completed)
+            .Select(item => new { item.Id, item.ExamType, item.CreatedAt })
+            .ToListAsync(cancellationToken);
+        var examIds = exams.Select(item => item.Id).ToList();
         var used = await dbContext.QuestionLearningOutcomes.AsNoTracking()
             .Where(item => examIds.Contains(item.ExamId))
             .Select(item => new { item.ExamId, item.LearningOutcome.SetVersionId, item.LearningOutcome.SetVersion.VersionNo })
             .Distinct()
             .ToListAsync(cancellationToken);
         if (used.Select(item => item.SetVersionId).Distinct().Count() <= 1) return null;
-        var exams = selected.Values
+        var entries = exams
             .OrderBy(item => item.ExamType)
+            .ThenBy(item => item.CreatedAt)
             .SelectMany(exam => used.Where(item => item.ExamId == exam.Id).Select(item => new TermExamOutcomeVersion(exam.ExamType, item.VersionNo)))
+            .Distinct()
             .ToList();
-        var list = string.Join(", ", exams.Select(item => $"{ExamTypeText(item.ExamType)}: sürüm {item.VersionNo}"));
+        var list = string.Join(", ", entries.Select(item => $"{ExamTypeCodes.GetDisplayName(item.ExamType)}: sürüm {item.VersionNo}"));
         var message = $"Çıktı tanımı değişti: Bu rapordaki sınavlar farklı öğrenme çıktısı sürümlerini kullanıyor ({list}). Öğrenme çıktısı sonuçları doğrudan karşılaştırılmamalıdır.";
-        return new OutcomeDefinitionNotice(message, exams);
+        return new OutcomeDefinitionNotice(message, entries);
     }
 
-    private async Task<Dictionary<ExamType, Exam>> SelectExamsAsync(Guid courseId, CancellationToken cancellationToken)
-    {
-        var exams = await dbContext.Exams.AsNoTracking()
-            .Where(item => item.CourseId == courseId && item.Status == ExamStatus.Completed)
-            .OrderByDescending(item => item.CreatedAt)
-            .ToListAsync(cancellationToken);
-        var selected = new Dictionary<ExamType, Exam>();
-        foreach (var exam in exams.Where(item => !selected.ContainsKey(item.ExamType))) selected[exam.ExamType] = exam;
-        return selected;
-    }
-
-    private static string ExamTypeText(ExamType type)
-    {
-        return type switch { ExamType.Midterm => "Vize", ExamType.Final => "Final", ExamType.MakeUp => "Bütünleme", _ => type.ToString() };
-    }
-
-    public static TermAnalysisResponse BuildResponse(IReadOnlyCollection<TermStudentResponse> students, decimal midtermWeight, decimal finalWeight)
+    public static TermAnalysisResponse BuildResponse(IReadOnlyCollection<TermStudentResponse> students, AssessmentWeights weights)
     {
         var valid = students.Where(item => item.WeightedScore.HasValue).ToList();
         var summary = new TermAnalysisSummary(
@@ -78,50 +69,124 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
             Average(students.Select(item => item.FinalScore)),
             Average(students.Select(item => item.MakeUpScore)),
             valid.Any(item => item.MakeUpScore.HasValue) ? "Bütünleme" : "Final",
-            midtermWeight,
-            finalWeight);
+            weights.Midterm,
+            weights.Final,
+            students.Any(item => item.NeverAttended is null) ? null : students.Count(item => item.NeverAttended == true));
         var letters = students
             .Where(item => item.LetterGrade is not null)
             .GroupBy(item => item.LetterGrade!)
             .Select(item => new TermLetterResponse(item.Key, item.Count()))
             .OrderBy(item => item.Letter)
             .ToList();
-        return new TermAnalysisResponse(summary, students, letters, BuildDistribution(valid.Select(item => item.WeightedScore!.Value)));
+        var components = weights.Weighted
+            .Select(component => new TermComponentResponse(component, weights.For(component), Average(students.Select(item => ScoreOf(item, component)))))
+            .ToList();
+        return new TermAnalysisResponse(summary, students, letters, BuildDistribution(valid.Select(item => item.WeightedScore!.Value)), Components: components);
     }
 
-    private async Task<IReadOnlyCollection<TermRecord>> LoadRecordsAsync(Guid examId, CancellationToken cancellationToken)
+    public static decimal? ScoreOf(TermStudentResponse student, ExamType component)
     {
-        var students = await dbContext.ExamImports.AsNoTracking().Where(item => item.ExamId == examId).SelectMany(item => item.ImportedStudents).ToListAsync(cancellationToken);
-        var results = await dbContext.ExamResults.AsNoTracking().Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
-        return students.Select(student =>
+        return component switch
         {
-            var result = results.SingleOrDefault(item => item.ImportedStudentId == student.Id);
-            var score = result?.Status == GradeStatus.Graded ? result.ReportedScore ?? result.RawScore : null;
-            return new TermRecord(student.StudentNumber.Trim(), $"{student.FirstName} {student.LastName}".Trim(), score);
-        }).ToList();
+            ExamType.Midterm => student.MidtermScore,
+            ExamType.Final => student.EffectiveExamScore,
+            ExamType.MakeUp => student.MakeUpScore,
+            ExamType.Project => student.ProjectScore,
+            ExamType.Homework => student.HomeworkScore,
+            ExamType.Practice => student.PracticeScore,
+            ExamType.Quiz => student.QuizScore,
+            _ => null
+        };
     }
 
-    private static IReadOnlyList<TermStudentResponse> BuildStudents(Dictionary<ExamType, IReadOnlyCollection<TermRecord>> records, GradingPolicySnapshot policy)
+    private async Task<CourseExamData> LoadAsync(Guid courseId, CancellationToken cancellationToken)
     {
-        return records.Values
-            .SelectMany(item => item)
-            .GroupBy(item => item.Number, StringComparer.Ordinal)
-            .Select(group =>
+        var exams = await dbContext.Exams.AsNoTracking().Where(item => item.CourseId == courseId).ToListAsync(cancellationToken);
+        var examIds = exams.Select(item => item.Id).ToList();
+        var students = await dbContext.ImportedStudents.AsNoTracking()
+            .Where(item => examIds.Contains(item.ExamImport.ExamId))
+            .Select(item => new { item.ExamImport.ExamId, item.Id, item.StudentNumber, item.FirstName, item.LastName })
+            .ToListAsync(cancellationToken);
+        var results = (await dbContext.ExamResults.AsNoTracking().Where(item => examIds.Contains(item.ExamId)).ToListAsync(cancellationToken))
+            .ToDictionary(item => item.ImportedStudentId);
+        var projects = await dbContext.ProjectGradeImports.AsNoTracking().Where(item => examIds.Contains(item.ExamId)).ToListAsync(cancellationToken);
+        var studentsByExam = students.ToLookup(item => item.ExamId);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var loaded = new List<LoadedExam>();
+        foreach (var exam in exams.OrderByDescending(item => item.CreatedAt))
+        {
+            var scores = new Dictionary<string, StudentExamScore>(StringComparer.Ordinal);
+            var completedAt = new List<DateTime>();
+            foreach (var student in studentsByExam[exam.Id])
             {
-                var midterm = GetScore(records, ExamType.Midterm, group.Key);
-                var final = GetScore(records, ExamType.Final, group.Key);
-                var makeUp = GetScore(records, ExamType.MakeUp, group.Key);
-                var calculated = TermAnalysisCalculator.Calculate(midterm, final, makeUp, policy.MidtermWeight, policy.FinalWeight, policy.MakeUpPolicy);
-                var letter = GradeLetterCalculator.Calculate(calculated.Weighted, policy.Thresholds);
-                return new TermStudentResponse(group.Key, group.First().Name, midterm, final, makeUp, calculated.Effective, calculated.Weighted, letter, calculated.Weighted.HasValue ? "Değerlendirildi" : "Eksik veri");
+                var number = student.StudentNumber.Trim();
+                names.TryAdd(number, $"{student.FirstName} {student.LastName}".Trim());
+                results.TryGetValue(student.Id, out var result);
+                if (result?.FinalizedAt is { } finalizedAt) completedAt.Add(finalizedAt);
+                var score = result?.Status == GradeStatus.Graded ? result.ReportedScore ?? result.RawScore : null;
+                scores.TryAdd(number, new StudentExamScore(score, result?.Status == GradeStatus.Absent));
+            }
+            var when = completedAt.Count == 0 ? exam.CreatedAt : completedAt.Min();
+            loaded.Add(new LoadedExam(exam.ExamType, new ComponentExam(exam.Status == ExamStatus.Completed, when, scores)));
+        }
+        var numbers = students.ToDictionary(item => item.Id, item => item.StudentNumber.Trim());
+        var projectGrades = projects
+            .Where(item => numbers.ContainsKey(item.ImportedStudentId))
+            .GroupBy(item => numbers[item.ImportedStudentId], StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(item => item.ImportedAt).First().ProjectScore, StringComparer.Ordinal);
+        return new CourseExamData(loaded, projectGrades, names);
+    }
+
+    private static IReadOnlyList<TermStudentResponse> BuildStudents(CourseExamData data, EffectiveAssessmentPlan plan, GradingPolicySnapshot policy)
+    {
+        var byType = data.Exams.ToLookup(item => item.Type, item => item.Exam);
+        var hasProjectExam = byType[ExamType.Project].Any(item => item.IsCompleted || ComponentScoreCalculator.IsPendingDraft(item));
+        var weightedExams = WeightedTypes(plan.Weights).SelectMany(type => byType[type]).Where(item => item.IsCompleted).ToList();
+        return ReportedNumbers(data, plan.Weights, byType)
+            .Select(number =>
+            {
+                decimal? Component(ExamType type) => ComponentScoreCalculator.Combine(byType[type].ToList(), number, plan.CombineRule);
+                var midterm = Component(ExamType.Midterm);
+                var final = Component(ExamType.Final);
+                var makeUp = ComponentScoreCalculator.CombineMakeUp(byType[ExamType.MakeUp].ToList(), number, plan.CombineRule);
+                var hasFinalExam = byType[ExamType.Final].Any(item => item.IsCompleted || ComponentScoreCalculator.IsPendingDraft(item));
+                var effective = ComponentScoreCalculator.ResolveFinal(final, hasFinalExam, makeUp, plan.MakeUpPolicy).Score;
+                var project = hasProjectExam ? Component(ExamType.Project) : data.ProjectGrades.TryGetValue(number, out var imported) ? imported : (decimal?)null;
+                var response = new TermStudentResponse(number, data.Names[number], midterm, final, makeUp.Score, effective, null, null, string.Empty, project, Component(ExamType.Homework), Component(ExamType.Practice), Component(ExamType.Quiz));
+                var weighted = plan.Weights.WeightedScore(type => ScoreOf(response, type));
+                return response with
+                {
+                    WeightedScore = weighted,
+                    LetterGrade = GradeLetterCalculator.Calculate(weighted, policy.Thresholds),
+                    Status = weighted.HasValue ? "Değerlendirildi" : "Eksik veri",
+                    NeverAttended = HasNeverAttended(weightedExams, number)
+                };
             })
             .OrderBy(item => item.StudentNumber, StringComparer.Ordinal)
             .ToList();
     }
 
-    private static decimal? GetScore(Dictionary<ExamType, IReadOnlyCollection<TermRecord>> records, ExamType type, string number)
+    private static IReadOnlyCollection<string> ReportedNumbers(CourseExamData data, AssessmentWeights weights, ILookup<ExamType, ComponentExam> byType)
     {
-        return records.TryGetValue(type, out var rows) ? rows.FirstOrDefault(item => item.Number == number)?.Score : null;
+        var numbers = WeightedTypes(weights)
+            .SelectMany(type => byType[type])
+            .Where(item => item.IsCompleted)
+            .SelectMany(item => item.Students.Keys)
+            .ToHashSet(StringComparer.Ordinal);
+        if (weights.Project > 0 && !byType[ExamType.Project].Any(item => item.IsCompleted)) numbers.UnionWith(data.ProjectGrades.Keys);
+        return numbers;
+    }
+
+    private static IReadOnlyList<ExamType> WeightedTypes(AssessmentWeights weights)
+    {
+        var types = weights.Weighted.ToList();
+        if (weights.Final > 0) types.Add(ExamType.MakeUp);
+        return types;
+    }
+
+    private static bool HasNeverAttended(IReadOnlyCollection<ComponentExam> exams, string number)
+    {
+        return exams.Count > 0 && exams.All(exam => !exam.Students.TryGetValue(number, out var student) || student.IsAbsent);
     }
 
     private static decimal? Average(IEnumerable<decimal?> values)
@@ -137,5 +202,7 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
         return labels.Select((label, index) => new TermScoreDistributionResponse(label, values.Count(score => index == 9 ? score >= index * 10 && score <= 100 : score >= index * 10 && score < (index + 1) * 10))).ToList();
     }
 
-    private sealed record TermRecord(string Number, string Name, decimal? Score);
+    private sealed record LoadedExam(ExamType Type, ComponentExam Exam);
+
+    private sealed record CourseExamData(IReadOnlyList<LoadedExam> Exams, IReadOnlyDictionary<string, decimal> ProjectGrades, IReadOnlyDictionary<string, string> Names);
 }

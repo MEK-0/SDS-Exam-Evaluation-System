@@ -22,6 +22,7 @@ public sealed class TermResultFreezer(SdsDbContext dbContext, IGradingPolicyRead
             var computation = await builder.ComputeAsync(courseId, false, cancellationToken);
             if (computation is null || computation.Students.Count == 0) continue;
             var policy = computation.Policy;
+            var weights = computation.Plan.Weights;
             foreach (var student in computation.Students)
             {
                 dbContext.TermResults.Add(new TermResult
@@ -37,8 +38,18 @@ public sealed class TermResultFreezer(SdsDbContext dbContext, IGradingPolicyRead
                     EffectiveExamScore = student.EffectiveExamScore,
                     WeightedScore = student.WeightedScore,
                     LetterGrade = student.LetterGrade,
-                    MidtermWeight = policy.MidtermWeight,
-                    FinalWeight = policy.FinalWeight,
+                    ProjectScore = student.ProjectScore,
+                    HomeworkScore = student.HomeworkScore,
+                    PracticeScore = student.PracticeScore,
+                    QuizScore = student.QuizScore,
+                    MidtermWeight = weights.Midterm,
+                    FinalWeight = weights.Final,
+                    ProjectWeight = weights.Project,
+                    HomeworkWeight = weights.Homework,
+                    PracticeWeight = weights.Practice,
+                    QuizWeight = weights.Quiz,
+                    AssessmentPlanVersionId = computation.Plan.VersionId,
+                    NeverAttended = student.NeverAttended,
                     GradingPolicyVersionId = policy.VersionId,
                     FinalizedAt = now
                 });

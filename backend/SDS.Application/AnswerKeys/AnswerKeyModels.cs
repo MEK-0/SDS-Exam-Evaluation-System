@@ -12,6 +12,13 @@ public sealed class UpdateAnswerKeyRequest
     public CancelledQuestionPolicy CancelledQuestionPolicy { get; set; } = CancelledQuestionPolicy.ExcludeFromTotal;
     public List<AnswerKeyQuestionRequest> Questions { get; set; } = [];
     public List<AnswerKeyBookletRequest> Booklets { get; set; } = [];
+    public List<ManualQuestionRequest>? ManualQuestions { get; set; }
+    public bool ConfirmScoreReset { get; set; }
+}
+
+public sealed class ManualQuestionRequest
+{
+    public decimal Points { get; set; }
 }
 
 public sealed class AnswerKeyQuestionRequest
@@ -38,7 +45,8 @@ public sealed class BookletQuestionRequest
 }
 
 public sealed record AnswerKeyVersionResponse(Guid Id, int VersionNo, AnswerKeyStatus Status, decimal MaximumScore, int QuestionCount, DateTime CreatedAt, Guid? CreatedByUserId, string CreatedByName, bool IsCurrent);
-public sealed record AnswerKeyResponse(Guid Id, Guid ExamId, decimal MaximumScore, int QuestionCount, bool DynamicScoring, bool AllowMultipleAnswers, CancelledQuestionPolicy CancelledQuestionPolicy, AnswerKeyStatus Status, DateTime UpdatedAt, bool IsComplete, IReadOnlyCollection<AnswerKeyQuestionResponse> Questions, IReadOnlyCollection<AnswerKeyBookletResponse> Booklets, IReadOnlyCollection<string> ValidationIssues, IReadOnlyCollection<CancellationSuggestionResponse> CancellationSuggestions, int PendingCancellationSuggestionCount, int DroppedOutcomeLinkCount = 0);
+public sealed record AnswerKeyResponse(Guid Id, Guid ExamId, decimal MaximumScore, int QuestionCount, bool DynamicScoring, bool AllowMultipleAnswers, CancelledQuestionPolicy CancelledQuestionPolicy, AnswerKeyStatus Status, DateTime UpdatedAt, bool IsComplete, IReadOnlyCollection<AnswerKeyQuestionResponse> Questions, IReadOnlyCollection<AnswerKeyBookletResponse> Booklets, IReadOnlyCollection<string> ValidationIssues, IReadOnlyCollection<CancellationSuggestionResponse> CancellationSuggestions, int PendingCancellationSuggestionCount, int DroppedOutcomeLinkCount = 0, IReadOnlyList<ManualQuestionResponse>? ManualQuestions = null);
+public sealed record ManualQuestionResponse(int QuestionNumber, decimal Points);
 public sealed record AnswerKeyQuestionResponse(Guid Id, int CanonicalQuestionNumber, decimal Points, ExamQuestionStatus Status, QuestionScoreSource Source);
 public sealed record AnswerKeyBookletResponse(Guid Id, string BookletCode, int QuestionCount, IReadOnlyCollection<BookletQuestionResponse> Questions);
 public sealed record BookletQuestionResponse(Guid Id, Guid ExamQuestionId, int ExamQuestionNumber, int DisplayQuestionNumber, IReadOnlyCollection<string> AcceptedAnswers, decimal Points, ExamQuestionStatus Status, QuestionCancellationPolicy CancellationPolicy);

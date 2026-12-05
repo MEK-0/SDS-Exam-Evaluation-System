@@ -1,6 +1,7 @@
 // Ders ve akademik yıl endpointlerini sunar.
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SDS.Application.AssessmentPlans;
 using SDS.Application.Common;
 using SDS.Application.Courses;
 using SDS.Application.Security;
@@ -87,5 +88,24 @@ public sealed class CoursesController(ICourseService courseService) : Controller
         return await courseService.RemoveAssistantAsync(courseId, userId, cancellationToken)
             ? Ok(ApiResponse<object>.Ok(new { }, "Yardımcı ataması kaldırıldı."))
             : NotFound(ApiResponse<object>.Fail("Yardımcı ataması bulunamadı veya erişim yetkiniz yok."));
+    }
+
+    [HttpGet("courses/{courseId:guid}/assessment-plan")]
+    public async Task<ActionResult<ApiResponse<AssessmentPlanResponse>>> GetAssessmentPlan(Guid courseId, CancellationToken cancellationToken)
+    {
+        var response = await courseService.GetAssessmentPlanAsync(courseId, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<AssessmentPlanResponse>.Fail("Ders bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<AssessmentPlanResponse>.Ok(response));
+    }
+
+    [HttpPut("courses/{courseId:guid}/assessment-plan")]
+    [AuditedMutation]
+    public async Task<ActionResult<ApiResponse<AssessmentPlanResponse>>> SaveAssessmentPlan(Guid courseId, SaveAssessmentPlanRequest request, CancellationToken cancellationToken)
+    {
+        var response = await courseService.SaveAssessmentPlanAsync(courseId, request, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<AssessmentPlanResponse>.Fail("Ders bulunamadı veya erişim yetkiniz yok."))
+            : Ok(ApiResponse<AssessmentPlanResponse>.Ok(response, "Değerlendirme planı kaydedildi."));
     }
 }

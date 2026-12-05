@@ -8,7 +8,7 @@ using SDS.Infrastructure.Seeding;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : ICourseService
+public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser currentUser, IAccessPolicy accessPolicy, IAuditLog auditLog) : ICourseService
 {
     public async Task<IReadOnlyCollection<AcademicYearResponse>> GetAcademicYearsAsync(CancellationToken cancellationToken) => await dbContext.AcademicYears.AsNoTracking().OrderByDescending(item => item.Name).Select(item => new AcademicYearResponse(item.Id, item.Name, item.IsActive)).ToListAsync(cancellationToken);
 
@@ -17,7 +17,8 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         var readableCourseIds = await accessPolicy.GetReadableCourseIdsAsync(cancellationToken) ?? [];
         var query = dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).Where(item => readableCourseIds.Contains(item.Id));
         var courses = await query.OrderBy(item => item.Code).ToListAsync(cancellationToken);
-        return courses.Select(InfrastructureServiceSupport.ToResponse).ToList();
+        var evaluable = await GetEvaluableCourseIdsAsync(courses, cancellationToken);
+        return courses.Select(item => InfrastructureServiceSupport.ToResponse(item, evaluable.Contains(item.Id))).ToList();
     }
 
     public async Task<CourseResponse?> GetCourseAsync(Guid courseId, CancellationToken cancellationToken)
@@ -25,7 +26,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
         var course = await dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
         if (course is null) return null;
-        return InfrastructureServiceSupport.ToResponse(course);
+        return await ToResponseAsync(course, cancellationToken);
     }
 
     public async Task<CourseResponse> CreateCourseAsync(CreateCourseRequest request, CancellationToken cancellationToken)
@@ -51,7 +52,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         await dbContext.Entry(course).Reference(item => item.AcademicYear).LoadAsync(cancellationToken);
         await dbContext.Entry(course).Reference(item => item.Department).LoadAsync(cancellationToken);
         await dbContext.Entry(course).Reference(item => item.Term).LoadAsync(cancellationToken);
-        return InfrastructureServiceSupport.ToResponse(course);
+        return await ToResponseAsync(course, cancellationToken);
     }
 
     public async Task<OpenTermCoursesResponse> OpenTermCoursesAsync(OpenTermCoursesRequest request, CancellationToken cancellationToken)
@@ -67,6 +68,17 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return response;
+    }
+
+    private Task<IReadOnlySet<Guid>> GetEvaluableCourseIdsAsync(IReadOnlyCollection<Course> courses, CancellationToken cancellationToken)
+    {
+        return new AssessmentPlanReader(dbContext, new GradingPolicyReader(dbContext)).GetEvaluableCourseIdsAsync(courses, cancellationToken);
+    }
+
+    private async Task<CourseResponse> ToResponseAsync(Course course, CancellationToken cancellationToken)
+    {
+        var evaluable = await GetEvaluableCourseIdsAsync([course], cancellationToken);
+        return InfrastructureServiceSupport.ToResponse(course, evaluable.Contains(course.Id));
     }
 
     private async Task<Term> RequireOpenTermAsync(Guid termId, CancellationToken cancellationToken)
@@ -113,7 +125,7 @@ public sealed class CourseService(SdsDbContext dbContext, ICurrentUser currentUs
         course.UpdatedAt = DateTime.UtcNow;
         await auditLog.WriteAsync(AuditActions.CourseUpdated, "Course", course.Id, previousCode, $"Code={course.Code}", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
-        return InfrastructureServiceSupport.ToResponse(course);
+        return await ToResponseAsync(course, cancellationToken);
     }
 
     private async Task EnsureCodeIsFreeAsync(Course course, Guid academicYearId, string code, CancellationToken cancellationToken)

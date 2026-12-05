@@ -70,28 +70,28 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
         await using var opticalStream = request.OpticalFile!.OpenReadStream();
         var classListInputs = classListFiles.Select(file => new ClassListFileInput(file.OpenReadStream(), file.FileName)).ToList();
         await using var _ = new CompositeAsyncDisposable(classListInputs.Select(item => item.Content));
-        var response = await importService.ImportAsync(examId, opticalStream, request.OpticalFile.FileName, classListInputs, cancellationToken);
+        var response = await importService.ImportAsync(examId, opticalStream, request.OpticalFile.FileName, classListInputs, cancellationToken, request.ConfirmGradeRemoval);
         return Ok(ApiResponse<ImportPreviewResponse>.Ok(response, "Dosyalar işlendi."));
     }
 
     [HttpPost("exams/{examId:guid}/open-ended/class-list")]
     [AuditedMutation]
     [Consumes("multipart/form-data")]
-    public async Task<ActionResult<ApiResponse<ImportPreviewResponse>>> UploadOpenEndedClassList(Guid examId, [FromForm] List<IFormFile> classListFiles, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<ImportPreviewResponse>>> UploadOpenEndedClassList(Guid examId, [FromForm] List<IFormFile> classListFiles, CancellationToken cancellationToken, [FromForm] bool confirmGradeRemoval = false)
     {
         if (classListFiles.Count is < 1 or > 2) throw new ArgumentException("En az bir, en fazla iki sınıf listesi yükleyebilirsiniz.");
         foreach (var file in classListFiles) ValidateFile(file, ".xlsx", "Sınıf listesi");
         var inputs = classListFiles.Select(file => new ClassListFileInput(file.OpenReadStream(), file.FileName)).ToList();
         await using var _ = new CompositeAsyncDisposable(inputs.Select(item => item.Content));
-        var response = await importService.ImportClassListAsync(examId, inputs, cancellationToken);
+        var response = await importService.ImportClassListAsync(examId, inputs, cancellationToken, confirmGradeRemoval);
         return Ok(ApiResponse<ImportPreviewResponse>.Ok(response, "Sınıf listesi işlendi."));
     }
 
     [HttpDelete("exams/{examId:guid}/files")]
     [AuditedMutation]
-    public async Task<ActionResult<ApiResponse<object>>> RemoveFiles(Guid examId, [FromQuery] string fileType, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<object>>> RemoveFiles(Guid examId, [FromQuery] string fileType, CancellationToken cancellationToken, [FromQuery] bool confirmGradeRemoval = false)
     {
-        var removed = await importService.RemoveAsync(examId, fileType, Request.Query["fileName"].FirstOrDefault(), cancellationToken);
+        var removed = await importService.RemoveAsync(examId, fileType, Request.Query["fileName"].FirstOrDefault(), cancellationToken, confirmGradeRemoval);
         return removed is null ? NotFound(ApiResponse<object>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<object>.Ok(new { }, "Dosya verisi kaldırıldı."));
     }
 
@@ -378,6 +378,28 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     {
         var response = await openEndedService.SaveGradeAsync(examId, studentId, request, cancellationToken);
         return response is null ? NotFound(ApiResponse<GradesResponse>.Fail("Sınav veya öğrenci bulunamadı.")) : Ok(ApiResponse<GradesResponse>.Ok(response, "Ham not kaydedildi."));
+    }
+
+    [HttpGet("exams/{examId:guid}/open-ended/question-scores")]
+    public async Task<ActionResult<ApiResponse<QuestionScoreSheetResponse>>> GetOpenEndedQuestionScores(Guid examId, CancellationToken cancellationToken)
+    {
+        var response = await openEndedService.GetQuestionScoresAsync(examId, cancellationToken);
+        return response is null ? NotFound(ApiResponse<QuestionScoreSheetResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<QuestionScoreSheetResponse>.Ok(response));
+    }
+
+    [HttpPut("exams/{examId:guid}/open-ended/question-scores")]
+    [AuditedMutation]
+    public async Task<ActionResult<ApiResponse<QuestionScoreSheetResponse>>> SaveOpenEndedQuestionScores(Guid examId, SaveQuestionScoresRequest request, CancellationToken cancellationToken)
+    {
+        var response = await openEndedService.SaveQuestionScoresAsync(examId, request, cancellationToken);
+        return response is null ? NotFound(ApiResponse<QuestionScoreSheetResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<QuestionScoreSheetResponse>.Ok(response, "Soru puanları kaydedildi."));
+    }
+
+    [HttpGet("exams/{examId:guid}/open-ended/question-scores/template")]
+    public async Task<IActionResult> GetOpenEndedQuestionScoreTemplate(Guid examId, CancellationToken cancellationToken)
+    {
+        var response = await openEndedService.GetQuestionScoreTemplateAsync(examId, cancellationToken);
+        return response is null ? NotFound(ApiResponse<object>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : File(response, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "soru-puani-sablonu.xlsx");
     }
 
     [HttpPost("exams/{examId:guid}/open-ended/grades/import")]

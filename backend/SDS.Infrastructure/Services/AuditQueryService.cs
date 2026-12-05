@@ -202,7 +202,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         IReadOnlySet<Guid> neutralizedIds,
         CancellationToken cancellationToken)
     {
-        var isRecalculable = result.Exam.EvaluationType == EvaluationType.MultipleChoice
+        var isRecalculable = result.Exam.EvaluationType != EvaluationType.OpenEnded
             && result.ScaledScore.HasValue
             && !ManualOverrideState.HasActiveOverride(result, neutralizedIds);
         if (isRecalculable)

@@ -1,4 +1,7 @@
 // K29 kapsam testi için her controller eyleminin sentetik istek senaryosunu tanımlar.
+using System.IO;
+using Microsoft.AspNetCore.Http;
+using SDS.Application.QuestionPapers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,6 +11,7 @@ using SDS.Api.Controllers;
 using SDS.Api.Models;
 using SDS.Application.Admin;
 using SDS.Application.AnswerKeys;
+using SDS.Application.AssessmentPlans;
 using SDS.Application.Audit;
 using SDS.Application.Auth;
 using SDS.Application.Bologna;
@@ -90,6 +94,7 @@ internal static class AuditScenarios
             await host.Context.SaveChangesAsync();
             await host.ActAsync(() => host.Controller<CatalogController>().ChangeOutcomeSet(host.Fixture.CourseId, new ChangeOutcomeSetRequest { VersionId = version.Id, Confirm = true }, default));
         },
+        ["CoursesController.SaveAssessmentPlan"] = host => host.ActAsync(() => host.Controller<CoursesController>().SaveAssessmentPlan(host.Fixture.CourseId, new SaveAssessmentPlanRequest { MidtermWeight = 30, FinalWeight = 70, Reason = Reason }, default)),
         ["CoursesController.CreateCourse"] = host => host.ActAsync(() => host.Controller<CoursesController>().CreateCourse(TestCatalog.OpenRequest(host.Context, host.Fixture.OwnDepartmentId, host.Fixture.TermId, "YENI101"), default)),
         ["CoursesController.OpenTermCourses"] = host =>
         {
@@ -109,6 +114,13 @@ internal static class AuditScenarios
         ["CoursesController.AddAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().AddAssistant(host.Fixture.CourseId, new AddAssistantRequest(host.Fixture.SecondNewcomerId), default)),
         ["CoursesController.RemoveAssistant"] = host => host.ActAsync(() => host.Controller<CoursesController>().RemoveAssistant(host.Fixture.CourseId, host.Fixture.NewcomerId, default)),
         ["ExamsController.CreateExam"] = host => host.ActAsync(() => host.Controller<ExamsController>().CreateExam(host.Fixture.CourseId, new CreateExamRequest { ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateId = host.Fixture.TemplateId }, default)),
+        ["QuestionPapersController.Upload"] = host => host.ActAsync(() => host.Controller<QuestionPapersController>().Upload(host.Fixture.ExamId, QuestionPaperFile(), default)),
+        ["QuestionPapersController.Approve"] = async host =>
+        {
+            using var content = QuestionPaperFile().OpenReadStream();
+            var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
+            await host.ActAsync(() => host.Controller<QuestionPapersController>().Approve(host.Fixture.ExamId, upload!.Paper.Id, new ApproveQuestionPaperRequest { Questions = [new ApprovedQuestionInput { Number = 1, Answer = "A" }] }, default));
+        },
         ["ExamsController.UploadFiles"] = host => host.ActAsync(() => host.Controller<ExamsController>().UploadFiles(host.Fixture.ExamId, new ExamFileUploadRequest
         {
             OpticalFile = AuditScenarioHost.TextFile("optik.txt", "100000001AABABABABABABABABABABABABA\n"),
@@ -242,6 +254,13 @@ internal static class AuditScenarios
             var studentId = await host.Context.ImportedStudents.Where(item => item.ExamImport.ExamId == examId).Select(item => item.Id).SingleAsync();
             await host.ActAsync(() => host.Controller<ExamsController>().SaveOpenEndedGrade(examId, studentId, new OpenEndedGradeRequest { RawScore = 75, Reason = Reason }, default));
         },
+        ["ExamsController.SaveOpenEndedQuestionScores"] = async host =>
+        {
+            var examId = await host.AddOpenEndedExamAsync(true);
+            await host.Service<IOpenEndedService>().SaveSettingsAsync(examId, new SaveOpenEndedSettingsRequest { QuestionCount = 2, MaximumScore = 100, DistributeEqually = true }, default);
+            var studentId = await host.Context.ImportedStudents.Where(item => item.ExamImport.ExamId == examId).Select(item => item.Id).SingleAsync();
+            await host.ActAsync(() => host.Controller<ExamsController>().SaveOpenEndedQuestionScores(examId, new SaveQuestionScoresRequest { Reason = Reason, Students = [new StudentQuestionScoresInput { ImportedStudentId = studentId, Scores = [new QuestionScoreInput { QuestionNumber = 1, Points = 40 }] }] }, default));
+        },
         ["ExamsController.ImportOpenEndedGrades"] = async host =>
         {
             var examId = await host.AddOpenEndedExamAsync(true);
@@ -313,5 +332,11 @@ internal static class AuditScenarios
         host.Context.QuestionCancellationSuggestions.Add(suggestion);
         await host.Context.SaveChangesAsync();
         return suggestion.Id;
+    }
+
+    private static IFormFile QuestionPaperFile()
+    {
+        var bytes = QuestionPaperFixtures.Read("soru-kagidi.pdf");
+        return new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "soru-kagidi.pdf");
     }
 }

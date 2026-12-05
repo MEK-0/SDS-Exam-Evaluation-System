@@ -1,23 +1,66 @@
 /* Ders detayında sınav kayıtlarını ve dönem değerlendirme girişini yönetir. */
-import { BarChart3, BookOpenCheck, ChevronDown, GraduationCap, RotateCcw } from 'lucide-react';
+import { BarChart3, BookOpenCheck, FlaskConical, FolderKanban, GraduationCap, NotebookPen, RotateCcw, Timer, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { Modal } from '../../components/ui/Modal';
-import { useCourse } from '../../hooks/useCourses';
+import { useAssessmentPlan, useCourse } from '../../hooks/useCourses';
+import { EXAM_TYPE_LABELS } from '../exams/examTypes';
+import { AssessmentPlanPanel } from './AssessmentPlanPanel';
+import { termEvaluationHint } from './assessmentPlan';
 import { AssistantsPanel } from './AssistantsPanel';
+import { ExamTypeCard } from './ExamTypeCard';
 import { useCreateExam, useExams } from '../../hooks/useExams';
 import type { EvaluationType, Exam, ExamType } from '../../types/api';
 
-const examOptions: Array<{ type: ExamType; label: string; icon: typeof BookOpenCheck; tone: string }> = [{ type: 'Midterm', label: 'Vize', icon: BookOpenCheck, tone: 'bg-blue-50 text-slate-600' }, { type: 'Final', label: 'Final', icon: GraduationCap, tone: 'bg-emerald-50 text-slate-600' }, { type: 'MakeUp', label: 'Bütünleme', icon: RotateCcw, tone: 'bg-orange-50 text-slate-600' }];
-function formatExam(exam: Exam) { const type = exam.evaluationType === 'OpenEnded' ? 'Açık Uçlu' : 'Çoktan Seçmeli'; const status = exam.status === 'Completed' ? 'Tamamlandı' : 'Taslak'; return `${type} · ${status} · ${new Date(exam.createdAt).toLocaleDateString('tr-TR')}`; }
+interface ExamOption {
+  type: ExamType;
+  label: string;
+  icon: LucideIcon;
+  tone: string;
+}
+
+function examOption(type: ExamType, icon: LucideIcon, tone: string): ExamOption {
+  return { type, label: EXAM_TYPE_LABELS[type], icon, tone };
+}
+
+const mainExamOptions: ExamOption[] = [
+  examOption('Midterm', BookOpenCheck, 'bg-blue-50 text-slate-600'),
+  examOption('Final', GraduationCap, 'bg-emerald-50 text-slate-600'),
+  examOption('MakeUp', RotateCcw, 'bg-orange-50 text-slate-600'),
+];
+const otherExamOptions: ExamOption[] = [
+  examOption('Project', FolderKanban, 'bg-violet-50 text-slate-600'),
+  examOption('Homework', NotebookPen, 'bg-sky-50 text-slate-600'),
+  examOption('Practice', FlaskConical, 'bg-teal-50 text-slate-600'),
+  examOption('Quiz', Timer, 'bg-amber-50 text-slate-600'),
+];
+const evaluationLabels: Record<EvaluationType, string> = { MultipleChoice: 'Çoktan Seçmeli', OpenEnded: 'Açık Uçlu', Mixed: 'Karma' };
+function formatExam(exam: Exam) { const type = evaluationLabels[exam.evaluationType]; const status = exam.status === 'Completed' ? 'Tamamlandı' : 'Taslak'; return `${type} · ${status} · ${new Date(exam.createdAt).toLocaleDateString('tr-TR')}`; }
 export function CoursePage() {
-  const { courseId = '' } = useParams(); const navigate = useNavigate(); const { data: course, isLoading: courseLoading, isError: courseError } = useCourse(courseId); const { data: exams, isLoading: examsLoading } = useExams(courseId); const createExamMutation = useCreateExam(courseId); const [selected, setSelected] = useState<{ type: ExamType; label: string } | null>(null); const [menuFor, setMenuFor] = useState<ExamType | null>(null); const [selectionError, setSelectionError] = useState(''); const selectedExams = useMemo(() => selected ? (exams ?? []).filter(item => item.examType === selected.type) : [], [exams, selected]);
+  const { courseId = '' } = useParams(); const navigate = useNavigate(); const { data: course, isLoading: courseLoading, isError: courseError } = useCourse(courseId); const { data: exams, isLoading: examsLoading } = useExams(courseId); const createExamMutation = useCreateExam(courseId); const assessmentPlan = useAssessmentPlan(courseId); const [selected, setSelected] = useState<{ type: ExamType; label: string } | null>(null); const [menuFor, setMenuFor] = useState<ExamType | null>(null); const [selectionError, setSelectionError] = useState(''); const selectedExams = useMemo(() => selected ? (exams ?? []).filter(item => item.examType === selected.type) : [], [exams, selected]);
   const createDraft = async (evaluationType: EvaluationType) => { if (!selected) return; setSelectionError(''); try { const exam = await createExamMutation.mutateAsync({ examType: selected.type, evaluationType }); setSelected(null); navigate(`/course/${courseId}/exam/${selected.type}/new?examId=${exam.id}${evaluationType === 'OpenEnded' ? '&mode=open-ended' : ''}`); } catch (error) { setSelectionError(error instanceof Error ? error.message : 'Sınav oluşturulamadı.'); } };
   const editExam = (exam: Exam) => navigate(`/course/${courseId}/exam/${exam.examType}/new?examId=${exam.id}${exam.evaluationType === 'OpenEnded' ? '&mode=open-ended' : ''}`); const openAnalysis = (exam: Exam) => navigate(`/course/${courseId}/exam/${exam.examType}/analysis/${exam.id}`);
   const runExistingAction = (option: { type: ExamType; label: string }, existing: Exam[], action: 'edit' | 'analysis') => { setMenuFor(null); const candidates = action === 'analysis' ? existing.filter(item => item.status === 'Completed') : existing; if (candidates.length === 1) { if (action === 'edit') editExam(candidates[0]); else openAnalysis(candidates[0]); return; } setSelectionError(''); setSelected(option); };
   if (courseLoading || examsLoading) return <LoadingState label="Ders ve sınavlar yükleniyor..." />; if (courseError || !course) return <Card className="p-6"><EmptyState title="Ders yüklenemedi" description="Ders bulunamadı veya erişim yetkiniz yok." /></Card>;
-  return <><div className="grid gap-8"><div><h1 className="text-[28px] font-semibold tracking-tight text-ink">{course.name}</h1><p className="mt-1 text-sm text-slate-500">{course.code} · {course.academicYear}</p></div><div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">{examOptions.map(option => { const Icon = option.icon; const existing = exams?.filter(item => item.examType === option.type) ?? []; return <Card key={option.type} className={`min-h-[185px] border-t-4 p-6 ${existing.length ? 'border-t-brand-500' : 'border-t-transparent'}`}><div className="flex h-full flex-col items-center justify-between text-center"><span className={`grid h-14 w-14 place-items-center rounded-xl ${option.tone}`}><Icon size={29} strokeWidth={1.8} /></span><div><h2 className="mt-4 text-base font-semibold text-ink">{option.label}</h2><p className="mt-1 text-xs text-slate-400">{existing.length ? `${existing.length} sınav kaydı` : 'Henüz sınav oluşturulmadı'}</p></div><div className="relative mt-3"><button className="inline-flex items-center gap-1 text-sm font-medium text-ink hover:text-brand-700" aria-haspopup="menu" aria-expanded={menuFor === option.type} onClick={() => setMenuFor(menuFor === option.type ? null : option.type)}>Sınav işlemleri<ChevronDown size={16} /></button>{menuFor === option.type && <div role="menu" className="absolute left-1/2 top-full z-10 mt-1 grid w-48 -translate-x-1/2 rounded-lg border border-slate-200 bg-white py-1 text-left shadow-lg"><button role="menuitem" className="px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { setMenuFor(null); setSelectionError(''); setSelected(option); }}>Yeni Sınav Girişi</button><button role="menuitem" disabled={!existing.length} className="px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300" onClick={() => runExistingAction(option, existing, 'edit')}>Sınavı Düzenle</button><button role="menuitem" disabled={!existing.some(item => item.status === 'Completed')} className="px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300" onClick={() => runExistingAction(option, existing, 'analysis')}>Analiz</button></div>}</div></div></Card>; })}<Card className={`min-h-[185px] border-t-4 p-6 ${course.termEvaluationAvailable ? 'border-t-brand-500' : 'border-t-transparent opacity-60'}`}><button disabled={!course.termEvaluationAvailable} onClick={() => navigate(`/course/${courseId}/term-analysis`)} className="flex h-full w-full flex-col items-center justify-between text-center disabled:cursor-not-allowed"><span className="grid h-14 w-14 place-items-center rounded-xl bg-slate-100 text-slate-500"><BarChart3 size={29} strokeWidth={1.8} /></span><h2 className="mt-4 text-base font-semibold text-slate-600">Dönem Değerlendirme</h2><p className="text-xs text-slate-400">{course.termEvaluationAvailable ? 'Dönem verilerini incele' : 'Vize ile final ya da bütünleme tamamlandığında açılır.'}</p></button></Card></div><AssistantsPanel course={course} /></div><Modal open={selected !== null} title={`${selected?.label ?? ''} sınav işlemleri`} onClose={() => setSelected(null)}><p className="text-sm text-slate-500">Yeni sınav oluşturabilir, mevcut sınavı düzenleyebilir veya tamamlanmış sınavın analizini açabilirsiniz.</p>{selectionError && <p className="mt-4 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{selectionError}</p>}<div className="mt-5 grid gap-4"><div className="rounded-xl border border-brand-100 bg-brand-50 p-4"><p className="font-semibold text-ink">Yeni Sınav Girişi</p><p className="mt-1 text-xs text-slate-500">Önceki sınavlardan bağımsız, boş bir sınav akışı başlatır.</p><div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => createDraft('MultipleChoice')} disabled={createExamMutation.isPending}>Çoktan Seçmeli</Button><Button variant="secondary" onClick={() => createDraft('OpenEnded')} disabled={createExamMutation.isPending}>Açık Uçlu</Button></div></div>{selectedExams.map(exam => <div key={exam.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"><div><p className="font-semibold text-ink">{formatExam(exam)}</p><p className="mt-1 text-xs text-slate-500">Kayıt: {exam.id.slice(0, 8)}</p></div><div className="flex gap-2"><Button variant="secondary" onClick={() => editExam(exam)}>Sınavı Düzenle</Button><Button onClick={() => openAnalysis(exam)} disabled={exam.status !== 'Completed'}>Analiz</Button></div></div>)}</div></Modal></>;
+  const renderExamCard = (option: ExamOption) => {
+    const existing = exams?.filter(item => item.examType === option.type) ?? [];
+    return (
+      <ExamTypeCard
+        key={option.type}
+        label={option.label}
+        icon={option.icon}
+        tone={option.tone}
+        exams={existing}
+        isMenuOpen={menuFor === option.type}
+        onToggleMenu={() => setMenuFor(menuFor === option.type ? null : option.type)}
+        onNew={() => { setMenuFor(null); setSelectionError(''); setSelected(option); }}
+        onEdit={() => runExistingAction(option, existing, 'edit')}
+        onAnalysis={() => runExistingAction(option, existing, 'analysis')}
+      />
+    );
+  };
+  return <><div className="grid gap-8"><div><h1 className="text-[28px] font-semibold tracking-tight text-ink">{course.name}</h1><p className="mt-1 text-sm text-slate-500">{course.code} · {course.academicYear}</p></div><div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">{mainExamOptions.map(renderExamCard)}<Card className={`min-h-[185px] border-t-4 p-6 ${course.termEvaluationAvailable ? 'border-t-brand-500' : 'border-t-transparent opacity-60'}`}><button disabled={!course.termEvaluationAvailable} onClick={() => navigate(`/course/${courseId}/term-analysis`)} className="flex h-full w-full flex-col items-center justify-between text-center disabled:cursor-not-allowed"><span className="grid h-14 w-14 place-items-center rounded-xl bg-slate-100 text-slate-500"><BarChart3 size={29} strokeWidth={1.8} /></span><h2 className="mt-4 text-base font-semibold text-slate-600">Dönem Değerlendirme</h2><p className="text-xs text-slate-400">{course.termEvaluationAvailable ? 'Dönem verilerini incele' : termEvaluationHint(assessmentPlan.data)}</p></button></Card></div><section className="grid gap-4"><h2 className="text-lg font-semibold text-ink">Diğer Bileşenler</h2><div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">{otherExamOptions.map(renderExamCard)}</div></section><AssessmentPlanPanel courseId={courseId} /><AssistantsPanel course={course} /></div><Modal open={selected !== null} title={`${selected?.label ?? ''} sınav işlemleri`} onClose={() => setSelected(null)}><p className="text-sm text-slate-500">Yeni sınav oluşturabilir, mevcut sınavı düzenleyebilir veya tamamlanmış sınavın analizini açabilirsiniz.</p>{selectionError && <p className="mt-4 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{selectionError}</p>}<div className="mt-5 grid gap-4"><div className="rounded-xl border border-brand-100 bg-brand-50 p-4"><p className="font-semibold text-ink">Yeni Sınav Girişi</p><p className="mt-1 text-xs text-slate-500">Önceki sınavlardan bağımsız, boş bir sınav akışı başlatır.</p><div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => createDraft('MultipleChoice')} disabled={createExamMutation.isPending}>Çoktan Seçmeli</Button><Button variant="secondary" onClick={() => createDraft('OpenEnded')} disabled={createExamMutation.isPending}>Açık Uçlu</Button><Button variant="secondary" onClick={() => createDraft('Mixed')} disabled={createExamMutation.isPending}>Karma</Button></div></div>{selectedExams.map(exam => <div key={exam.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"><div><p className="font-semibold text-ink">{formatExam(exam)}</p><p className="mt-1 text-xs text-slate-500">Kayıt: {exam.id.slice(0, 8)}</p></div><div className="flex gap-2"><Button variant="secondary" onClick={() => editExam(exam)}>Sınavı Düzenle</Button><Button onClick={() => openAnalysis(exam)} disabled={exam.status !== 'Completed'}>Analiz</Button></div></div>)}</div></Modal></>;
 }

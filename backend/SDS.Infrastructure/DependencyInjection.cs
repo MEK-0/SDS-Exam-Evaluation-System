@@ -11,6 +11,7 @@ using SDS.Application.Coordinators;
 using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Imports;
+using SDS.Application.QuestionPapers;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Matching;
 using SDS.Application.Grades;
@@ -63,6 +64,8 @@ public static class DependencyInjection
         services.AddScoped<IClassListParser, ClassListParser>();
         services.AddScoped<IStudentDataImportService, StudentDataImportService>();
         services.AddScoped<IAnswerKeyService, AnswerKeyService>();
+        services.AddScoped<IQuestionPaperParser, QuestionPaperParser>();
+        services.AddScoped<IQuestionPaperService, QuestionPaperService>();
         services.AddScoped<ICancellationSuggestionService, CancellationSuggestionService>();
         services.AddScoped<IStudentMatchingService, StudentMatchingService>();
         services.AddScoped<IGradeService, GradeService>();

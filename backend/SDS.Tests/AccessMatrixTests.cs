@@ -2,10 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Threading.Tasks;
 using Xunit;
 using System.Reflection;
 using SDS.Application.AnswerKeys;
+using SDS.Application.AssessmentPlans;
 using SDS.Application.Bologna;
 using SDS.Application.Catalog;
 using SDS.Application.Coordinators;
@@ -14,6 +16,7 @@ using SDS.Application.Exams;
 using SDS.Application.Grades;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.OpenEnded;
+using SDS.Application.QuestionPapers;
 using SDS.Application.Organization;
 using SDS.Application.Admin;
 using SDS.Application.Audit;
@@ -70,6 +73,14 @@ public sealed class AccessMatrixTests
         Probe.Of("BolognaImportService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Bologna(f, r).ApplyAsync(f.OwnDepartmentId, new ApplyBolognaRequest { PreviewId = Guid.NewGuid(), CourseCodes = ["3301151"] }, default)),
         Probe.Of("OpenEndedService", "Okuma", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetSettingsAsync(f.ExamId, default)),
         Probe.Of("OpenEndedService", "Yazma", EditCourse, (f, r) => Rig.OpenEnded(f, r).SaveSettingsAsync(f.ExamId, new SaveOpenEndedSettingsRequest { QuestionCount = 3, MaximumScore = 100 }, default)),
+        Probe.Of("OpenEndedService", "Soru puanı okuma", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetQuestionScoresAsync(f.ExamId, default)),
+        Probe.Of("OpenEndedService", "Soru puanı şablonu", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetQuestionScoreTemplateAsync(f.ExamId, default)),
+        Probe.Of("OpenEndedService", "Soru puanı yazma", EditCourse, (f, r) => Rig.OpenEnded(f, r).SaveQuestionScoresAsync(f.ExamId, new SaveQuestionScoresRequest { Reason = "Test gerekçesi", Students = [] }, default)),
+        Probe.Of("QuestionPaperService", "Okuma", ReadCourse, (f, r) => Rig.QuestionPapers(f, r).ListAsync(f.ExamId, default)),
+        Probe.Of("QuestionPaperService", "Yazma", EditCourse, (f, r) => Rig.QuestionPapers(f, r).UploadAsync(f.ExamId, new MemoryStream(), "soru.pdf", default)),
+        Probe.Of("QuestionPaperService", "İndirme", ReadCourse, async (f, r) => await Rig.QuestionPapers(f, r).DownloadAsync(f.ExamId, await AddQuestionPaperAsync(f), default)),
+        Probe.Of("QuestionPaperService", "Önizleme", ReadCourse, async (f, r) => await Rig.QuestionPapers(f, r).PreviewAsync(f.ExamId, await AddQuestionPaperAsync(f), default)),
+        Probe.Of("QuestionPaperService", "Onay", EditCourse, async (f, r) => await Rig.QuestionPapers(f, r).ApproveAsync(f.ExamId, await AddQuestionPaperAsync(f), new ApproveQuestionPaperRequest(), default)),
         Probe.Of("AnalysisService", "Okuma", ReadCourse, (f, r) => Rig.Analysis(f, r).GetAsync(f.ExamId, null, default)),
         Probe.Of("TermAnalysisService", "Okuma", ReadCourse, (f, r) => Rig.TermAnalysis(f, r).GetAsync(f.CourseId, default)),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
@@ -93,6 +104,8 @@ public sealed class AccessMatrixTests
         Probe.Of("CoordinatorAccountService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Coordinators(f, r).CreateAccountsAsync(f.OwnDepartmentId, new CreateCoordinatorAccountsRequest { Usernames = ["kurgu.ornekoglu@sds.local"] }, default)),
         Probe.Of("CourseService", "Personel atama", ManagementOnlyScope, async (f, r) => await Rig.Courses(f, r).AssignInstructorAsync(f.CourseId, new AssignInstructorRequest(f.SecondNewcomerId), default) ? new object() : null),
         Probe.Of("CourseService", "Personel listesi", ReadCourse, (f, r) => Rig.Courses(f, r).GetStaffAsync(f.CourseId, default)),
+        Probe.Of("CourseService", "Değerlendirme planı okuma", ReadCourse, (f, r) => Rig.Courses(f, r).GetAssessmentPlanAsync(f.CourseId, default)),
+        Probe.Of("CourseService", "Değerlendirme planı yazma", ManageStaff, (f, r) => Rig.Courses(f, r).SaveAssessmentPlanAsync(f.CourseId, new SaveAssessmentPlanRequest { MidtermWeight = 40, FinalWeight = 60, Reason = "Test gerekçesi" }, default)),
         Probe.Of("CourseService", "Aday arama", ManageStaff, (f, r) => Rig.Courses(f, r).SearchAssistantCandidatesAsync(f.CourseId, "yeni", default)),
         Probe.Of("CourseService", "Yardımcı atama", ManageStaff, async (f, r) => await Rig.Courses(f, r).AddAssistantAsync(f.CourseId, new AddAssistantRequest(f.SecondNewcomerId), default) ? new object() : null),
         Probe.Of("CourseService", "Yardımcı kaldırma", ManageStaff, async (f, r) => await Rig.Courses(f, r).RemoveAssistantAsync(f.CourseId, f.NewcomerId, default) ? new object() : null),
@@ -116,6 +129,14 @@ public sealed class AccessMatrixTests
         }),
         Probe.Of("AdminService", "Personel kaldırma", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).RemoveCourseAsync(f.NewcomerId, f.CourseId, default) ? new object() : null)
     ];
+
+    private static async Task<Guid> AddQuestionPaperAsync(AccessFixture fixture)
+    {
+        var paper = new QuestionPaperVersion { Id = Guid.NewGuid(), ExamId = fixture.ExamId, VersionNo = 1, FileName = "soru.pdf", Format = QuestionPaperFormat.Pdf, SizeBytes = 1, Content = [1], IsParseable = true, UploadedAt = DateTime.UtcNow };
+        fixture.Context.QuestionPaperVersions.Add(paper);
+        await fixture.Context.SaveChangesAsync();
+        return paper.Id;
+    }
 
     public static IEnumerable<object[]> MatrixCases()
     {
@@ -150,7 +171,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(18, controlled.Count);
+        Assert.Equal(19, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -213,6 +234,8 @@ public sealed class AccessMatrixTests
         public static CoordinatorAccountService Coordinators(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)), new TemporaryPasswordFile(new CredentialOptions()), new CredentialOptions());
 
         public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
+
+        public static QuestionPaperService QuestionPapers(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), f.User(r), new QuestionPaperParser(), new AuditLog(f.Context, f.User(r)));
 
         public static AnalysisService Analysis(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 

@@ -1,4 +1,6 @@
 // Ders ve akademik yıl uygulama servisi sözleşmelerini tanımlar.
+using SDS.Application.AssessmentPlans;
+
 namespace SDS.Application.Courses;
 
 public interface ICourseService
@@ -14,4 +16,6 @@ public interface ICourseService
     Task<bool> AddAssistantAsync(Guid courseId, AddAssistantRequest request, CancellationToken cancellationToken);
     Task<bool> RemoveAssistantAsync(Guid courseId, Guid userId, CancellationToken cancellationToken);
     Task<bool> AssignInstructorAsync(Guid courseId, AssignInstructorRequest request, CancellationToken cancellationToken);
+    Task<AssessmentPlanResponse?> GetAssessmentPlanAsync(Guid courseId, CancellationToken cancellationToken);
+    Task<AssessmentPlanResponse?> SaveAssessmentPlanAsync(Guid courseId, SaveAssessmentPlanRequest request, CancellationToken cancellationToken);
 }

@@ -42,6 +42,7 @@ public static class AuditActions
     public const string UserUpdated = "UserUpdated";
     public const string CourseCreated = "CourseCreated";
     public const string CourseUpdated = "CourseUpdated";
+    public const string AssessmentPlanChanged = "AssessmentPlanChanged";
     public const string ExamCompleted = "ExamCompleted";
     public const string CoordinatorLinked = "CoordinatorLinked";
     public const string LearningOutcomeAdded = "LearningOutcomeAdded";
@@ -58,9 +59,12 @@ public static class AuditActions
     public const string AnswerKeySaved = "AnswerKeySaved";
     public const string CancellationApproved = "CancellationSuggestionApproved";
     public const string CancellationRejected = "CancellationSuggestionRejected";
+    public const string QuestionPaperUploaded = "QuestionPaperUploaded";
+    public const string QuestionPaperApproved = "QuestionPaperApproved";
     public const string FilesImported = "FilesImported";
     public const string ClassListImported = "ClassListImported";
     public const string FilesRemoved = "FilesRemoved";
+    public const string GradedStudentsRemoved = "GradedStudentsRemoved";
     public const string MatchingRun = "StudentMatchingRun";
     public const string MatchingConfirmed = "StudentMatchingConfirmed";
     public const string MatchCreated = "StudentMatchManual";
