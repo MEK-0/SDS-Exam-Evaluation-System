@@ -204,7 +204,7 @@ export interface SaveOpenEndedSettingsInput {
 }
 export interface QuestionScoreInput { questionNumber: number; points: number | null; }
 export interface StudentQuestionScoresInput { importedStudentId: string; scores: QuestionScoreInput[]; }
-export interface SaveQuestionScoresInput { students: StudentQuestionScoresInput[]; reason: string; }
+export interface SaveQuestionScoresInput { students: StudentQuestionScoresInput[]; reason: string; confirmOverrideReplacement?: boolean; }
 export interface QuestionMaximum { questionNumber: number; maximumPoints: number; }
 export interface StudentQuestionScore { questionNumber: number; points: number | null; }
 export interface StudentScoreRow {

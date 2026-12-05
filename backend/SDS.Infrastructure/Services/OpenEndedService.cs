@@ -119,16 +119,25 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
         if (!request.IsAbsent && HasQuestionPoints(key)) throw new InvalidOperationException("Bu sınavda toplam not girilemez; puanları soru soru girin.");
         decimal? rawScore = request.IsAbsent ? null : OpenEndedScoreCalculator.Round(request.RawScore!.Value);
         if (result is not null && IsUnchanged(result, rawScore, key.MaximumScore, isCompleted)) return await gradeService.GetAsync(examId, cancellationToken);
+        var removedScores = rawScore is null
+            ? await dbContext.StudentQuestionScores.Where(item => item.ExamId == examId && item.ImportedStudentId == studentId).ToListAsync(cancellationToken)
+            : [];
+        if (removedScores.Count > 0 && !request.ConfirmScoreRemoval) throw new ScoreRemovalConfirmationRequiredException(new ScoreRemovalConfirmationResponse(removedScores.Count));
         if (result is null) { result = new ExamResult { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = studentId }; dbContext.ExamResults.Add(result); }
         var previousScore = result.AdjustedScore ?? result.RawScore ?? 0;
         var previousValue = result.Status == GradeStatus.Absent ? "Absent" : result.AdjustedScore.HasValue ? FormatScore(result.AdjustedScore.Value) : null;
+        if (removedScores.Count > 0)
+        {
+            var scoresByQuestion = removedScores.ToDictionary(item => item.ExamQuestionId, item => item.Points);
+            previousValue = DescribeScores(MixedExamState.ManualQuestions(key), result, scoresByQuestion, scoresByQuestion.Keys);
+        }
         if (rawScore is null)
         {
             result.Status = GradeStatus.Absent;
             result.RawScore = null;
             result.ScaledScore = null;
             result.AdjustedScore = null;
-            dbContext.StudentQuestionScores.RemoveRange(await dbContext.StudentQuestionScores.Where(item => item.ExamId == examId && item.ImportedStudentId == studentId).ToListAsync(cancellationToken));
+            dbContext.StudentQuestionScores.RemoveRange(removedScores);
         }
         else
         {
@@ -196,7 +205,7 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
         if (rawScore is null) return result.Status == GradeStatus.Absent;
         if (!isCompleted) return OpenEndedResultScoring.HasSameRawScore(result, rawScore.Value, maximumScore);
         if (result.Status != GradeStatus.Graded) return false;
-        var isUnscaledRecord = result.ScaledScore is null && result.RawScore == rawScore;
+        var isUnscaledRecord = result.ScaledScore is null && result.RawScore == rawScore && !OpenEndedResultScoring.HasHandGivenScore(result, maximumScore);
         return isUnscaledRecord || result.AdjustedScore == OpenEndedResultScoring.AdjustedFor(result, rawScore.Value, maximumScore);
     }
 

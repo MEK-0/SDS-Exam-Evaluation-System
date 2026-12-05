@@ -82,7 +82,9 @@ export function useSaveOpenEndedSettings(examId: string) {
 export function useSaveOpenEndedGrade(examId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { studentId: string; rawScore: number | null; isAbsent: boolean; reason: string }) => saveOpenEndedGrade(examId, input.studentId, input.rawScore, input.isAbsent, input.reason),
+    mutationFn: (input: { studentId: string; rawScore: number | null; isAbsent: boolean; reason: string; confirmScoreRemoval?: boolean }) => input.confirmScoreRemoval
+      ? saveOpenEndedGrade(examId, input.studentId, input.rawScore, input.isAbsent, input.reason, true)
+      : saveOpenEndedGrade(examId, input.studentId, input.rawScore, input.isAbsent, input.reason),
     onSuccess: data => {
       queryClient.setQueryData(['exams', examId, 'grades'], data);
       void queryClient.invalidateQueries({ queryKey: ['exams', examId, 'question-scores'] });

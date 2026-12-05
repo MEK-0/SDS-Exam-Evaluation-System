@@ -38,6 +38,24 @@ public sealed class OpenEndedGradeRequest
     public bool IsAbsent { get; set; }
 
     public string Reason { get; set; } = string.Empty;
+
+    public bool ConfirmScoreRemoval { get; set; }
+}
+
+public sealed record ScoreRemovalConfirmationResponse(int QuestionScoreCount);
+
+public sealed class ScoreRemovalConfirmationRequiredException(ScoreRemovalConfirmationResponse details)
+    : ConfirmationRequiredException($"{details.QuestionScoreCount} soru puanı silinecek. Devam etmek için onay verin; onay verilmeden hiçbir değişiklik yapılmadı.", details)
+{
+    public ScoreRemovalConfirmationResponse Details { get; } = details;
+}
+
+public sealed record OverrideReplacementConfirmationResponse(int OverriddenStudentCount);
+
+public sealed class OverrideReplacementConfirmationRequiredException(OverrideReplacementConfirmationResponse details)
+    : ConfirmationRequiredException($"{details.OverriddenStudentCount} öğrencinin elle verilmiş nihai notu, soru puanlarından hesaplanan notla değiştirilecek. Devam etmek için onay verin; onay verilmeden hiçbir değişiklik yapılmadı.", details)
+{
+    public OverrideReplacementConfirmationResponse Details { get; } = details;
 }
 
 public sealed record OpenEndedGradeImportResponse(GradesResponse Grades, int ImportedCount, IReadOnlyCollection<string> Issues);
@@ -63,6 +81,8 @@ public sealed class SaveQuestionScoresRequest
     public List<StudentQuestionScoresInput> Students { get; set; } = [];
 
     public string Reason { get; set; } = string.Empty;
+
+    public bool ConfirmOverrideReplacement { get; set; }
 }
 
 public sealed record QuestionMaximumResponse(int QuestionNumber, decimal MaximumPoints);

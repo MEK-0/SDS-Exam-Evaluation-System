@@ -28,3 +28,11 @@ export function readGradeRemovalCount(error: unknown): number | null {
 export function readScoreResetCount(error: unknown): number | null {
   return readCount(error, 'enteredStudentCount');
 }
+
+export function readScoreRemovalCount(error: unknown): number | null {
+  return readCount(error, 'questionScoreCount');
+}
+
+export function readOverrideReplacementCount(error: unknown): number | null {
+  return readCount(error, 'overriddenStudentCount');
+}

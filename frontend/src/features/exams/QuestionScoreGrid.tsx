@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { useDownloadQuestionScoreTemplate, useImportOpenEndedGrades, useQuestionScores, useSaveOpenEndedGrade, useSaveQuestionScores } from '../../hooks/useExams';
+import { readOverrideReplacementCount, readScoreRemovalCount } from '../../services/apiError';
 import type { QuestionScoreSheet, StudentQuestionScoresInput, StudentScoreRow } from '../../types/api';
 import { downloadBlob } from './downloadBlob';
 import { FinalizedNotice } from './FinalizedNotice';
@@ -16,6 +18,13 @@ import { gradeStatusLabels } from './wizardSteps';
 type PendingAction =
   | { kind: 'scores'; students: StudentQuestionScoresInput[] }
   | { kind: 'absent'; studentId: string };
+
+interface Confirmation {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  reason: string;
+}
 
 interface QuestionScoreGridProps {
   examId: string;
@@ -33,6 +42,7 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
   const [drafts, setDrafts] = useState<ScoreDrafts>({});
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [query, setQuery] = useState('');
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
   if (sheetQuery.isLoading) return <LoadingState label="Soru puanları yükleniyor..." />;
   if (sheetQuery.isError || !sheetQuery.data) {
@@ -67,6 +77,7 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
   const openAction = (action: PendingAction) => {
     saveMutation.reset();
     absentMutation.reset();
+    setConfirmation(null);
     setPending(action);
   };
 
@@ -80,19 +91,24 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
 
   const forgetDrafts = (studentIds: string[]) => setDrafts(current => Object.fromEntries(Object.entries(current).filter(([id]) => !studentIds.includes(id))));
 
-  const confirm = async (reason: string) => {
+  const closeAction = () => {
+    setPending(null);
+    setConfirmation(null);
+  };
+
+  const confirm = async (reason: string, approved = false) => {
     if (!pending) return;
     try {
       if (pending.kind === 'absent') {
-        await absentMutation.mutateAsync({ studentId: pending.studentId, rawScore: null, isAbsent: true, reason });
+        await absentMutation.mutateAsync({ studentId: pending.studentId, rawScore: null, isAbsent: true, reason, ...(approved && { confirmScoreRemoval: true }) });
         forgetDrafts([pending.studentId]);
       } else {
-        await saveMutation.mutateAsync({ students: pending.students, reason });
+        await saveMutation.mutateAsync({ students: pending.students, reason, ...(approved && { confirmOverrideReplacement: true }) });
         forgetDrafts(pending.students.map(item => item.importedStudentId));
       }
-      setPending(null);
-    } catch {
-      return;
+      closeAction();
+    } catch (error) {
+      setConfirmation(describeConfirmation(error, reason));
     }
   };
 
@@ -235,7 +251,18 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
         </div>
       )}
 
-      {pending && (
+      {confirmation && (
+        <ConfirmDialog
+          open
+          title={confirmation.title}
+          message={confirmation.message}
+          confirmLabel={confirmation.confirmLabel}
+          pending={saveMutation.isPending || absentMutation.isPending}
+          onConfirm={() => void confirm(confirmation.reason, true)}
+          onClose={closeAction}
+        />
+      )}
+      {pending && !confirmation && (
         <GradeReasonDialog
           open
           finalized={sheet.isFinalized}
@@ -243,11 +270,31 @@ export function QuestionScoreGrid({ examId, title, mixed = false, onBackToMatchi
           pending={saveMutation.isPending || absentMutation.isPending}
           serverError={actionError instanceof Error ? actionError.message : null}
           onConfirm={reason => void confirm(reason)}
-          onClose={() => setPending(null)}
+          onClose={closeAction}
         />
       )}
     </Card>
   );
+}
+
+function describeConfirmation(error: unknown, reason: string): Confirmation | null {
+  const removalCount = readScoreRemovalCount(error);
+  if (removalCount !== null) {
+    return {
+      title: 'Soru puanları silinecek',
+      message: `${removalCount} soru puanı silinecek. Devam edilsin mi?`,
+      confirmLabel: 'Puanları Sil ve Kaydet',
+      reason,
+    };
+  }
+  const overriddenCount = readOverrideReplacementCount(error);
+  if (overriddenCount === null) return null;
+  return {
+    title: 'Elle verilmiş nihai not değişecek',
+    message: `${overriddenCount} öğrencinin elle verilmiş nihai notu, soru puanlarından hesaplanan notla değiştirilecek. Devam edilsin mi?`,
+    confirmLabel: 'Notu Değiştir ve Kaydet',
+    reason,
+  };
 }
 
 function countInvalid(sheet: QuestionScoreSheet, drafts: ScoreDrafts): number {

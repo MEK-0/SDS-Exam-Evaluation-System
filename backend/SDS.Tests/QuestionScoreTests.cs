@@ -370,7 +370,7 @@ public sealed class QuestionScoreTests
 
         public async Task AbsentAsync(string number)
         {
-            await OpenEnded.SaveGradeAsync(Id, await StudentIdAsync(number), new OpenEndedGradeRequest { IsAbsent = true, Reason = Reason }, default);
+            await OpenEnded.SaveGradeAsync(Id, await StudentIdAsync(number), new OpenEndedGradeRequest { IsAbsent = true, Reason = Reason, ConfirmScoreRemoval = true }, default);
         }
 
         public async Task<ExamResult> ResultAsync(string number)

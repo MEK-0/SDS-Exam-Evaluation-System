@@ -8,8 +8,16 @@ internal static class OpenEndedResultScoring
 {
     public static decimal AdjustedFor(ExamResult result, decimal rawScore, decimal maximumScore)
     {
-        var bonus = result.Adjustments.Where(item => item.Type == GradeAdjustmentType.Bonus).Sum(item => item.Amount);
-        return OpenEndedScoreCalculator.ApplyBonus(OpenEndedScoreCalculator.Scale(rawScore, maximumScore), bonus);
+        return OpenEndedScoreCalculator.ApplyBonus(OpenEndedScoreCalculator.Scale(rawScore, maximumScore), BonusTotal(result));
+    }
+
+    public static bool HasHandGivenScore(ExamResult result, decimal maximumScore)
+    {
+        if (result.AdjustedScore is null || result.RawScore is null) return false;
+        var derived = result.ScaledScore is null
+            ? OpenEndedScoreCalculator.ApplyBonus(result.RawScore.Value, BonusTotal(result))
+            : AdjustedFor(result, result.RawScore.Value, maximumScore);
+        return result.AdjustedScore != derived;
     }
 
     public static bool HasSameRawScore(ExamResult result, decimal rawScore, decimal maximumScore)
@@ -33,5 +41,10 @@ internal static class OpenEndedResultScoring
         if (result.Status != GradeStatus.Graded || result.RawScore is null || result.ScaledScore is not null) return;
         if (maximumScore != 100m) result.AdjustedScore = AdjustedFor(result, result.RawScore.Value, maximumScore);
         result.ScaledScore = OpenEndedScoreCalculator.Scale(result.RawScore.Value, maximumScore);
+    }
+
+    private static decimal BonusTotal(ExamResult result)
+    {
+        return result.Adjustments.Where(item => item.Type == GradeAdjustmentType.Bonus).Sum(item => item.Amount);
     }
 }

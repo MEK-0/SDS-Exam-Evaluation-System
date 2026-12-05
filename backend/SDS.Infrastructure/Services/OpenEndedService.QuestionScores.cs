@@ -46,6 +46,11 @@ public sealed partial class OpenEndedService
         var questions = MixedExamState.ManualQuestions(key).ToDictionary(item => item.CanonicalQuestionNumber);
         var changes = request.Students.ToDictionary(item => item.ImportedStudentId, item => ValidateScores(item.Scores, questions));
         var scores = await LoadScoresAsync(examId, studentIds, cancellationToken);
+        if (isCompleted && !request.ConfirmOverrideReplacement)
+        {
+            var overriddenCount = changes.Count(change => ReplacesHandGivenScore(new StudentScoreWrite(exam, key, change.Key, results[change.Key], scores[change.Key].ToList(), change.Value)));
+            if (overriddenCount > 0) throw new OverrideReplacementConfirmationRequiredException(new OverrideReplacementConfirmationResponse(overriddenCount));
+        }
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         foreach (var (studentId, studentChanges) in changes)
         {
@@ -115,16 +120,11 @@ public sealed partial class OpenEndedService
         var questions = MixedExamState.ManualQuestions(write.Key);
         var questionIds = questions.Select(item => item.Id).ToList();
         var current = write.Existing.ToDictionary(item => item.ExamQuestionId, item => item.Points);
-        var next = new Dictionary<Guid, decimal>(current);
-        foreach (var (questionId, points) in write.Changes)
-        {
-            if (points.HasValue) next[questionId] = points.Value;
-            else next.Remove(questionId);
-        }
+        var next = MergeScores(current, write.Changes);
         var total = QuestionScoring.Total(questionIds, next);
         var isCompleted = write.Exam.Status == ExamStatus.Completed;
         if (isCompleted && !total.IsComplete) throw new InvalidOperationException("Tamamlanmış sınavda öğrencinin tüm soru puanları dolu olmalıdır.");
-        var changedIds = questionIds.Where(id => current.ContainsKey(id) != next.ContainsKey(id) || current.GetValueOrDefault(id) != next.GetValueOrDefault(id)).ToList();
+        var changedIds = ChangedQuestionIds(questionIds, current, next);
         if (changedIds.Count == 0) return null;
 
         var result = write.Result;
@@ -142,9 +142,9 @@ public sealed partial class OpenEndedService
         var scored = result!;
         if (isMixed)
         {
-            var opticalScore = scored.Status == GradeStatus.Graded ? (scored.RawScore ?? 0) - scored.ManualScore : 0;
+            var mixedRawScore = MixedRawScore(scored, total.Sum);
             scored.ManualScore = total.Sum;
-            OpenEndedResultScoring.ApplyRawScore(scored, OpenEndedScoreCalculator.Round(opticalScore + total.Sum), write.Key.MaximumScore);
+            OpenEndedResultScoring.ApplyRawScore(scored, mixedRawScore, write.Key.MaximumScore);
         }
         else if (total.IsComplete)
         {
@@ -161,6 +161,45 @@ public sealed partial class OpenEndedService
         scored.UpdatedAt = DateTime.UtcNow;
         await ResultFinalizer.SyncAsync(scored, policies, cancellationToken);
         return new StudentScoreOutcome(scored, previousScore, previousValue, DescribeScores(questions, scored, next, changedIds));
+    }
+
+    private static bool ReplacesHandGivenScore(StudentScoreWrite write)
+    {
+        var result = write.Result!;
+        var maximumScore = write.Key.MaximumScore;
+        if (!OpenEndedResultScoring.HasHandGivenScore(result, maximumScore)) return false;
+        var questionIds = MixedExamState.ManualQuestions(write.Key).Select(item => item.Id).ToList();
+        var current = write.Existing.ToDictionary(item => item.ExamQuestionId, item => item.Points);
+        var next = MergeScores(current, write.Changes);
+        var total = QuestionScoring.Total(questionIds, next);
+        if (!total.IsComplete || ChangedQuestionIds(questionIds, current, next).Count == 0) return false;
+        var rawScore = write.Exam.EvaluationType == EvaluationType.Mixed ? MixedRawScore(result, total.Sum) : total.Sum;
+        if (OpenEndedResultScoring.HasSameRawScore(result, rawScore, maximumScore)) return false;
+        return OpenEndedResultScoring.AdjustedFor(result, rawScore, maximumScore) != result.AdjustedScore;
+    }
+
+    private static Dictionary<Guid, decimal> MergeScores(IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal?> changes)
+    {
+        var next = new Dictionary<Guid, decimal>(current);
+        foreach (var (questionId, points) in changes)
+        {
+            if (points.HasValue) next[questionId] = points.Value;
+            else next.Remove(questionId);
+        }
+        return next;
+    }
+
+    private static List<Guid> ChangedQuestionIds(IEnumerable<Guid> questionIds, IReadOnlyDictionary<Guid, decimal> current, IReadOnlyDictionary<Guid, decimal> next)
+    {
+        return questionIds
+            .Where(id => current.ContainsKey(id) != next.ContainsKey(id) || current.GetValueOrDefault(id) != next.GetValueOrDefault(id))
+            .ToList();
+    }
+
+    private static decimal MixedRawScore(ExamResult result, decimal manualTotal)
+    {
+        var opticalScore = result.Status == GradeStatus.Graded ? (result.RawScore ?? 0) - result.ManualScore : 0;
+        return OpenEndedScoreCalculator.Round(opticalScore + manualTotal);
     }
 
     private void StoreScores(StudentScoreWrite write, IReadOnlyDictionary<Guid, decimal> next, IReadOnlyCollection<Guid> changedIds)

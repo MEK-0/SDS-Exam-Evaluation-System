@@ -58,7 +58,7 @@ export async function saveOpenEndedSettings(examId: string, input: SaveOpenEnded
   if (!response.data.data) throw new Error(response.data.message ?? 'Sınav ayarları kaydedilemedi.');
   return response.data.data;
 }
-export async function saveOpenEndedGrade(examId: string, studentId: string, rawScore: number | null, isAbsent: boolean, reason: string): Promise<GradesResponse> { const response = await apiClient.put<ApiResponse<GradesResponse>>(`/exams/${examId}/open-ended/grades/${studentId}`, { rawScore, isAbsent, reason }); if (!response.data.data) throw new Error(response.data.message ?? 'Ham not kaydedilemedi.'); return response.data.data; }
+export async function saveOpenEndedGrade(examId: string, studentId: string, rawScore: number | null, isAbsent: boolean, reason: string, confirmScoreRemoval?: boolean): Promise<GradesResponse> { const response = await apiClient.put<ApiResponse<GradesResponse>>(`/exams/${examId}/open-ended/grades/${studentId}`, { rawScore, isAbsent, reason, confirmScoreRemoval }); if (!response.data.data) throw new Error(response.data.message ?? 'Ham not kaydedilemedi.'); return response.data.data; }
 export async function importOpenEndedGrades(examId: string, file: File): Promise<OpenEndedGradeImportResponse> { const formData = new FormData(); formData.append('file', file); const response = await apiClient.post<ApiResponse<OpenEndedGradeImportResponse>>(`/exams/${examId}/open-ended/grades/import`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }); if (!response.data.data) throw new Error(response.data.message ?? 'Açık uçlu notları işlenemedi.'); return response.data.data; }
 
 export async function getExam(examId: string): Promise<Exam> {
