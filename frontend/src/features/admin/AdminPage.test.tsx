@@ -1,6 +1,6 @@
 /* Yönetim Paneli yatay sekmelerini, URL üzerinden seçimi ve şifre sıfırlama alt sekmelerini doğrular. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,13 +35,14 @@ vi.mock('../../services/opticalTemplateApi', () => ({ getOpticalTemplates: vi.fn
 
 function renderPage(path = '/yonetim') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <AdminPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
 
 beforeEach(() => {
@@ -76,6 +77,42 @@ describe('AdminPage', () => {
     expect(screen.getByRole('tab', { name: 'Onaylananlar' })).toHaveAttribute('aria-selected', 'true');
     expect(vi.mocked(adminApi.getResetRequests)).toHaveBeenLastCalledWith('Approved');
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('R20_1_ApprovalShowsTemporaryPasswordOnceAndCopiesIt', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    const request = {
+      id: 'r1',
+      userId: 'u1',
+      displayName: 'Kurgu Örnekoğlu',
+      username: 'kurgu.ornekoglu@sds.local',
+      status: 'Pending' as const,
+      requestedAt: '2026-12-08T09:00:00Z',
+      processedAt: null,
+    };
+    vi.mocked(adminApi.getResetRequests).mockResolvedValue([request]);
+    vi.mocked(adminApi.approveResetRequest).mockResolvedValue({
+      request: { ...request, status: 'Approved' },
+      temporaryPassword: 'Gecici-Sifre-123',
+    });
+    const { client } = renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Onayla' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Geçici şifre' });
+    expect(dialog).toHaveTextContent('kurgu.ornekoglu@sds.local');
+    expect(dialog).toHaveTextContent('Gecici-Sifre-123');
+    expect(dialog).toHaveTextContent('Bu şifre bir daha gösterilmeyecek');
+    await user.click(screen.getByRole('button', { name: 'Kopyala' }));
+    expect(writeText).toHaveBeenCalledWith('Gecici-Sifre-123');
+    expect(await screen.findByText('Şifre kopyalandı.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Kapat' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Gecici-Sifre-123')).not.toBeInTheDocument();
+    await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
   });
 
   it('K19_AdminTabsAreRoleScoped', async () => {

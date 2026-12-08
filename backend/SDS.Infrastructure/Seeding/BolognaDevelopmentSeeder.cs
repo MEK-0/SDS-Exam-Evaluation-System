@@ -1,4 +1,5 @@
 // Yalnız Development: Bilgisayar Mühendisliği kataloğunu, koordinatör hesaplarını ve dönem derslerini hazırlar.
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using SDS.Application.Bologna;
@@ -24,6 +25,7 @@ public sealed class BolognaDevelopmentSeeder(
         if (!credentialOptions.IsDevelopment) return;
         var department = await EnsureDepartmentAsync(cancellationToken);
         await EnsureHeadAsync(department.Id, departmentHeadUserId, cancellationToken);
+        await ResetPinnedPasswordAsync(cancellationToken);
         var path = bolognaOptions.SnapshotPath;
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
         await ImportNewCoursesAsync(department.Id, path, cancellationToken);
@@ -100,6 +102,18 @@ public sealed class BolognaDevelopmentSeeder(
         await CourseOpener.OpenTermAsync(dbContext, auditLog, department.Id, department.FacultyId, term, null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task ResetPinnedPasswordAsync(CancellationToken cancellationToken)
+    {
+        var requested = bool.TryParse(configuration["Seed:ResetPasswords"], out var value) && value;
+        var credential = ReadFixedCredential();
+        if (!requested || credential is null) return;
+        var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Username == credential.Username, cancellationToken);
+        if (user is null) return;
+        user.PasswordHash = new PasswordHasher<User>().HashPassword(user, credential.Password);
+        user.MustChangePassword = false;
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     private FixedCredential? ReadFixedCredential()

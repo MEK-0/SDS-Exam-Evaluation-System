@@ -27,7 +27,7 @@ export function useResetRequests(status: string) {
 export function useResolveResetRequest() {
   const queryClient = useQueryClient();
   const onSuccess = () => queryClient.invalidateQueries({ queryKey: ['admin-resets'] });
-  const approve = useMutation({ mutationFn: (id: string) => approveResetRequest(id), onSuccess });
+  const approve = useMutation({ mutationFn: (id: string) => approveResetRequest(id), onSuccess, gcTime: 0 });
   const reject = useMutation({ mutationFn: (id: string) => rejectResetRequest(id), onSuccess });
   return { approve, reject };
 }

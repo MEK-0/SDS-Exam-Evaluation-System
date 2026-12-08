@@ -84,6 +84,26 @@ public sealed class BolognaDevelopmentSeedTests
         Assert.Equal(file, await File.ReadAllTextAsync(setup.PasswordPath));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task K37_PinnedAccountPasswordIsRestoredOnlyWhenResetIsRequested(bool resetPasswords)
+    {
+        await using var setup = await SeedSetup.CreateAsync(exceptionUsername: ExceptionUser, exceptionPassword: ExceptionPassword, resetPasswords: resetPasswords);
+        await setup.SeedAsync();
+        var user = await setup.Context.Users.SingleAsync(item => item.Username == ExceptionUser);
+        user.PasswordHash = new PasswordHasher<User>().HashPassword(user, "Gecici.Parola.98765");
+        user.MustChangePassword = true;
+        await setup.Context.SaveChangesAsync();
+        var otherHash = (await setup.Context.Users.SingleAsync(item => item.Username == RandomUser)).PasswordHash;
+
+        await setup.SeedAsync();
+
+        Assert.Equal(resetPasswords, Verifies(user, ExceptionPassword));
+        Assert.Equal(!resetPasswords, user.MustChangePassword);
+        Assert.Equal(otherHash, (await setup.Context.Users.SingleAsync(item => item.Username == RandomUser)).PasswordHash);
+    }
+
     [Fact]
     public async Task K35_SeedExceptionOnlyInDevelopment()
     {
