@@ -6,6 +6,7 @@ import { EmptyState, LoadingState } from '../../components/ui/State';
 import { Tabs } from '../../components/ui/Tabs';
 import { useResetRequests, useResolveResetRequest } from '../../hooks/useAdmin';
 import { ErrorText } from './ErrorText';
+import { TemporaryPasswordDialog } from './TemporaryPasswordDialog';
 
 const STATUS_TABS = [
   { value: 'Pending', label: 'Bekleyenler' },
@@ -60,6 +61,13 @@ export function ResetPanel() {
             </div>
           ))}
         </div>
+      ) : null}
+      {approve.data ? (
+        <TemporaryPasswordDialog
+          username={approve.data.request.username}
+          temporaryPassword={approve.data.temporaryPassword}
+          onClose={() => approve.reset()}
+        />
       ) : null}
     </Card>
   );
