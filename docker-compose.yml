@@ -39,6 +39,9 @@ services:
       Bootstrap__AdminUsername: ${Bootstrap__AdminUsername:-}
       Bootstrap__AdminPassword: ${Bootstrap__AdminPassword:-}
       Backup__Directory: /var/lib/sds/backups
+      Ai__Provider: ${Ai__Provider:-}
+      Gemini__ApiKey: ${Gemini__ApiKey:-}
+      Gemini__Model: ${Gemini__Model:-}
     volumes:
       - backups:/var/lib/sds/backups
     healthcheck:
