@@ -49,6 +49,7 @@ public sealed class AccessMatrixTests
     [
         Probe.Of("ExamService", "Okuma", ReadCourse, (f, r) => Rig.Exams(f, r).GetCourseExamsAsync(f.CourseId, default)),
         Probe.Of("ExamService", "Yazma", EditCourse, (f, r) => Rig.Exams(f, r).CreateExamAsync(f.CourseId, new CreateExamRequest { ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateId = f.TemplateId }, default)),
+        Probe.Of("OpticalFormService", "Okuma", ReadCourse, (f, r) => Rig.OpticalForms(f, r).GenerateForExamAsync(f.ExamId, 25, false, default)),
         Probe.Of("AnswerKeyService", "Okuma", ReadCourse, (f, r) => Rig.AnswerKeys(f, r).GetAsync(f.ExamId, default)),
         Probe.Of("AnswerKeyService", "Yazma", EditCourse, (f, r) => Rig.AnswerKeys(f, r).UpdateAsync(f.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default)),
         Probe.Of("AnswerKeyService", "Sürüm geçmişi", ReadCourse, (f, r) => Rig.AnswerKeys(f, r).GetVersionsAsync(f.ExamId, default)),
@@ -203,7 +204,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(25, controlled.Count);
+        Assert.Equal(26, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -246,6 +247,8 @@ public sealed class AccessMatrixTests
     private static class Rig
     {
         public static ExamService Exams(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+
+        public static OpticalFormService OpticalForms(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
 
         public static AnswerKeyService AnswerKeys(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 

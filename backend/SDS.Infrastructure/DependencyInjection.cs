@@ -27,6 +27,7 @@ using SDS.Application.Admin;
 using SDS.Application.Organization;
 using SDS.Application.OpticalTemplates;
 using SDS.Application.Audit;
+using SDS.Application.OpticalForms;
 using SDS.Application.Backup;
 using SDS.Infrastructure.Backup;
 using SDS.Infrastructure.Importing;
@@ -50,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<IAccessPolicy, AccessPolicy>();
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<IAuditQueryService, AuditQueryService>();
+        services.AddScoped<IOpticalFormService, OpticalFormService>();
         services.AddScoped<IOrganizationService, OrganizationService>();
         services.AddScoped<IIdentityProvider, LocalPasswordIdentityProvider>();
         services.AddScoped<IAuthService, AuthService>();
