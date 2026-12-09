@@ -107,6 +107,7 @@ public sealed class AccessMatrixTests
         Probe.Of("CourseReportService", "Çıktı raporu indirme", ReadCourse, (f, r) => Rig.CourseReports(f, r).ExportOutcomesAsync(f.CourseId, ReportFormat.Pdf, default)),
         Probe.Of("CourseReportService", "Örnek kâğıt indirme", ReadCourse, (f, r) => Rig.CourseReports(f, r).ExportSamplePapersAsync(f.ExamId, ReportFormat.Xlsx, true, default)),
         Probe.Of("ManagementReportService", "Bölüm raporu", ManagementOnlyScope, (f, r) => Rig.ManagementReports(f, r).ExportDepartmentAsync(f.OwnDepartmentId, f.TermId, ReportFormat.Xlsx, default)),
+        Probe.Of("DepartmentEvaluationService", "Bölüm dönem değerlendirmesi", ManagementOnlyScope, (f, r) => Rig.DepartmentEvaluations(f, r).GetAsync(f.OwnDepartmentId, f.TermId, default)),
         Probe.Of("ManagementReportService", "Fakülte raporu", DeanOnlyOwnFaculty, (f, r) => Rig.ManagementReports(f, r).ExportFacultyAsync(f.OwnFacultyId, f.TermId, ReportFormat.Xlsx, default)),
         Probe.Of("CourseFileService", "Okuma", ReadCourse, (f, r) => Rig.CourseFiles(f, r).GetEvaluationAsync(f.CourseId, default)),
         Probe.Of("CourseFileService", "Yazma", EditCourse, (f, r) => Rig.CourseFiles(f, r).SaveEvaluationAsync(f.CourseId, new SaveCourseEvaluationRequest { Measures = "Önlem" }, default)),
@@ -204,7 +205,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(26, controlled.Count);
+        Assert.Equal(27, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -287,6 +288,7 @@ public sealed class AccessMatrixTests
         public static CourseFileService CourseFiles(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static ManagementReportService ManagementReports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
+        public static DepartmentEvaluationService DepartmentEvaluations(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 

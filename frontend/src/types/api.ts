@@ -725,3 +725,16 @@ export interface CourseEvaluation {
   previous: PreviousTermEvaluation | null;
 }
 export interface SaveCourseEvaluationInput { evaluation: string | null; measures: string | null; }
+export interface CourseEvaluationLine {
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  instructors: string[];
+  completedExamCount: number;
+  termEvaluationAvailable: boolean;
+  isFrozen: boolean;
+  weightedAverage: number | null;
+  successRate: number | null;
+  status: string;
+}
+export interface DepartmentEvaluation { departmentId: string; departmentName: string; termId: string; termName: string; courses: CourseEvaluationLine[]; }

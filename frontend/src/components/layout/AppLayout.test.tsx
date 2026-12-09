@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { authStore } from '../../services/authStore';
-import { dean, instructor } from '../../test/authUsers';
+import { dean, head, instructor } from '../../test/authUsers';
 import type { AuthUser } from '../../types/api';
 import { AppLayout } from './AppLayout';
 
@@ -36,6 +36,19 @@ describe('AppLayout', () => {
     signIn(instructor());
     expect(screen.queryByRole('link', { name: 'Yönetim Paneli' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ders Panosu' })).toBeInTheDocument();
+  });
+
+  it('IP9_DepartmentEvaluationLinkVisibleOnlyToDeanAndHead', () => {
+    const first = signIn(dean());
+    expect(screen.getByRole('link', { name: 'Bölüm Değerlendirmesi' })).toHaveAttribute('href', '/bolum-degerlendirmesi');
+    first.unmount();
+    authStore.clear();
+    const second = signIn(head());
+    expect(screen.getByRole('link', { name: 'Bölüm Değerlendirmesi' })).toBeInTheDocument();
+    second.unmount();
+    authStore.clear();
+    signIn(instructor());
+    expect(screen.queryByRole('link', { name: 'Bölüm Değerlendirmesi' })).not.toBeInTheDocument();
   });
 
   it('Y5_36_HeaderLinksToQuestionBank', () => {

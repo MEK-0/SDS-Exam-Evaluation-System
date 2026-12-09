@@ -1,11 +1,14 @@
 // Ders, örnek kâğıt, kurum raporu ve ders değerlendirme API çağrılarını sunar.
 import { apiClient } from './apiClient';
 import { readServerMessage } from './apiError';
+import { readFileName } from './contentDisposition';
 import type {
   ApiResponse,
   CourseEvaluation,
   CourseOutcomeReport,
+  DepartmentEvaluation,
   DepartmentReport,
+  DownloadedReport,
   FacultyReport,
   ReportStudentOption,
   SamplePapers,
@@ -46,3 +49,21 @@ export const getCourseEvaluation = (courseId: string) =>
 
 export const saveCourseEvaluation = (courseId: string, input: SaveCourseEvaluationInput) =>
   unwrap<CourseEvaluation>(() => apiClient.put(`/courses/${courseId}/evaluation`, input), 'Ders değerlendirmesi kaydedilemedi.');
+
+export const getDepartmentEvaluation = (departmentId: string, termId: string) =>
+  unwrap<DepartmentEvaluation>(
+    () => apiClient.get(`/management/departments/${departmentId}/course-evaluations`, { params: { termId } }),
+    'Bölüm değerlendirmesi alınamadı.',
+  );
+
+export async function downloadDepartmentEvaluation(departmentId: string, termId: string, courseId?: string): Promise<DownloadedReport> {
+  const base = `/management/departments/${departmentId}/course-evaluations`;
+  const path = courseId ? `${base}/${courseId}/export.pdf` : `${base}/export.zip`;
+  try {
+    const response = await apiClient.get<Blob>(path, { params: { termId }, responseType: 'blob' });
+    const fallback = courseId ? 'donem-degerlendirmesi.pdf' : 'donem-degerlendirmeleri.zip';
+    return { blob: response.data, fileName: readFileName(response.headers['content-disposition']) ?? fallback };
+  } catch (error) {
+    throw new Error(readServerMessage(error, 'Dosya indirilemedi.'));
+  }
+}
