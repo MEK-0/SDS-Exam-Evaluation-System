@@ -62,10 +62,12 @@ export const ACTION_LABELS: Record<string, string> = {
   GradeBonusUndone: 'Bonus geri alındı',
   StudentMatchDecisionUndone: 'Eşleştirme kararı geri alındı',
   CancellationDecisionUndone: 'İptal önerisi kararı geri alındı',
+  AuditLogExported: 'İşlem kayıtları dışa aktarıldı',
 };
 
 export const TARGET_TYPE_LABELS: Record<string, string> = {
   CancellationSuggestion: 'İptal önerisi',
+  AuditLog: 'İşlem kayıtları',
   Course: 'Ders',
   CourseAssessmentPlanVersion: 'Değerlendirme planı sürümü',
   Department: 'Bölüm',

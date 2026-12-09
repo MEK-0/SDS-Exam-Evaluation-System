@@ -8,13 +8,17 @@ import * as auditApi from '../../services/auditApi';
 import { authStore } from '../../services/authStore';
 import { dean, head, instructor } from '../../test/authUsers';
 import type { AuditEntry, AuditEntryPage } from '../../types/api';
+import { downloadBlob } from '../exams/downloadBlob';
 import { AdminPage } from './AdminPage';
 import { AuditPage } from './AuditPage';
 
-vi.mock('../../services/auditApi', () => ({ getAuditEntries: vi.fn(), undoAuditEntry: vi.fn() }));
+vi.mock('../../services/auditApi', () => ({ getAuditEntries: vi.fn(), undoAuditEntry: vi.fn(), exportAuditEntries: vi.fn() }));
+vi.mock('../exams/downloadBlob', () => ({ downloadBlob: vi.fn() }));
 
 const getEntries = vi.mocked(auditApi.getAuditEntries);
 const undoEntry = vi.mocked(auditApi.undoAuditEntry);
+const exportEntries = vi.mocked(auditApi.exportAuditEntries);
+const saveFile = vi.mocked(downloadBlob);
 
 function entry(overrides: Partial<AuditEntry> = {}): AuditEntry {
   return {
@@ -98,6 +102,34 @@ describe('AuditPage', () => {
     await waitFor(() => expect(getEntries).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, action: 'GradeAdjusted', targetType: 'GradeAdjustment' })));
     await user.click(screen.getByRole('button', { name: 'Sonraki' }));
     await waitFor(() => expect(getEntries).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, action: 'GradeAdjusted' })));
+  });
+
+  it('R_AuditPdf_5_PdfButtonSendsCurrentFiltersWithoutPagingAndSavesFile', async () => {
+    getEntries.mockResolvedValue(page([entry()], 60));
+    const blob = new Blob(['pdf']);
+    exportEntries.mockResolvedValue({ blob, fileName: 'islem-kayitlari-20261209.pdf' });
+    const user = userEvent.setup();
+    renderAudit();
+    await screen.findByRole('table');
+    await user.selectOptions(screen.getByLabelText('İşlem'), 'GradeAdjusted');
+    await user.click(screen.getByRole('button', { name: 'Sonraki' }));
+    await user.click(screen.getByRole('button', { name: 'PDF İndir' }));
+    await waitFor(() => expect(exportEntries).toHaveBeenCalledTimes(1));
+    const sent = exportEntries.mock.calls[0][0];
+    expect(sent).toEqual(expect.objectContaining({ action: 'GradeAdjusted' }));
+    expect(sent).not.toHaveProperty('page');
+    expect(sent).not.toHaveProperty('pageSize');
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(blob, 'islem-kayitlari-20261209.pdf'));
+  });
+
+  it('R_AuditPdf_5_PdfButtonIsVisibleAndShowsServerErrorOnFailure', async () => {
+    getEntries.mockResolvedValue(page([]));
+    exportEntries.mockRejectedValue(new Error('Denetim kaydını görüntüleme yetkiniz yok.'));
+    const user = userEvent.setup();
+    renderAudit();
+    await user.click(await screen.findByRole('button', { name: 'PDF İndir' }));
+    expect(await screen.findByText('Denetim kaydını görüntüleme yetkiniz yok.')).toBeInTheDocument();
+    expect(saveFile).not.toHaveBeenCalled();
   });
 
   it('T2_Y6_16_UndoRequiresReasonShowsServerErrorAndInvalidatesList', async () => {

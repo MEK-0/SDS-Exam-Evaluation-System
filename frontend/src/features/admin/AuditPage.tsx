@@ -5,9 +5,10 @@ import { Card } from '../../components/ui/Card';
 import { Modal } from '../../components/ui/Modal';
 import { ReasonField, validateReason } from '../../components/ui/ReasonField';
 import { EmptyState, LoadingState } from '../../components/ui/State';
-import { useAuditEntries, useUndoAuditEntry } from '../../hooks/useAudit';
+import { useAuditEntries, useExportAuditEntries, useUndoAuditEntry } from '../../hooks/useAudit';
 import type { AuditEntry } from '../../types/api';
 import { ACTION_LABELS, TARGET_TYPE_LABELS, actionLabel, describeAuditValues, targetTypeLabel } from './auditLabels';
+import { downloadBlob } from '../exams/downloadBlob';
 import { ErrorText } from './ErrorText';
 
 const PAGE_SIZE = 25;
@@ -29,14 +30,14 @@ export function AuditPage() {
   const [targetType, setTargetType] = useState('');
   const [page, setPage] = useState(1);
   const [undoTarget, setUndoTarget] = useState<AuditEntry | null>(null);
-  const entries = useAuditEntries({
-    page,
-    pageSize: PAGE_SIZE,
+  const filters = {
     from: startOfDayIso(from),
     to: endOfDayIso(to),
     action: action || undefined,
     targetType: targetType || undefined,
-  });
+  };
+  const entries = useAuditEntries({ page, pageSize: PAGE_SIZE, ...filters });
+  const exportPdf = useExportAuditEntries();
   const totalPages = entries.data ? Math.max(1, Math.ceil(entries.data.totalCount / entries.data.pageSize)) : 1;
 
   function changeFilter(update: () => void) {
@@ -44,13 +45,23 @@ export function AuditPage() {
     setPage(1);
   }
 
+  function downloadPdf() {
+    exportPdf.mutate(filters, { onSuccess: file => downloadBlob(file.blob, file.fileName) });
+  }
+
   return (
     <Card>
       <div className="grid gap-4 border-b border-slate-200 p-5">
-        <div>
-          <h2 className="font-bold text-ink">Denetim Kaydı</h2>
-          <p className="mt-1 text-sm text-slate-500">Kapsamınızdaki işlemleri izleyin; izin verilen işlemleri gerekçeyle geri alın.</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-bold text-ink">Denetim Kaydı</h2>
+            <p className="mt-1 text-sm text-slate-500">Kapsamınızdaki işlemleri izleyin; izin verilen işlemleri gerekçeyle geri alın.</p>
+          </div>
+          <Button variant="secondary" disabled={exportPdf.isPending} onClick={downloadPdf}>
+            {exportPdf.isPending ? 'PDF hazırlanıyor...' : 'PDF İndir'}
+          </Button>
         </div>
+        {exportPdf.isError ? <ErrorText error={exportPdf.error} /> : null}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="grid gap-1.5 text-sm font-medium text-slate-700">Başlangıç tarihi
             <input type="date" value={from} onChange={event => changeFilter(() => setFrom(event.target.value))} className={FIELD_CLASS} />
