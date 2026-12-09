@@ -70,6 +70,8 @@ public static class AuditLabels
         ["StudentMatchDecisionUndone"] = "Eşleştirme kararı geri alındı",
         ["CancellationDecisionUndone"] = "İptal önerisi kararı geri alındı",
         [AuditActions.AuditLogExported] = "İşlem kayıtları dışa aktarıldı",
+        [AuditActions.DepartmentEvaluationExported] = "Bölüm dönem değerlendirmeleri indirildi",
+        [AuditActions.CourseTermEvaluationExported] = "Ders dönem değerlendirmesi indirildi",
     };
 
     private static readonly IReadOnlyDictionary<string, string> TargetTypes = new Dictionary<string, string>
