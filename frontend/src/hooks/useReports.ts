@@ -76,3 +76,19 @@ export function useSaveCourseEvaluation(courseId: string) {
     },
   });
 }
+
+export function useDepartmentEvaluation(departmentId: string, termId: string) {
+  return useQuery({
+    queryKey: ['management', 'departments', departmentId, 'course-evaluations', termId],
+    queryFn: () => reportApi.getDepartmentEvaluation(departmentId, termId),
+    enabled: Boolean(departmentId) && Boolean(termId),
+    retry: false,
+  });
+}
+
+export function useDownloadDepartmentEvaluation() {
+  return useMutation({
+    mutationFn: (input: { departmentId: string; termId: string; courseId?: string }) =>
+      reportApi.downloadDepartmentEvaluation(input.departmentId, input.termId, input.courseId),
+  });
+}
