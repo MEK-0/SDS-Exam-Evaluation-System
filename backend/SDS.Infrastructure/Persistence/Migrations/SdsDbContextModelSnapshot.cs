@@ -412,9 +412,22 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("FinalGroupWeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FinalSubWeight")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("FinalWeight")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("HomeworkGroup")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("HomeworkSubWeight")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("HomeworkWeight")
                         .HasPrecision(5, 2)
@@ -425,17 +438,44 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<int?>("MidtermGroupWeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MidtermSubWeight")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("MidtermWeight")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("PracticeGroup")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("PracticeSubWeight")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("PracticeWeight")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
 
+                    b.Property<string>("ProjectGroup")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("ProjectSubWeight")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("ProjectWeight")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("QuizGroup")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("QuizSubWeight")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("QuizWeight")
                         .HasPrecision(5, 2)

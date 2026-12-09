@@ -26,7 +26,7 @@ internal sealed class TermReportReader(SdsDbContext dbContext, IGradingPolicyRea
         var (computation, unavailableReason) = await builder.TryComputeAsync(courseId, cancellationToken);
         if (unavailableReason is not null) return new TermReportReading(null, unavailableReason);
         if (computation is null) return null;
-        var response = TermReportBuilder.BuildResponse(computation.Students, computation.Plan.Weights, computation.Policy.Thresholds.Dc);
+        var response = TermReportBuilder.BuildResponse(computation.Students, computation.Plan.Weights, computation.Policy.Thresholds.Dc, computation.Plan.Groups);
         var notice = course.Term.Status == TermStatus.Open ? null : "Sabitlenmemiş: Bu dersin sonuçları dönem kapanışında sabitlenmemiş; güncel kurallarla hesaplanmıştır.";
         return new TermReportReading(response with { OutcomeNotice = await builder.GetOutcomeNoticeAsync(courseId, cancellationToken), FreezeNotice = notice }, null);
     }

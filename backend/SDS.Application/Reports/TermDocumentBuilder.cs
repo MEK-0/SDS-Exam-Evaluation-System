@@ -55,6 +55,11 @@ public static class TermDocumentBuilder
             var type = component.Component;
             columns.Add((new ReportColumn(title, 1.5), item => ReportCells.Number(ScoreOf(item, type))));
         }
+        if (term.Groups is not null)
+        {
+            columns.Add((new ReportColumn($"Vize Grubu (%{term.Groups.MidtermGroupWeight})", 1.6), item => ReportCells.Number(item.MidtermGroupScore)));
+            columns.Add((new ReportColumn($"Final Grubu (%{term.Groups.FinalGroupWeight})", 1.6), item => ReportCells.Number(item.FinalGroupScore)));
+        }
         columns.Add((new ReportColumn("Ağ. Ort.", 1.3), item => ReportCells.Number(item.WeightedScore)));
         columns.Add((new ReportColumn("Harf"), item => ReportCells.Text(item.LetterGrade)));
         var rows = term.Students

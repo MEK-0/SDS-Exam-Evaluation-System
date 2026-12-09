@@ -1,5 +1,6 @@
 // Dersin geçerli değerlendirme planını (kayıtlı sürüm ya da fakülte not kuralı) ve dönem değerlendirmesinin açılıp açılmadığını okur.
 using Microsoft.EntityFrameworkCore;
+using SDS.Application.AssessmentPlans;
 using SDS.Application.GradingPolicies;
 using SDS.Application.TermAnalysis;
 using SDS.Domain.Entities;
@@ -13,7 +14,8 @@ internal sealed record EffectiveAssessmentPlan(
     AssessmentWeights Weights,
     PlanMakeUpRule MakeUpRule,
     MakeUpPolicy MakeUpPolicy,
-    ComponentCombineRule CombineRule);
+    ComponentCombineRule CombineRule,
+    AssessmentGroupPlan? Groups = null);
 
 internal sealed class AssessmentPlanReader(SdsDbContext dbContext, IGradingPolicyReader policies)
 {
@@ -74,6 +76,6 @@ internal sealed class AssessmentPlanReader(SdsDbContext dbContext, IGradingPolic
             PlanMakeUpRule.OnlyIfHigher => MakeUpPolicy.OnlyIfHigher,
             _ => policy.MakeUpPolicy
         };
-        return new EffectiveAssessmentPlan(version.Id, version.VersionNo, WeightsOf(version), version.MakeUpRule, makeUpPolicy, version.CombineRule);
+        return new EffectiveAssessmentPlan(version.Id, version.VersionNo, WeightsOf(version), version.MakeUpRule, makeUpPolicy, version.CombineRule, AssessmentGroupPlan.FromVersion(version));
     }
 }
