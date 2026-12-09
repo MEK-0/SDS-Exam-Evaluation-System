@@ -57,7 +57,8 @@ public sealed record OpticalFormGeometry(
     IReadOnlyDictionary<int, FormRect> QuestionNumbers,
     FormRect Instructions,
     IReadOnlyList<FormSample> Samples,
-    IReadOnlyList<FormBubble> Bubbles);
+    IReadOnlyList<FormBubble> Bubbles,
+    IReadOnlyDictionary<int, FormRect> StatusLabels);
 
 public static class OpticalFormLayout
 {
@@ -85,6 +86,7 @@ public static class OpticalFormLayout
     private const double ColumnGap = 80;
     private const double AnswersTop = 368;
     private const double SampleSize = 14;
+    private const double StatusLabelWidth = 30;
     private static readonly string[] Choices = ["A", "B", "C", "D", "E"];
     private static readonly (string Value, string Text)[] ExamTypes = [("Midterm", "Vize"), ("Final", "Final"), ("MakeUp", "Bütünleme")];
     private static readonly string[] Booklets = ["A", "B"];
@@ -133,7 +135,8 @@ public static class OpticalFormLayout
             numbers,
             instructions,
             samples,
-            bubbles);
+            bubbles,
+            StatusLabels(numbers));
     }
 
     public static IReadOnlyList<FormRect> AllElements(OpticalFormGeometry geometry)
@@ -146,6 +149,7 @@ public static class OpticalFormLayout
         if (geometry.BookletTitle.HasValue) elements.Add(geometry.BookletTitle.Value);
         elements.AddRange(geometry.BookletLabels.Select(item => item.Bounds));
         elements.AddRange(geometry.QuestionNumbers.Values);
+        elements.AddRange(geometry.StatusLabels.Values);
         elements.AddRange(geometry.Samples.SelectMany(item => new[] { item.Bounds, item.LabelBounds }));
         elements.AddRange(geometry.Bubbles.Select(item => item.Bounds));
         return elements;
@@ -236,6 +240,11 @@ public static class OpticalFormLayout
         }
 
         return numbers;
+    }
+
+    private static Dictionary<int, FormRect> StatusLabels(IReadOnlyDictionary<int, FormRect> numbers)
+    {
+        return numbers.ToDictionary(item => item.Key, item => new FormRect(item.Value.X - StatusLabelWidth - 4, item.Value.Y, StatusLabelWidth, item.Value.Height));
     }
 
     private static IReadOnlyList<FormSample> Samples()

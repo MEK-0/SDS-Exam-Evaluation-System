@@ -61,9 +61,9 @@ public sealed record SamplePapersResponse(
     IReadOnlyList<SamplePaper> Papers,
     string? Message);
 
-public sealed record SamplePaper(string Level, string StudentNumber, string StudentName, string? BookletCode, decimal Score, IReadOnlyList<SampleAnswer> Answers);
+public sealed record SamplePaper(string Level, string StudentNumber, string StudentName, string? BookletCode, decimal Score, IReadOnlyList<SampleAnswer> Answers, decimal? RawScore = null);
 
-public sealed record SampleAnswer(int QuestionNumber, string? StudentAnswer, string? CorrectAnswer, decimal? Points, decimal? MaximumPoints, string? Note);
+public sealed record SampleAnswer(int QuestionNumber, string? StudentAnswer, string? CorrectAnswer, decimal? Points, decimal? MaximumPoints, string? Note, int DisplayNumber = 0, bool IsCorrect = false, bool IsBlank = false, bool IsCancelled = false);
 
 public interface ICourseReportService
 {
@@ -80,4 +80,6 @@ public interface ICourseReportService
     Task<SamplePapersResponse?> GetSamplePapersAsync(Guid examId, CancellationToken cancellationToken);
 
     Task<ReportFile?> ExportSamplePapersAsync(Guid examId, ReportFormat format, bool anonymous, CancellationToken cancellationToken);
+
+    Task<ReportFile?> ExportSampleOpticalFormsAsync(Guid examId, bool anonymous, CancellationToken cancellationToken);
 }

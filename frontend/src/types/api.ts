@@ -214,7 +214,7 @@ export interface OpenEndedDistribution { questionNumber: number; maximumPoints: 
 export interface ExamReportInfo { examId: string; examDate: string | null; evaluationNote: string | null; isLocked?: boolean; }
 export interface SaveExamReportInfoInput { examDate: string | null; evaluationNote: string | null; }
 export type ReportFormat = 'xlsx' | 'pdf' | 'docx';
-export type ReportTarget = 'analysis' | 'grades' | 'term' | 'comparison' | 'student' | 'outcomes' | 'samplePapers' | 'department' | 'faculty' | 'courseFile';
+export type ReportTarget = 'analysis' | 'grades' | 'term' | 'comparison' | 'student' | 'outcomes' | 'samplePapers' | 'samplePapersOptical' | 'department' | 'faculty' | 'courseFile';
 export interface ReportDownloadParams {
   studentNumber?: string;
   termId?: string;

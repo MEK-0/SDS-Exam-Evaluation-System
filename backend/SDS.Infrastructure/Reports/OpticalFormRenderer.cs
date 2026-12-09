@@ -23,18 +23,29 @@ public static class OpticalFormRenderer
 
     public static byte[] Render(OpticalFormContent content)
     {
-        var geometry = OpticalFormLayout.Create(content.QuestionCount, content.ShowBooklet);
-        return Document.Create(document => document.Page(page =>
+        return Render([content]);
+    }
+
+    public static byte[] Render(IReadOnlyList<OpticalFormContent> contents)
+    {
+        return Document.Create(document =>
         {
-            page.Size(PageSizes.A4);
-            page.Margin(0);
-            page.DefaultTextStyle(style => style.FontFamily(FontName).FontSize(8).FontColor(DoneColor));
-            page.Content().Layers(layers =>
+            foreach (var content in contents)
             {
-                layers.PrimaryLayer().Width(PageWidthPoints).Height(PageHeightPoints);
-                Draw(layers, content, geometry);
-            });
-        })).GeneratePdf();
+                var geometry = OpticalFormLayout.Create(content.QuestionCount, content.ShowBooklet);
+                document.Page(page =>
+                {
+                    page.Size(PageSizes.A4);
+                    page.Margin(0);
+                    page.DefaultTextStyle(style => style.FontFamily(FontName).FontSize(8).FontColor(DoneColor));
+                    page.Content().Layers(layers =>
+                    {
+                        layers.PrimaryLayer().Width(PageWidthPoints).Height(PageHeightPoints);
+                        Draw(layers, content, geometry);
+                    });
+                });
+            }
+        }).GeneratePdf();
     }
 
     private static void Draw(LayersDescriptor layers, OpticalFormContent content, OpticalFormGeometry geometry)
@@ -50,9 +61,10 @@ public static class OpticalFormRenderer
         if (geometry.BookletTitle.HasValue) Title(layers, geometry.BookletTitle.Value, "KİTAPÇIK TÜRÜ");
         foreach (var label in geometry.BookletLabels) Place(layers, label.Bounds).AlignMiddle().Text(label.Text).FontSize(9);
         Title(layers, geometry.AnswersTitle, "CEVAPLAR");
-        foreach (var number in geometry.QuestionNumbers) Place(layers, number.Value).AlignMiddle().AlignRight().Text(number.Key.ToString()).FontSize(8).Bold();
+        foreach (var number in geometry.QuestionNumbers) DrawQuestionNumber(layers, number.Key, number.Value, geometry.StatusLabels[number.Key], content);
         foreach (var bubble in geometry.Bubbles) DrawBubble(layers, bubble, content);
-        DrawInstructions(layers, geometry);
+        if (content.Summary is null) DrawInstructions(layers, geometry);
+        else DrawSummary(layers, geometry, content.Summary);
     }
 
     private static void DrawHeader(IContainer container, OpticalFormHeader header)
@@ -64,7 +76,7 @@ public static class OpticalFormRenderer
             : $"{header.CourseCode} - {header.CourseName}";
         var period = string.IsNullOrWhiteSpace(header.AcademicYear)
             ? "Akademik yıl - dönem: ........................"
-            : $"{header.AcademicYear} - {header.Term}";
+            : $"{header.AcademicYear} - {header.Term}{(string.IsNullOrWhiteSpace(header.ExamName) ? string.Empty : $" - {header.ExamName}")}";
         var date = header.ExamDate.HasValue ? header.ExamDate.Value.ToString("dd.MM.yyyy") : "Sınav tarihi: ..... / ..... / ..........";
         container.Column(column =>
         {
@@ -106,12 +118,40 @@ public static class OpticalFormRenderer
 
     private static void DrawBubble(LayersDescriptor layers, FormBubble bubble, OpticalFormContent content)
     {
+        var cancelled = IsCancelled(bubble, content);
         var filled = IsFilled(bubble, content);
         var ring = RingColor(bubble, content);
-        var container = Place(layers, bubble.Bounds).Border(ring is null ? LineWidth : 1.6f).BorderColor(ring ?? Color.FromHex(DoneColor)).CornerRadius((float)bubble.Bounds.Width / 2);
-        if (filled) container = container.Background(DoneColor);
+        var ink = cancelled ? Colors.Grey.Medium : Color.FromHex(DoneColor);
+        var container = Place(layers, bubble.Bounds).Border(ring is null ? LineWidth : 1.6f).BorderColor(ring ?? ink).CornerRadius((float)bubble.Bounds.Width / 2);
+        if (filled) container = container.Background(ink);
         var text = container.AlignMiddle().AlignCenter().Text(bubble.Kind == FormBubbleKind.ExamType ? string.Empty : bubble.Value).FontSize(6.5f);
         if (filled) text.FontColor(Colors.White);
+        else if (cancelled) text.FontColor(Colors.Grey.Medium);
+    }
+
+    private static bool IsCancelled(FormBubble bubble, OpticalFormContent content)
+    {
+        return bubble.Kind == FormBubbleKind.Answer
+            && content.Overlay is not null
+            && content.Overlay.TryGetValue(bubble.Group, out var overlay)
+            && overlay.Status == OpticalAnswerStatus.Cancelled;
+    }
+
+    private static void DrawQuestionNumber(LayersDescriptor layers, int number, FormRect bounds, FormRect statusBounds, OpticalFormContent content)
+    {
+        var status = content.Overlay is not null && content.Overlay.TryGetValue(number, out var overlay) ? overlay.Status : (OpticalAnswerStatus?)null;
+        var cancelled = status == OpticalAnswerStatus.Cancelled;
+        var numberText = Place(layers, bounds).AlignMiddle().AlignRight().Text(number.ToString()).FontSize(8).Bold();
+        if (cancelled) numberText.FontColor(Colors.Grey.Medium);
+        var label = status switch
+        {
+            OpticalAnswerStatus.Blank => "Boş",
+            OpticalAnswerStatus.Cancelled => "İptal",
+            _ => null
+        };
+        if (label is null) return;
+        var text = Place(layers, statusBounds).AlignMiddle().AlignRight().Text(label).FontSize(7).Bold();
+        text.FontColor(cancelled ? Colors.Grey.Darken1 : Colors.Red.Darken2);
     }
 
     private static bool IsFilled(FormBubble bubble, OpticalFormContent content)
@@ -133,26 +173,40 @@ public static class OpticalFormRenderer
     {
         if (bubble.Kind != FormBubbleKind.Answer || content.Overlay is null || !content.Overlay.TryGetValue(bubble.Group, out var overlay)) return null;
         var isCorrectChoice = overlay.CorrectChoices.Contains(bubble.Value, StringComparison.OrdinalIgnoreCase);
-        var isMarked = content.Marks is not null && content.Marks.TryGetValue(bubble.Group, out var marked) && marked.Contains(bubble.Value, StringComparison.OrdinalIgnoreCase);
-        Color? ring = null;
-        switch (overlay.Status)
-        {
-            case OpticalAnswerStatus.Cancelled:
-                if (isCorrectChoice) ring = Colors.Grey.Darken1;
-                break;
-            case OpticalAnswerStatus.Correct:
-                if (isMarked) ring = Colors.Green.Darken2;
-                break;
-            case OpticalAnswerStatus.Wrong:
-                if (isMarked) ring = Colors.Red.Darken2;
-                else if (isCorrectChoice) ring = Colors.Green.Darken2;
-                break;
-            default:
-                if (isCorrectChoice) ring = Colors.Orange.Darken2;
-                break;
-        }
+        var showsCorrectChoice = overlay.Status is OpticalAnswerStatus.Wrong or OpticalAnswerStatus.Blank;
+        if (showsCorrectChoice && isCorrectChoice) return Colors.Red.Darken2;
+        return null;
+    }
 
-        return ring;
+    private static void DrawSummary(LayersDescriptor layers, OpticalFormGeometry geometry, OpticalFormSummary summary)
+    {
+        var rawLabel = summary.OpticalOnly ? "Ham puan (optik kısım)" : "Ham puan";
+        Place(layers, geometry.Instructions).Column(column =>
+        {
+            column.Spacing(1);
+            column.Item().Text($"Grup: {summary.Group}").Bold().FontSize(8);
+            column.Item().Text($"Doğru: {summary.Correct}    Yanlış: {summary.Wrong}    Boş: {summary.Blank}").FontSize(8);
+            column.Item().Text($"{rawLabel}: {Score(summary.RawScore)}    Nihai not: {Score(summary.FinalScore)}").FontSize(8);
+        });
+        var legend = new (string Text, Color? Ring, bool Filled)[]
+        {
+            ("İşaretlenen", null, true),
+            ("Doğru şık", Colors.Red.Darken2, false),
+            ("İptal soru", Colors.Grey.Medium, false)
+        };
+        for (var index = 0; index < legend.Length; index++)
+        {
+            var sample = geometry.Samples[index];
+            var ink = legend[index].Ring ?? Color.FromHex(DoneColor);
+            var dot = Place(layers, sample.Bounds).Border(legend[index].Ring is null ? LineWidth : 1.6f).BorderColor(ink).CornerRadius((float)sample.Bounds.Width / 2);
+            if (legend[index].Filled) dot.Background(DoneColor);
+            Place(layers, sample.LabelBounds).AlignMiddle().Text(legend[index].Text).FontSize(7);
+        }
+    }
+
+    private static string Score(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) : "—";
     }
 
     private static void DrawInstructions(LayersDescriptor layers, OpticalFormGeometry geometry)

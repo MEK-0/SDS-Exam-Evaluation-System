@@ -22,7 +22,7 @@ public sealed record AnalysisStudentResponse(Guid StudentId, string StudentNumbe
 public sealed record AnalysisStudentDetailResponse(Guid StudentId, string StudentNumber, string StudentName, string Status, string? BookletCode, decimal? RawScore, decimal? AdjustedScore, int CorrectCount, int WrongCount, int BlankCount, IReadOnlyCollection<StudentQuestionResponse> Questions, IReadOnlyCollection<StudentManualQuestionResponse>? ManualQuestions = null, decimal? OpticalScore = null, decimal? ManualScore = null, IReadOnlyCollection<StudentOutcomeResponse>? LearningOutcomes = null);
 public sealed record StudentOutcomeResponse(Guid Id, string Code, string Description, decimal? SuccessRate, string Status, IReadOnlyCollection<OutcomeContributionResponse> Contributions);
 public sealed record StudentManualQuestionResponse(int QuestionNumber, decimal? Points, decimal MaximumPoints);
-public sealed record StudentQuestionResponse(int QuestionNumber, string StudentAnswer, string AcceptedAnswer, bool IsCorrect, bool IsBlank);
+public sealed record StudentQuestionResponse(int QuestionNumber, string StudentAnswer, string AcceptedAnswer, bool IsCorrect, bool IsBlank, int DisplayNumber = 0, bool IsCancelled = false);
 public sealed record ScoreDistributionResponse(string Label, int Count);
 public sealed record QuestionAnalysisResponse(
     int QuestionNumber,

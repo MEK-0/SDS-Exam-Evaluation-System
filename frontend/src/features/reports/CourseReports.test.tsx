@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as examApi from '../../services/examApi';
 import * as reportApi from '../../services/reportApi';
-import type { CourseOutcomeReport, SamplePapers, StudentReport } from '../../types/api';
+import type { CourseOutcomeReport, Exam, SamplePapers, StudentReport } from '../../types/api';
 import { CourseOutcomeReportPage } from './CourseOutcomeReportPage';
 import { SamplePapersPage } from './SamplePapersPage';
 import { StudentReportPage } from './StudentReportPage';
@@ -18,7 +18,7 @@ vi.mock('../../services/reportApi', () => ({
   getOutcomeReport: vi.fn(),
   getSamplePapers: vi.fn(),
 }));
-vi.mock('../../services/examApi', () => ({ downloadReport: vi.fn() }));
+vi.mock('../../services/examApi', () => ({ downloadReport: vi.fn(), getExam: vi.fn() }));
 vi.mock('../exams/downloadBlob', () => ({ downloadBlob: vi.fn() }));
 vi.mock('../analysis/FrozenTermNotice', () => ({ FrozenTermNotice: () => null }));
 
@@ -158,6 +158,27 @@ describe('SamplePapersPage', () => {
     await user.click(checkbox);
     await user.click(screen.getByRole('button', { name: 'Word İndir' }));
     expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapers', 'e1', 'docx', { anonymous: false });
+  });
+
+  it('IP7_OpticalPdfButtonRequestsOpticalExportWithAnonymousFlag', async () => {
+    const user = userEvent.setup();
+    vi.mocked(reportApi.getSamplePapers).mockResolvedValue(samples);
+    vi.mocked(examApi.getExam).mockResolvedValue({ id: 'e1', evaluationType: 'Mixed' } as Exam);
+    renderSamples();
+    await user.click(await screen.findByRole('button', { name: 'Optik Görünümlü PDF' }));
+    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapersOptical', 'e1', 'pdf', { anonymous: true });
+    await user.click(screen.getByRole('checkbox', { name: 'Kimlik bilgilerini gizle' }));
+    await user.click(screen.getByRole('button', { name: 'Optik Görünümlü PDF' }));
+    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapersOptical', 'e1', 'pdf', { anonymous: false });
+  });
+
+  it('IP7_OpticalPdfButtonIsHiddenForOpenEndedExam', async () => {
+    vi.mocked(reportApi.getSamplePapers).mockResolvedValue(samples);
+    vi.mocked(examApi.getExam).mockResolvedValue({ id: 'e1', evaluationType: 'OpenEnded' } as Exam);
+    renderSamples();
+    await screen.findByText(/2001 — Ayşe Işık/);
+    await screen.findByRole('button', { name: 'Word İndir' });
+    expect(screen.queryByRole('button', { name: 'Optik Görünümlü PDF' })).not.toBeInTheDocument();
   });
 
   it('Y5_19_NoGradedStudentShowsMessage', async () => {
