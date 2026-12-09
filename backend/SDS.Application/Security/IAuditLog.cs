@@ -19,6 +19,7 @@ public interface IAuditLog
 public static class AuditTargetTypes
 {
     public const string GradeBonus = "GradeBonus";
+    public const string AuditLog = "AuditLog";
 }
 
 public static class AuditActions
@@ -85,6 +86,7 @@ public static class AuditActions
     public const string UndoMatchDecision = "StudentMatchDecisionUndone";
     public const string UndoCancellationDecision = "CancellationDecisionUndone";
     public const string UndoGradeBonus = "GradeBonusUndone";
+    public const string AuditLogExported = "AuditLogExported";
 
     public static readonly IReadOnlySet<string> Undoable = new HashSet<string>
     {
