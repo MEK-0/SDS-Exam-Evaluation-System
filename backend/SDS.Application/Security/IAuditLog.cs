@@ -89,6 +89,8 @@ public static class AuditActions
     public const string UndoCancellationDecision = "CancellationDecisionUndone";
     public const string UndoGradeBonus = "GradeBonusUndone";
     public const string AuditLogExported = "AuditLogExported";
+    public const string AiSuggestionGenerated = "AiSuggestionGenerated";
+    public const string AiSuggestionAccepted = "AiSuggestionAccepted";
     public const string DepartmentEvaluationExported = "DepartmentEvaluationExported";
     public const string CourseTermEvaluationExported = "CourseTermEvaluationExported";
 

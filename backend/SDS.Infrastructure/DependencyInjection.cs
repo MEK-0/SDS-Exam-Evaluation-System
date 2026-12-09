@@ -27,6 +27,8 @@ using SDS.Application.Admin;
 using SDS.Application.Organization;
 using SDS.Application.OpticalTemplates;
 using SDS.Application.Audit;
+using SDS.Application.AiSuggestions;
+using SDS.Infrastructure.Ai;
 using SDS.Application.OpticalForms;
 using SDS.Application.Backup;
 using SDS.Infrastructure.Backup;
@@ -86,6 +88,15 @@ public static class DependencyInjection
         services.AddScoped<ICourseReportService, CourseReportService>();
         services.AddScoped<IManagementReportService, ManagementReportService>();
         services.AddScoped<IDepartmentEvaluationService, DepartmentEvaluationService>();
+        services.AddScoped<IOutcomeSuggestionService, OutcomeSuggestionService>();
+        services.AddSingleton(GeminiSettings.From(configuration));
+        services.AddScoped<IAiClient>(provider =>
+        {
+            var settings = provider.GetRequiredService<GeminiSettings>();
+            return settings.IsEnabled
+                ? new GeminiAiClient(GeminiHttp.Shared, settings)
+                : new NoopAiClient(settings.Model);
+        });
         services.AddScoped<ICourseFileService, CourseFileService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IOpticalTemplateService, OpticalTemplateService>();
