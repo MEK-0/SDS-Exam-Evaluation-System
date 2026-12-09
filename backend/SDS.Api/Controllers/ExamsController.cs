@@ -51,6 +51,14 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
         return response is null ? NotFound(ApiResponse<ExamResponse>.Fail("Ders bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<ExamResponse>.Ok(response, "Sınav taslağı oluşturuldu."));
     }
 
+    [HttpDelete("exams/{examId:guid}")]
+    [AuditedMutation]
+    public async Task<ActionResult<ApiResponse<object>>> DeleteExam(Guid examId, CancellationToken cancellationToken)
+    {
+        var deleted = await examService.DeleteExamAsync(examId, cancellationToken);
+        return deleted ? Ok(ApiResponse<object>.Ok(new { }, "Taslak sınav silindi.")) : NotFound(ApiResponse<object>.Fail("Sınav bulunamadı veya erişim yetkiniz yok."));
+    }
+
     [HttpGet("exams/{id:guid}")]
     public async Task<ActionResult<ApiResponse<ExamResponse>>> GetExam(Guid id, CancellationToken cancellationToken)
     {

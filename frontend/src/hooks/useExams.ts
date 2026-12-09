@@ -1,10 +1,17 @@
 /* Sınav taslaklarını TanStack Query ile sunar. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { decideCancellationSuggestion, getCancellationSuggestions, acceptAbsentSuggestions, applyReverseBookletMapping, acceptSuggestion, addBonus, calculateGrades, completeExam, confirmMatching, createExam, createLearningOutcome, createManualMatch, downloadReport, getExamReportInfo, saveExamReportInfo, getAnalysis, getAnswerKey, getExam, getExams, getGrades, getImportPreview, getLearningOutcomePage, getLearningOutcomes, getMatching, getOpticalRecords, getTermAnalysis, ignoreOpticalRecord, importOpenEndedGrades, importProjectGrades, markStudentAbsent, removeImportFile, removeManualMatch, runMatching, saveBookletMappings, saveOpenEndedGrade, saveOpenEndedSettings, saveOutcomeMappings, updateAnswerKey, updateGrade, uploadExamFiles, uploadOpenEndedClassList, getOpenEndedSettings, getAnswerKeyVersions, getQuestionScores, saveQuestionScores, downloadQuestionScoreTemplate } from '../services/examApi';
+import { decideCancellationSuggestion, getCancellationSuggestions, acceptAbsentSuggestions, applyReverseBookletMapping, acceptSuggestion, addBonus, calculateGrades, completeExam, confirmMatching, createExam, createLearningOutcome, deleteExam, createManualMatch, downloadReport, getExamReportInfo, saveExamReportInfo, getAnalysis, getAnswerKey, getExam, getExams, getGrades, getImportPreview, getLearningOutcomePage, getLearningOutcomes, getMatching, getOpticalRecords, getTermAnalysis, ignoreOpticalRecord, importOpenEndedGrades, importProjectGrades, markStudentAbsent, removeImportFile, removeManualMatch, runMatching, saveBookletMappings, saveOpenEndedGrade, saveOpenEndedSettings, saveOutcomeMappings, updateAnswerKey, updateGrade, uploadExamFiles, uploadOpenEndedClassList, getOpenEndedSettings, getAnswerKeyVersions, getQuestionScores, saveQuestionScores, downloadQuestionScoreTemplate } from '../services/examApi';
 import type { EvaluationType, ExamType, LearningOutcomePage, UpdateAnswerKeyInput, SaveOpenEndedSettingsInput, SaveQuestionScoresInput, ReportFormat, ReportTarget, ReportDownloadParams, SaveExamReportInfoInput } from '../types/api';
 
 export function useExams(courseId: string) { return useQuery({ queryKey: ['courses', courseId, 'exams'], queryFn: () => getExams(courseId), enabled: Boolean(courseId), retry: false }); }
 export function useCreateExam(courseId: string) { const queryClient = useQueryClient(); return useMutation({ mutationFn: (input: { examType: ExamType; evaluationType: EvaluationType }) => createExam(courseId, input), onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'exams'] }) }); }
+export function useDeleteExam(courseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (examId: string) => deleteExam(examId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', courseId] }),
+  });
+}
 export function useImportPreview(examId: string) { return useQuery({ queryKey: ['exams', examId, 'import-preview'], queryFn: () => getImportPreview(examId), enabled: Boolean(examId), retry: false }); }
 export function useUploadExamFiles(examId: string) {
   const queryClient = useQueryClient();

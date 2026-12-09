@@ -134,6 +134,7 @@ internal static class AuditScenarios
             var examId = await host.AddOpenEndedExamAsync(false);
             await host.ActAsync(() => host.Controller<ExamsController>().UploadOpenEndedClassList(examId, [AuditScenarioHost.Workbook("sinif.xlsx", ["Öğrenci No", "Ad", "Soyad"], [AuditScenarioHost.ClassNumberOne, "Ali", "Kaya"])], default));
         },
+        ["ExamsController.DeleteExam"] = host => host.ActAsync(() => host.Controller<ExamsController>().DeleteExam(host.Fixture.ExamId, default)),
         ["ExamsController.RemoveFiles"] = host => host.ActAsync(() => host.Controller<ExamsController>().RemoveFiles(host.Fixture.ExamId, "optical", default)),
         ["ExamsController.UpdateAnswerKey"] = host => host.ActAsync(() => host.Controller<ExamsController>().UpdateAnswerKey(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default)),
         ["ExamsController.UpdateBooklets"] = host => host.ActAsync(() => host.Controller<ExamsController>().UpdateBooklets(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default)),

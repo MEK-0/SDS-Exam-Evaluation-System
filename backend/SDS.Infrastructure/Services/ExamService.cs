@@ -1,4 +1,4 @@
-// Sınav taslağı oluşturma ve listeleme işlemlerini yürütür.
+// Sınav taslağı oluşturma, listeleme ve silme işlemlerini yürütür.
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Exams;
 using SDS.Application.Security;
@@ -7,7 +7,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPolicy) : IExamService
+public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog? auditLog = null) : IExamService
 {
     public async Task<IReadOnlyCollection<ExamResponse>?> GetCourseExamsAsync(Guid courseId, CancellationToken cancellationToken)
     {
@@ -52,6 +52,30 @@ public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPoli
         dbContext.Exams.Add(exam);
         await dbContext.SaveChangesAsync(cancellationToken);
         return InfrastructureServiceSupport.ToResponse(exam, version);
+    }
+
+    public async Task<bool> DeleteExamAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        var exam = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
+        if (exam is null || !await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)) return false;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınav silinemez; not değişikliği için gerekçeli düzeltme kullanın.");
+        var audit = auditLog ?? throw new InvalidOperationException("Denetim kaydı servisi bulunamadı.");
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.BookletQuestionMappings
+            .Where(item => item.ExamId == examId)
+            .ExecuteDeleteAsync(cancellationToken);
+        await dbContext.BookletQuestions
+            .Where(item => item.ExamBooklet.ExamAnswerKey.ExamId == examId)
+            .ExecuteDeleteAsync(cancellationToken);
+        var summary = $"{exam.ExamType}/{exam.EvaluationType}/{exam.ExamDate?.ToString("yyyy-MM-dd") ?? "-"}";
+        await audit.WriteAsync(AuditActions.ExamDeleted, "Exam", examId, summary, null, null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.Exams
+            .Where(item => item.Id == examId)
+            .ExecuteDeleteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     private async Task<OpticalTemplateVersion> ResolveTemplateVersionAsync(Guid courseId, Guid? templateId, CancellationToken cancellationToken)

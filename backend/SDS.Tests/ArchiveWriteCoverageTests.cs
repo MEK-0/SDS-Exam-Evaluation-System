@@ -95,6 +95,7 @@ public sealed class ArchiveWriteCoverageTests
             var examId = await host.AddOpenEndedExamAsync(false);
             return () => Run(host.Controller<ExamsController>().UploadOpenEndedClassList(examId, [ClassList()], default));
         },
+        ["ExamsController.DeleteExam"] = host => Ready(() => Run(host.Controller<ExamsController>().DeleteExam(host.Fixture.ExamId, default))),
         ["ExamsController.RemoveFiles"] = host => Ready(() => Run(host.Controller<ExamsController>().RemoveFiles(host.Fixture.ExamId, "optical", default))),
         ["ExamsController.UpdateAnswerKey"] = host => Ready(() => Run(host.Controller<ExamsController>().UpdateAnswerKey(host.Fixture.ExamId, Key(), default))),
         ["ExamsController.UpdateBooklets"] = host => Ready(() => Run(host.Controller<ExamsController>().UpdateBooklets(host.Fixture.ExamId, Key(), default))),
