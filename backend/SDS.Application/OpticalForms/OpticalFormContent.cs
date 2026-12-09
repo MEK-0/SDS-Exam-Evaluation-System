@@ -24,9 +24,12 @@ public sealed record OpticalFormHeader(
     string? CourseName,
     string? AcademicYear,
     string? Term,
-    DateOnly? ExamDate);
+    DateOnly? ExamDate,
+    string? ExamName = null);
 
 public sealed record OpticalAnswerOverlay(string CorrectChoices, OpticalAnswerStatus Status);
+
+public sealed record OpticalFormSummary(int Correct, int Wrong, int Blank, decimal? RawScore, decimal? FinalScore, string Group, bool OpticalOnly);
 
 public sealed record OpticalFormContent(
     OpticalFormHeader Header,
@@ -37,4 +40,5 @@ public sealed record OpticalFormContent(
     OpticalExamKind? ExamType = null,
     string? Booklet = null,
     IReadOnlyDictionary<int, string>? Marks = null,
-    IReadOnlyDictionary<int, OpticalAnswerOverlay>? Overlay = null);
+    IReadOnlyDictionary<int, OpticalAnswerOverlay>? Overlay = null,
+    OpticalFormSummary? Summary = null);

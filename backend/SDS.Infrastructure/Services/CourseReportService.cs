@@ -134,6 +134,28 @@ public sealed class CourseReportService(SdsDbContext dbContext, IAccessPolicy ac
         return ToFile(model, format, course.CourseCode, samples.ExamTypeName, "ornek-kagitlar");
     }
 
+    public async Task<ReportFile?> ExportSampleOpticalFormsAsync(Guid examId, bool anonymous, CancellationToken cancellationToken)
+    {
+        var samples = await GetSamplePapersAsync(examId, cancellationToken);
+        if (samples is null) return null;
+        var evaluationType = await dbContext.Exams.AsNoTracking()
+            .Where(item => item.Id == examId)
+            .Select(item => item.EvaluationType)
+            .SingleAsync(cancellationToken);
+        if (evaluationType == EvaluationType.OpenEnded)
+        {
+            throw new InvalidOperationException("Optik görünümlü örnek kâğıt yalnızca çoktan seçmeli ve karma sınavlarda kullanılabilir.");
+        }
+
+        var course = await ReportCourseReader.ReadAsync(dbContext, samples.CourseId, cancellationToken);
+        var forms = SamplePaperOpticalFormBuilder.Build(samples, course, anonymous, evaluationType == EvaluationType.Mixed);
+        if (forms.Count == 0) throw new InvalidOperationException(samples.Message ?? "Örnek kâğıt için soru bazlı veri bulunamadı.");
+        return new ReportFile(
+            OpticalFormRenderer.Render(forms),
+            ReportFormats.ContentType(ReportFormat.Pdf),
+            ReportFormats.FileName(ReportFormat.Pdf, course.CourseCode, samples.ExamTypeName, "ornek-kagitlar-optik"));
+    }
+
     private static ReportFile ToFile(ReportModel model, ReportFormat format, params string[] nameParts)
     {
         return new ReportFile(ReportRenderer.Render(model, format), ReportFormats.ContentType(format), ReportFormats.FileName(format, nameParts));

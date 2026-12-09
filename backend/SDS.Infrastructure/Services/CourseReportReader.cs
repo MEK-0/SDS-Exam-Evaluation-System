@@ -122,7 +122,8 @@ internal sealed class CourseReportReader(SdsDbContext dbContext, AnalysisService
                     students[candidate.StudentId].StudentName,
                     detail?.BookletCode,
                     candidate.Score,
-                    Answers(reading, detail));
+                    Answers(reading, detail),
+                    detail?.OpticalScore ?? detail?.RawScore);
             })
             .ToList();
         var message = papers.Count == 0
@@ -188,7 +189,11 @@ internal sealed class CourseReportReader(SdsDbContext dbContext, AnalysisService
                     question.AcceptedAnswer,
                     response?.Earned,
                     response?.Maximum,
-                    response is null ? CancelledNote : null);
+                    response is null ? CancelledNote : null,
+                    question.DisplayNumber,
+                    question.IsCorrect,
+                    question.IsBlank,
+                    question.IsCancelled);
             })
             .ToList();
         answers.AddRange((detail.ManualQuestions ?? [])

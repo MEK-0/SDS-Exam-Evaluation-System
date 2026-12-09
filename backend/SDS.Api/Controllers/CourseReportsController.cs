@@ -81,6 +81,13 @@ public sealed class CourseReportsController(ICourseReportService reportService) 
         return ToResult(file, ExamNotFoundMessage);
     }
 
+    [HttpGet("exams/{examId:guid}/reports/sample-papers/optical-export")]
+    public async Task<IActionResult> ExportSampleOpticalForms(Guid examId, CancellationToken cancellationToken, [FromQuery] bool anonymous = true)
+    {
+        var file = await reportService.ExportSampleOpticalFormsAsync(examId, anonymous, cancellationToken);
+        return ToResult(file, ExamNotFoundMessage);
+    }
+
     private IActionResult ToResult(ReportFile? file, string notFoundMessage)
     {
         return file is null
