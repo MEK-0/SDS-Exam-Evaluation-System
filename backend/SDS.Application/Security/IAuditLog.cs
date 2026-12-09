@@ -67,6 +67,7 @@ public static class AuditActions
     public const string FilesImported = "FilesImported";
     public const string ClassListImported = "ClassListImported";
     public const string FilesRemoved = "FilesRemoved";
+    public const string ExamDeleted = "ExamDeleted";
     public const string GradedStudentsRemoved = "GradedStudentsRemoved";
     public const string MatchingRun = "StudentMatchingRun";
     public const string MatchingConfirmed = "StudentMatchingConfirmed";

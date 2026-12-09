@@ -6,6 +6,11 @@ import { readFileName } from './contentDisposition';
 
 export async function getExams(courseId: string): Promise<Exam[]> { const response = await apiClient.get<ApiResponse<Exam[]>>(`/courses/${courseId}/exams`); return response.data.data ?? []; }
 export async function createExam(courseId: string, input: { examType: ExamType; evaluationType: EvaluationType }): Promise<Exam> { const response = await apiClient.post<ApiResponse<Exam>>(`/courses/${courseId}/exams`, input); if (!response.data.data) throw new Error(response.data.message ?? 'Sınav oluşturulamadı.'); return response.data.data; }
+export async function deleteExam(examId: string): Promise<void> {
+  const response = await apiClient.delete<ApiResponse<object>>(`/exams/${examId}`);
+  if (!response.data.success) throw new Error(response.data.message ?? 'Sınav silinemedi.');
+}
+
 export async function uploadExamFiles(examId: string, opticalFile: File, classListFiles: File[], confirmGradeRemoval = false): Promise<ImportPreview> {
   const formData = new FormData();
   formData.append('opticalFile', opticalFile);

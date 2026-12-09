@@ -43,6 +43,7 @@ export const ACTION_LABELS: Record<string, string> = {
   FilesImported: 'Dosyalar içe aktarıldı',
   ClassListImported: 'Sınıf listesi içe aktarıldı',
   FilesRemoved: 'Dosyalar kaldırıldı',
+  ExamDeleted: 'Taslak sınav silindi',
   GradedStudentsRemoved: 'Notu olan öğrenciler listeden silindi',
   StudentMatchingRun: 'Öğrenci eşleştirme çalıştırıldı',
   StudentMatchingConfirmed: 'Öğrenci eşleştirme onaylandı',

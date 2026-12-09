@@ -31,6 +31,7 @@ public sealed class CompletedExamWriteLockTests
     {
         ["ExamsController.UploadFiles"] = exams => exams.ImportFilesAsync(),
         ["ExamsController.UploadOpenEndedClassList"] = exams => exams.ImportClassListAsync(),
+        ["ExamsController.DeleteExam"] = exams => exams.Exams.DeleteExamAsync(exams.ExamId, default),
         ["ExamsController.RemoveFiles#optical"] = exams => exams.Imports.RemoveAsync(exams.ExamId, "optical", null, default),
         ["ExamsController.RemoveFiles#classList"] = exams => exams.Imports.RemoveAsync(exams.ExamId, "classList", null, default),
         ["ExamsController.UpdateAnswerKey"] = exams => exams.Setup.AnswerKeys.UpdateAsync(exams.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "BB")), default),
@@ -258,6 +259,7 @@ public sealed class CompletedExamWriteLockTests
 
         private AccessPolicy Access => new(Setup.Context, Setup.Dean);
         private AuditLog Audit => new(Setup.Context, Setup.Dean);
+        public ExamService Exams => new(Setup.Context, Access, Audit);
         public StudentDataImportService Imports => new(Setup.Context, Access, new OpticalFileParser(), new ClassListParser(), Audit);
         public StudentMatchingService Matching => new(Setup.Context, Setup.Dean, Access, Audit);
         public QuestionPaperService QuestionPapers => new(Setup.Context, Access, Setup.Dean, new QuestionPaperParser(), Audit);
