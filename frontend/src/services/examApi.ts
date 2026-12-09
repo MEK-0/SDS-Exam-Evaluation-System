@@ -133,6 +133,7 @@ const REPORTS: Record<ReportTarget, { path: (id: string) => string; fallbackName
   student: { path: id => `/courses/${id}/reports/student/export`, fallbackName: 'ogrenci-raporu' },
   outcomes: { path: id => `/courses/${id}/reports/outcomes/export`, fallbackName: 'ogrenme-ciktisi-raporu' },
   samplePapers: { path: id => `/exams/${id}/reports/sample-papers/export`, fallbackName: 'ornek-kagitlar' },
+  samplePapersOptical: { path: id => `/exams/${id}/reports/sample-papers/optical-export`, fallbackName: 'ornek-kagitlar-optik' },
   department: { path: id => `/reports/departments/${id}/export`, fallbackName: 'bolum-raporu' },
   faculty: { path: id => `/reports/faculties/${id}/export`, fallbackName: 'fakulte-raporu' },
   courseFile: { path: id => `/courses/${id}/course-file/export`, fallbackName: 'ders-degerlendirme-dosyasi' },

@@ -17,15 +17,16 @@ interface ReportDownloadsProps {
   id: string;
   params?: ReportDownloadParams;
   anonymousDefault?: boolean;
+  opticalTarget?: ReportTarget;
 }
 
-export function ReportDownloads({ target, id, params, anonymousDefault }: ReportDownloadsProps) {
+export function ReportDownloads({ target, id, params, anonymousDefault, opticalTarget }: ReportDownloadsProps) {
   const download = useDownloadReport();
   const canHide = anonymousDefault !== undefined;
   const [anonymous, setAnonymous] = useState(anonymousDefault ?? false);
-  const start = (format: ReportFormat) => {
+  const start = (format: ReportFormat, downloadTarget: ReportTarget = target) => {
     const query = canHide ? { ...params, anonymous } : params;
-    download.mutate({ target, id, format, params: query }, { onSuccess: file => downloadBlob(file.blob, file.fileName) });
+    download.mutate({ target: downloadTarget, id, format, params: query }, { onSuccess: file => downloadBlob(file.blob, file.fileName) });
   };
 
   return (
@@ -45,6 +46,11 @@ export function ReportDownloads({ target, id, params, anonymousDefault }: Report
             <Download size={16} /> {item.label}
           </Button>
         ))}
+        {opticalTarget && (
+          <Button variant="secondary" onClick={() => start('pdf', opticalTarget)} disabled={download.isPending}>
+            <Download size={16} /> Optik Görünümlü PDF
+          </Button>
+        )}
       </div>
       {download.isError && (
         <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{download.error.message}</p>

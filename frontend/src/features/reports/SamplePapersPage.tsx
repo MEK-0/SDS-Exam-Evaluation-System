@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, LoadingState } from '../../components/ui/State';
+import { useExam } from '../../hooks/useExams';
 import { useSamplePapers } from '../../hooks/useReports';
 import type { SamplePaper } from '../../types/api';
 import { formatDate, formatNumber } from '../analysis/formatNumber';
@@ -13,6 +14,8 @@ export function SamplePapersPage() {
   const { courseId = '', examId = '', examType = '' } = useParams();
   const navigate = useNavigate();
   const samples = useSamplePapers(examId);
+  const exam = useExam(examId);
+  const hasOpticalSection = exam.data !== undefined && exam.data.evaluationType !== 'OpenEnded';
 
   if (samples.isLoading) return <LoadingState label="Örnek kâğıtlar yükleniyor..." />;
   if (samples.isError || !samples.data) {
@@ -25,7 +28,7 @@ export function SamplePapersPage() {
       <ReportHeading
         title="Örnek Kâğıtlar"
         subtitle={`${data.courseCode} — ${data.courseName} · ${data.examTypeName} · ${formatDate(data.examDate, 'Tarih girilmemiş')}`}
-        actions={<ReportDownloads target="samplePapers" id={examId} anonymousDefault />}
+        actions={<ReportDownloads target="samplePapers" id={examId} anonymousDefault opticalTarget={hasOpticalSection ? 'samplePapersOptical' : undefined} />}
       />
       {data.message && data.papers.length > 0 && (
         <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{data.message}</p>
