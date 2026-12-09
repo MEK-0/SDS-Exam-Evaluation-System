@@ -1,5 +1,6 @@
 // Denetim kaydı listeleme ve geri alma işlemlerinin API modellerini ve servis sözleşmelerini tanımlar.
 using System.ComponentModel.DataAnnotations;
+using SDS.Application.Reports;
 
 namespace SDS.Application.Audit;
 
@@ -52,8 +53,32 @@ public sealed record AuditEntryResponse(
 
 public sealed record AuditEntryPageResponse(IReadOnlyCollection<AuditEntryResponse> Items, int Page, int PageSize, int TotalCount);
 
+public static class AuditExportLimits
+{
+    public const int MaxRows = 5000;
+}
+
+public sealed record AuditExportRow(
+    DateTime CreatedAt,
+    string? ActorName,
+    string Action,
+    string TargetType,
+    string? CourseCode,
+    string? CourseName,
+    string? OldValue,
+    string? NewValue,
+    string? Reason);
+
+public sealed record AuditExportInput(
+    IReadOnlyList<AuditExportRow> Rows,
+    int TotalCount,
+    string FilterSummary,
+    string GeneratedBy,
+    DateTime GeneratedAtUtc);
+
 public interface IAuditQueryService
 {
+    Task<ReportFile> ExportAsync(AuditEntryQuery query, ReportFormat format, CancellationToken cancellationToken);
     Task<AuditEntryPageResponse> GetAsync(AuditEntryQuery query, CancellationToken cancellationToken);
     Task<AuditEntryResponse?> UndoAsync(Guid entryId, UndoAuditEntryRequest request, CancellationToken cancellationToken);
 }

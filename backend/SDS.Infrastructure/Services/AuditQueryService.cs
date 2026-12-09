@@ -3,9 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using SDS.Application.Audit;
 using SDS.Application.Grades;
 using SDS.Application.GradingPolicies;
+using SDS.Application.Reports;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
+using SDS.Infrastructure.Reports;
 
 namespace SDS.Infrastructure.Services;
 
@@ -18,19 +20,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
 
     public async Task<AuditEntryPageResponse> GetAsync(AuditEntryQuery query, CancellationToken cancellationToken)
     {
-        var scope = await accessPolicy.GetManagementScopeAsync(cancellationToken);
-        if (scope.DeanFacultyIds.Count == 0 && scope.HeadDepartmentIds.Count == 0) throw new UnauthorizedAccessException("Denetim kaydını görüntüleme yetkiniz yok.");
-        var faculties = scope.DeanFacultyIds.ToList();
-        var departments = scope.HeadDepartmentIds.ToList();
-        var entries = dbContext.AuditEntries.AsNoTracking().Where(item =>
-            item.FacultyId != null && faculties.Contains(item.FacultyId.Value)
-            || item.CourseId != null && dbContext.Courses.Any(course => course.Id == item.CourseId && departments.Contains(course.DepartmentId)));
-        if (query.From.HasValue) entries = entries.Where(item => item.CreatedAt >= query.From.Value);
-        if (query.To.HasValue) entries = entries.Where(item => item.CreatedAt <= query.To.Value);
-        if (!string.IsNullOrWhiteSpace(query.Action)) entries = entries.Where(item => item.Action == query.Action);
-        if (query.ActorUserId.HasValue) entries = entries.Where(item => item.ActorUserId == query.ActorUserId);
-        if (!string.IsNullOrWhiteSpace(query.TargetType)) entries = entries.Where(item => item.TargetType == query.TargetType);
-        if (query.CourseId.HasValue) entries = entries.Where(item => item.CourseId == query.CourseId);
+        var (entries, _) = await FilterAsync(query, cancellationToken);
         var total = await entries.CountAsync(cancellationToken);
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
@@ -50,8 +40,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
             .Where(item => item.ReversesEntryId != null && ids.Contains(item.ReversesEntryId.Value))
             .Select(item => new { item.Id, Reverses = item.ReversesEntryId!.Value })
             .ToDictionaryAsync(item => item.Reverses, item => item.Id, cancellationToken);
-        var courseIds = rows.Where(item => item.Entry.CourseId.HasValue).Select(item => item.Entry.CourseId!.Value).Distinct().ToList();
-        var courses = await dbContext.Courses.AsNoTracking().Where(item => courseIds.Contains(item.Id)).Select(item => new { item.Id, item.Code, item.Name }).ToDictionaryAsync(item => item.Id, cancellationToken);
+        var courses = await LoadCoursesAsync(rows.Select(item => item.Entry.CourseId), cancellationToken);
         var items = rows.Select(row =>
         {
             var entry = row.Entry;
@@ -62,6 +51,108 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         }).ToList();
         return new AuditEntryPageResponse(items, page, pageSize, total);
     }
+
+    public async Task<ReportFile> ExportAsync(AuditEntryQuery query, ReportFormat format, CancellationToken cancellationToken)
+    {
+        if (format != ReportFormat.Pdf) throw new ArgumentException("İşlem kayıtları yalnızca PDF olarak dışa aktarılabilir.");
+        var (entries, scope) = await FilterAsync(query, cancellationToken);
+        var total = await entries.CountAsync(cancellationToken);
+        var rows = await entries
+            .OrderByDescending(item => item.CreatedAt)
+            .ThenByDescending(item => item.Id)
+            .Take(AuditExportLimits.MaxRows)
+            .Select(item => new
+            {
+                item.CreatedAt,
+                ActorName = item.ActorUser == null ? null : item.ActorUser.DisplayName,
+                item.Action,
+                item.TargetType,
+                item.CourseId,
+                item.OldValue,
+                item.NewValue,
+                item.Reason
+            })
+            .ToListAsync(cancellationToken);
+        var courses = await LoadCoursesAsync(rows.Select(item => item.CourseId), cancellationToken);
+        var exportRows = rows.Select(row =>
+        {
+            var course = row.CourseId.HasValue && courses.TryGetValue(row.CourseId.Value, out var found) ? found : null;
+            return new AuditExportRow(row.CreatedAt, row.ActorName, row.Action, row.TargetType, course?.Code, course?.Name, row.OldValue, row.NewValue, row.Reason);
+        }).ToList();
+        var actorId = currentUser.Get().Id;
+        var generatedBy = actorId.HasValue
+            ? await dbContext.Users.AsNoTracking().Where(item => item.Id == actorId.Value).Select(item => item.DisplayName).SingleOrDefaultAsync(cancellationToken)
+            : null;
+        var summary = await DescribeFiltersAsync(query, cancellationToken);
+        var generatedAt = DateTime.UtcNow;
+        var input = new AuditExportInput(exportRows, total, summary, generatedBy ?? "—", generatedAt);
+        var content = ReportRenderer.Render(AuditExportDocumentBuilder.Build(input), format);
+        var facultyId = await ResolveExportFacultyAsync(scope, cancellationToken);
+        await auditLog.WriteAsync(AuditActions.AuditLogExported, AuditTargetTypes.AuditLog, null, null, $"{summary}; Kayıt={exportRows.Count}/{total}", null, cancellationToken, new AuditContext(FacultyId: facultyId));
+        await dbContext.SaveChangesAsync(cancellationToken);
+        var localDate = AuditExportDocumentBuilder.FormatDateTime(generatedAt)[..10].Split('.');
+        return new ReportFile(content, ReportFormats.ContentType(format), $"islem-kayitlari-{localDate[2]}{localDate[1]}{localDate[0]}.pdf");
+    }
+
+    private async Task<(IQueryable<AuditEntry> Entries, ManagementScope Scope)> FilterAsync(AuditEntryQuery query, CancellationToken cancellationToken)
+    {
+        var scope = await accessPolicy.GetManagementScopeAsync(cancellationToken);
+        if (scope.DeanFacultyIds.Count == 0 && scope.HeadDepartmentIds.Count == 0) throw new UnauthorizedAccessException("Denetim kaydını görüntüleme yetkiniz yok.");
+        var faculties = scope.DeanFacultyIds.ToList();
+        var departments = scope.HeadDepartmentIds.ToList();
+        var entries = dbContext.AuditEntries.AsNoTracking().Where(item =>
+            item.FacultyId != null && faculties.Contains(item.FacultyId.Value)
+            || item.CourseId != null && dbContext.Courses.Any(course => course.Id == item.CourseId && departments.Contains(course.DepartmentId)));
+        if (query.From.HasValue) entries = entries.Where(item => item.CreatedAt >= query.From.Value);
+        if (query.To.HasValue) entries = entries.Where(item => item.CreatedAt <= query.To.Value);
+        if (!string.IsNullOrWhiteSpace(query.Action)) entries = entries.Where(item => item.Action == query.Action);
+        if (query.ActorUserId.HasValue) entries = entries.Where(item => item.ActorUserId == query.ActorUserId);
+        if (!string.IsNullOrWhiteSpace(query.TargetType)) entries = entries.Where(item => item.TargetType == query.TargetType);
+        if (query.CourseId.HasValue) entries = entries.Where(item => item.CourseId == query.CourseId);
+        return (entries, scope);
+    }
+
+    private async Task<Dictionary<Guid, CourseLabel>> LoadCoursesAsync(IEnumerable<Guid?> courseIds, CancellationToken cancellationToken)
+    {
+        var ids = courseIds.Where(item => item.HasValue).Select(item => item!.Value).Distinct().ToList();
+        return await dbContext.Courses.AsNoTracking()
+            .Where(item => ids.Contains(item.Id))
+            .Select(item => new CourseLabel(item.Id, item.Code, item.Name))
+            .ToDictionaryAsync(item => item.Id, cancellationToken);
+    }
+
+    private async Task<string> DescribeFiltersAsync(AuditEntryQuery query, CancellationToken cancellationToken)
+    {
+        var parts = new List<string>();
+        if (query.From.HasValue || query.To.HasValue)
+        {
+            var from = query.From.HasValue ? AuditExportDocumentBuilder.FormatDateTime(query.From.Value.ToUniversalTime())[..10] : "…";
+            var to = query.To.HasValue ? AuditExportDocumentBuilder.FormatDateTime(query.To.Value.ToUniversalTime())[..10] : "…";
+            parts.Add($"Tarih: {from} – {to}");
+        }
+        if (query.ActorUserId.HasValue)
+        {
+            var name = await dbContext.Users.AsNoTracking().Where(item => item.Id == query.ActorUserId.Value).Select(item => item.DisplayName).SingleOrDefaultAsync(cancellationToken);
+            parts.Add($"Kullanıcı: {name ?? query.ActorUserId.Value.ToString()}");
+        }
+        if (!string.IsNullOrWhiteSpace(query.Action)) parts.Add($"İşlem: {AuditLabels.Action(query.Action)}");
+        if (!string.IsNullOrWhiteSpace(query.TargetType)) parts.Add($"Kayıt türü: {AuditLabels.TargetType(query.TargetType)}");
+        if (query.CourseId.HasValue)
+        {
+            var courses = await LoadCoursesAsync([query.CourseId], cancellationToken);
+            parts.Add($"Ders: {(courses.TryGetValue(query.CourseId.Value, out var course) ? course.Code : query.CourseId.Value.ToString())}");
+        }
+        return parts.Count == 0 ? "Filtre uygulanmadı" : string.Join("; ", parts);
+    }
+
+    private async Task<Guid?> ResolveExportFacultyAsync(ManagementScope scope, CancellationToken cancellationToken)
+    {
+        if (scope.DeanFacultyIds.Count > 0) return scope.DeanFacultyIds.First();
+        var departmentId = scope.HeadDepartmentIds.First();
+        return await dbContext.Departments.AsNoTracking().Where(item => item.Id == departmentId).Select(item => (Guid?)item.FacultyId).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    private sealed record CourseLabel(Guid Id, string Code, string Name);
 
     public async Task<AuditEntryResponse?> UndoAsync(Guid entryId, UndoAuditEntryRequest request, CancellationToken cancellationToken)
     {
