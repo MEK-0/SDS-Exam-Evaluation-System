@@ -10,16 +10,17 @@ import type { AssessmentPlan, ComponentCombineRule, PlanMakeUpRule, SaveAssessme
 import { MAKE_UP_POLICY_LABELS } from '../admin/gradingPolicy';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
 import { AssessmentPlanHistory } from './AssessmentPlanHistory';
+import { GroupedPlanForm } from './GroupedPlanForm';
 import {
   COMBINE_RULE_LABELS,
   PLAN_COMPONENTS,
   PLAN_MAKE_UP_RULE_LABELS,
   PLAN_REASON_REQUIRED_MESSAGE,
   formatWeight,
-  isValidWeight,
-  toWeightDraft,
-  toWeights,
-  totalWeight,
+  groupDraftErrors,
+  toGroupDraft,
+  toGroupsInput,
+  type GroupDraft,
 } from './assessmentPlan';
 
 function errorMessage(error: unknown): string {
@@ -81,17 +82,32 @@ interface PlanFormProps {
   onSave: (input: SaveAssessmentPlanInput, onSaved: () => void) => void;
 }
 
+function LegacyPlanSummary({ plan }: { plan: AssessmentPlan }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+      <p className="text-sm font-semibold text-ink">Eski plan (grupsuz)</p>
+      <p className="mt-1 text-sm text-slate-600">
+        {PLAN_COMPONENTS.filter(item => plan[item.key] > 0)
+          .map(item => `${EXAM_TYPE_LABELS[item.type]} ${formatWeight(plan[item.key])}`)
+          .join(' · ')}
+      </p>
+      <p className="mt-1 text-xs text-slate-500">Bu sürüm salt okunurdur; yeni kayıtlar vize/final grup yapısıyla yapılır.</p>
+    </div>
+  );
+}
+
 function PlanForm({ plan, isSaving, onSave }: PlanFormProps) {
-  const [draft, setDraft] = useState(() => toWeightDraft(plan));
+  const [draft, setDraft] = useState<GroupDraft>(() => toGroupDraft(plan));
   const [makeUpRule, setMakeUpRule] = useState<PlanMakeUpRule>(plan.makeUpRule);
   const [combineRule, setCombineRule] = useState<ComponentCombineRule>(plan.combineRule);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
+  const [migrating, setMigrating] = useState(false);
+  const isLegacy = plan.isLegacy === true;
   const readOnly = !plan.canEdit || plan.isLocked;
-  const weights = toWeights(draft);
-  const total = totalWeight(weights);
-  const weightsValid = Object.values(draft).every(isValidWeight);
-  const canSave = weightsValid && total === 100 && !isSaving;
+  const showGroups = !isLegacy || migrating;
+  const errors = groupDraftErrors(draft);
+  const canSave = showGroups && errors.length === 0 && !isSaving;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -99,34 +115,19 @@ function PlanForm({ plan, isSaving, onSave }: PlanFormProps) {
     const validation = validateReason(reason, PLAN_REASON_REQUIRED_MESSAGE);
     setReasonError(validation);
     if (validation !== null) return;
-    onSave({ ...weights, makeUpRule, combineRule, reason: reason.trim() }, () => setReason(''));
+    onSave({ groups: toGroupsInput(draft), makeUpRule, combineRule, reason: reason.trim() }, () => setReason(''));
   };
 
   return (
     <form className="mt-4" onSubmit={submit} noValidate>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        {PLAN_COMPONENTS.map(item => (
-          <label key={item.key} className="grid gap-1.5 text-sm font-medium text-slate-700">
-            {EXAM_TYPE_LABELS[item.type]} (%)
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={100}
-              step={0.01}
-              className="h-11 w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-50 disabled:text-slate-500"
-              value={draft[item.key]}
-              disabled={readOnly}
-              onChange={event => setDraft({ ...draft, [item.key]: event.target.value })}
-            />
-          </label>
-        ))}
-      </div>
-      <p aria-live="polite" className={`mt-3 text-sm font-semibold ${total === 100 && weightsValid ? 'text-green-600' : 'text-red-600'}`}>
-        Toplam: {formatWeight(total)}
-      </p>
-      {!weightsValid ? <p className="mt-1 text-sm text-red-600">Her ağırlık 0 ile 100 arasında, en fazla iki ondalıklı olmalıdır.</p> : null}
-      {total !== 100 ? <p className="mt-1 text-sm text-red-600">Ağırlıkların toplamı tam 100 olmalıdır.</p> : null}
+      {isLegacy ? <LegacyPlanSummary plan={plan} /> : null}
+      {isLegacy && !migrating && !readOnly ? (
+        <Button type="button" variant="secondary" className="mt-3" onClick={() => setMigrating(true)}>Gruplu plana geç</Button>
+      ) : null}
+      {showGroups ? <GroupedPlanForm draft={draft} readOnly={readOnly} onChange={setDraft} /> : null}
+      {showGroups && errors.length > 0 ? (
+        <ul className="mt-3 grid gap-1 text-sm text-red-600">{errors.map(item => <li key={item}>{item}</li>)}</ul>
+      ) : null}
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <Select label="Bütünleme kuralı" value={makeUpRule} disabled={readOnly} onChange={event => setMakeUpRule(event.target.value as PlanMakeUpRule)}>
           {Object.entries(PLAN_MAKE_UP_RULE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -136,7 +137,7 @@ function PlanForm({ plan, isSaving, onSave }: PlanFormProps) {
         </Select>
       </div>
       <p className="mt-2 text-sm text-slate-500">Kayıtlı planda etkin kural: {MAKE_UP_POLICY_LABELS[plan.effectiveMakeUpPolicy]}.</p>
-      {!readOnly ? (
+      {!readOnly && showGroups ? (
         <>
           <ReasonField value={reason} onChange={value => { setReason(value); setReasonError(null); }} error={reasonError} />
           <Button type="submit" className="mt-3" disabled={!canSave}>{isSaving ? 'Kaydediliyor...' : 'Planı Kaydet'}</Button>

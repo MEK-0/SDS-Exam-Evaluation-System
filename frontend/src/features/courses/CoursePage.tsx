@@ -11,7 +11,7 @@ import { useAssessmentPlan, useCourse } from '../../hooks/useCourses';
 import { useTermLock } from '../../hooks/useTermLock';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
 import { AssessmentPlanPanel } from './AssessmentPlanPanel';
-import { termEvaluationHint } from './assessmentPlan';
+import { groupNoteOf, termEvaluationHint } from './assessmentPlan';
 import { AssistantsPanel } from './AssistantsPanel';
 import { ExamTypeCard } from './ExamTypeCard';
 import { CourseReportLinks } from '../reports/CourseReportLinks';
@@ -70,6 +70,7 @@ export function CoursePage() {
         exams={existing}
         isMenuOpen={menuFor === option.type}
         newDisabled={isLocked}
+        groupNote={groupNoteOf(assessmentPlan.data?.groups, option.type)}
         onToggleMenu={() => setMenuFor(menuFor === option.type ? null : option.type)}
         onNew={() => { setMenuFor(null); setSelectionError(''); setSelected(option); }}
         onEdit={() => runExistingAction(option, existing, 'edit')}
