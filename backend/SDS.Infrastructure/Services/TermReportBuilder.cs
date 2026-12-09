@@ -1,6 +1,7 @@
 // Dersin değerlendirme planına ve dönemin not kuralı sürümüne göre dönem raporu satırlarını hesaplar.
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Analysis;
+using SDS.Application.AssessmentPlans;
 using SDS.Application.Grades;
 using SDS.Application.GradingPolicies;
 using SDS.Application.Imports;
@@ -98,7 +99,7 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
         return new OutcomeDefinitionNotice(message, entries);
     }
 
-    public static TermAnalysisResponse BuildResponse(IReadOnlyCollection<TermStudentResponse> students, AssessmentWeights weights, decimal? passThreshold)
+    public static TermAnalysisResponse BuildResponse(IReadOnlyCollection<TermStudentResponse> students, AssessmentWeights weights, decimal? passThreshold, AssessmentGroupPlan? groups = null)
     {
         var valid = students.Where(item => item.WeightedScore.HasValue).ToList();
         var scores = valid.Select(item => item.WeightedScore!.Value).ToList();
@@ -133,7 +134,7 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
         var components = weights.Weighted
             .Select(component => new TermComponentResponse(component, weights.For(component), Average(students.Select(item => ScoreOf(item, component)))))
             .ToList();
-        return new TermAnalysisResponse(summary, students, letters, BuildDistribution(valid.Select(item => item.WeightedScore!.Value)), Components: components);
+        return new TermAnalysisResponse(summary, students, letters, BuildDistribution(valid.Select(item => item.WeightedScore!.Value)), Components: components, Groups: groups is null ? null : new TermGroupInfo(groups.MidtermGroupWeight, groups.FinalGroupWeight));
     }
 
     public static decimal? ScoreOf(TermStudentResponse student, ExamType component)
@@ -208,8 +209,11 @@ internal sealed class TermReportBuilder(SdsDbContext dbContext, IGradingPolicyRe
                 var project = hasProjectExam ? Component(ExamType.Project) : data.ProjectGrades.TryGetValue(number, out var imported) ? imported : (decimal?)null;
                 var response = new TermStudentResponse(number, data.Names[number], midterm, final, makeUp.Score, effective, null, null, string.Empty, project, Component(ExamType.Homework), Component(ExamType.Practice), Component(ExamType.Quiz));
                 var weighted = plan.Weights.WeightedScore(type => ScoreOf(response, type));
+                var groupScores = plan.Groups?.GroupScores(type => ScoreOf(response, type));
                 return response with
                 {
+                    MidtermGroupScore = groupScores?.Midterm,
+                    FinalGroupScore = groupScores?.Final,
                     WeightedScore = weighted,
                     LetterGrade = GradeLetterCalculator.Calculate(weighted, thresholds),
                     Status = weighted.HasValue ? "Değerlendirildi" : "Eksik veri",

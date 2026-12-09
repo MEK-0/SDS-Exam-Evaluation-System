@@ -541,6 +541,10 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.HomeworkWeight).HasPrecision(5, 2);
             entity.Property(item => item.PracticeWeight).HasPrecision(5, 2);
             entity.Property(item => item.QuizWeight).HasPrecision(5, 2);
+            entity.Property(item => item.ProjectGroup).HasConversion<string>().HasMaxLength(32);
+            entity.Property(item => item.HomeworkGroup).HasConversion<string>().HasMaxLength(32);
+            entity.Property(item => item.PracticeGroup).HasConversion<string>().HasMaxLength(32);
+            entity.Property(item => item.QuizGroup).HasConversion<string>().HasMaxLength(32);
             entity.Property(item => item.MakeUpRule).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(item => item.CombineRule).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(item => item.Reason).HasMaxLength(1000).IsRequired();

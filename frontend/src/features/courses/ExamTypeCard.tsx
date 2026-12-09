@@ -10,6 +10,7 @@ interface ExamTypeCardProps {
   exams: Exam[];
   isMenuOpen: boolean;
   newDisabled?: boolean;
+  groupNote?: string | null;
   onToggleMenu: () => void;
   onNew: () => void;
   onEdit: () => void;
@@ -18,7 +19,7 @@ interface ExamTypeCardProps {
 
 const MENU_ITEM = 'px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300';
 
-export function ExamTypeCard({ label, icon: Icon, tone, exams, isMenuOpen, newDisabled = false, onToggleMenu, onNew, onEdit, onAnalysis }: ExamTypeCardProps) {
+export function ExamTypeCard({ label, icon: Icon, tone, exams, isMenuOpen, newDisabled = false, groupNote = null, onToggleMenu, onNew, onEdit, onAnalysis }: ExamTypeCardProps) {
   const hasCompleted = exams.some(item => item.status === 'Completed');
   return (
     <Card className={`min-h-[185px] border-t-4 p-6 ${exams.length ? 'border-t-brand-500' : 'border-t-transparent'}`}>
@@ -27,6 +28,7 @@ export function ExamTypeCard({ label, icon: Icon, tone, exams, isMenuOpen, newDi
         <div>
           <h2 className="mt-4 text-base font-semibold text-ink">{label}</h2>
           <p className="mt-1 text-xs text-slate-400">{exams.length ? `${exams.length} sınav kaydı` : 'Henüz sınav oluşturulmadı'}</p>
+          {groupNote ? <p className="mt-1 text-xs font-medium text-brand-700">{groupNote}</p> : null}
         </div>
         <div className="relative mt-3">
           <button className="inline-flex items-center gap-1 text-sm font-medium text-ink hover:text-brand-700" aria-haspopup="menu" aria-expanded={isMenuOpen} onClick={onToggleMenu}>

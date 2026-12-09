@@ -12,7 +12,7 @@ import { formatNumber, formatPercent } from './formatNumber';
 import { FrozenTermNotice } from './FrozenTermNotice';
 import { ReportDownloads } from './ReportDownloads';
 import { CourseReportLinks } from '../reports/CourseReportLinks';
-import { buildTermColumns, componentAverages, formatScore } from './termReportColumns';
+import { buildGroupColumns, buildTermColumns, componentAverages, formatScore } from './termReportColumns';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
 
 export function TermAnalysisPage() {
@@ -50,7 +50,7 @@ export function TermAnalysisPage() {
 
   const { summary, students } = query.data;
   const components = query.data.components ?? [];
-  const columns = buildTermColumns(components);
+  const columns = [...buildTermColumns(components), ...buildGroupColumns(query.data.groups)];
   const weightText = components
     .map(item => `${item.component === 'Final' ? summary.effectiveExamLabel : EXAM_TYPE_LABELS[item.component]} ${formatWeight(item.weight)}`)
     .join(' · ');

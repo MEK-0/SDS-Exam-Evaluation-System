@@ -1,5 +1,5 @@
 // Değerlendirme planının bileşen alanlarını, seçenek etiketlerini ve toplam hesabını tanımlar.
-import type { AssessmentPlanWeights, ComponentCombineRule, ExamType, PlanMakeUpRule } from '../../types/api';
+import type { AssessmentGroup, AssessmentGroups, AssessmentGroupsInput, AssessmentPlanWeights, ComponentCombineRule, ExamType, PlanMakeUpRule } from '../../types/api';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
 
 export const PLAN_COMPONENTS: ReadonlyArray<{ type: ExamType; key: keyof AssessmentPlanWeights }> = [
@@ -75,4 +75,93 @@ export function termEvaluationHint(plan: AssessmentPlanWeights | undefined): str
     return EXAM_TYPE_LABELS[type];
   });
   return `Şu bileşenler tamamlandığında açılır: ${names.join(', ')}.`;
+}
+
+export const GROUP_LABELS: Record<AssessmentGroup, string> = { Midterm: 'Vize', Final: 'Final' };
+
+export const OTHER_COMPONENTS: ExamType[] = ['Project', 'Homework', 'Practice', 'Quiz'];
+
+export interface GroupDraftMember { component: ExamType; group: AssessmentGroup; weight: string; }
+
+export interface GroupDraft {
+  midtermGroupWeight: string;
+  finalGroupWeight: string;
+  midtermExamWeight: string;
+  finalExamWeight: string;
+  members: GroupDraftMember[];
+}
+
+export function toGroupDraft(plan: { midtermWeight: number; finalWeight: number; groups?: AssessmentGroups | null }): GroupDraft {
+  const groups = plan.groups;
+  if (!groups) {
+    return {
+      midtermGroupWeight: String(plan.midtermWeight),
+      finalGroupWeight: String(plan.finalWeight),
+      midtermExamWeight: '100',
+      finalExamWeight: '100',
+      members: [],
+    };
+  }
+  const exam = (type: ExamType) => String(groups.members.find(item => item.component === type)?.weight ?? 0);
+  return {
+    midtermGroupWeight: String(groups.midtermGroupWeight),
+    finalGroupWeight: String(groups.finalGroupWeight),
+    midtermExamWeight: exam('Midterm'),
+    finalExamWeight: exam('Final'),
+    members: groups.members
+      .filter(item => OTHER_COMPONENTS.includes(item.component))
+      .map(item => ({ component: item.component, group: item.group, weight: String(item.weight) })),
+  };
+}
+
+export function isWholeWeight(value: string): boolean {
+  const number = Number(value);
+  return value.trim() !== '' && Number.isInteger(number) && number >= 0 && number <= 100;
+}
+
+export function groupWeightOf(draft: GroupDraft, group: AssessmentGroup): number {
+  return Number(group === 'Midterm' ? draft.midtermGroupWeight : draft.finalGroupWeight) || 0;
+}
+
+export function innerTotal(draft: GroupDraft, group: AssessmentGroup): number {
+  const exam = Number(group === 'Midterm' ? draft.midtermExamWeight : draft.finalExamWeight) || 0;
+  return draft.members.filter(item => item.group === group).reduce((sum, item) => sum + (Number(item.weight) || 0), exam);
+}
+
+export function effectivePercent(draft: GroupDraft, group: AssessmentGroup, weight: string): number {
+  return (groupWeightOf(draft, group) * (Number(weight) || 0)) / 100;
+}
+
+export function groupDraftErrors(draft: GroupDraft): string[] {
+  const errors: string[] = [];
+  const numbers = [draft.midtermGroupWeight, draft.finalGroupWeight, draft.midtermExamWeight, draft.finalExamWeight, ...draft.members.map(item => item.weight)];
+  if (!numbers.every(isWholeWeight)) errors.push('Tüm yüzdeler 0 ile 100 arasında tam sayı olmalıdır.');
+  if (groupWeightOf(draft, 'Midterm') + groupWeightOf(draft, 'Final') !== 100) errors.push('Vize ve Final grup yüzdelerinin toplamı tam 100 olmalıdır.');
+  (['Midterm', 'Final'] as const).forEach(group => {
+    if (groupWeightOf(draft, group) > 0 && innerTotal(draft, group) !== 100) errors.push(`${GROUP_LABELS[group]} grubunun grup içi toplamı 100 olmalıdır.`);
+  });
+  return errors;
+}
+
+export function toGroupsInput(draft: GroupDraft): AssessmentGroupsInput {
+  return {
+    midtermGroupWeight: Number(draft.midtermGroupWeight),
+    finalGroupWeight: Number(draft.finalGroupWeight),
+    midtermExamWeight: Number(draft.midtermExamWeight),
+    finalExamWeight: Number(draft.finalExamWeight),
+    components: draft.members.map(item => ({ component: item.component, group: item.group, weight: Number(item.weight) })),
+  };
+}
+
+export function groupOfComponent(groups: AssessmentGroups | null | undefined, type: ExamType): { group: AssessmentGroup; weight: number } | null {
+  const member = groups?.members.find(item => item.component === type);
+  return member && groups && (member.group === 'Midterm' ? groups.midtermGroupWeight : groups.finalGroupWeight) > 0
+    ? { group: member.group, weight: member.weight }
+    : null;
+}
+
+export function groupNoteOf(groups: AssessmentGroups | null | undefined, type: ExamType): string | null {
+  if (!OTHER_COMPONENTS.includes(type)) return null;
+  const placement = groupOfComponent(groups, type);
+  return placement ? `${GROUP_LABELS[placement.group]} grubunda %${placement.weight}` : null;
 }

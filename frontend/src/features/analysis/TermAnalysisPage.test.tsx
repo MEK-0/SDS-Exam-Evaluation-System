@@ -65,6 +65,25 @@ describe('TermAnalysisPage', () => {
     expect(screen.getByRole('cell', { name: '78' })).toBeInTheDocument();
   });
 
+  it('IP8_GroupColumnsAppearOnlyWhenReportHasGroups', async () => {
+    vi.mocked(examApi.getTermAnalysis).mockResolvedValue({
+      ...report,
+      groups: { midtermGroupWeight: 40, finalGroupWeight: 60 },
+      students: [{ ...report.students[0], midtermGroupScore: 65.5, finalGroupScore: 80 }],
+    });
+    renderPage();
+    expect(await screen.findByRole('columnheader', { name: 'Vize Grubu (%40)' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Final Grubu (%60)' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '65,5' })).toBeInTheDocument();
+  });
+
+  it('IP8_LegacyReportHasNoGroupColumns', async () => {
+    vi.mocked(examApi.getTermAnalysis).mockResolvedValue(report);
+    renderPage();
+    await screen.findByRole('columnheader', { name: 'Vize (%40)' });
+    expect(screen.queryByRole('columnheader', { name: /Grubu/ })).not.toBeInTheDocument();
+  });
+
   it('Y3_20_ReportShowsEvaluatedAndNeverAttendedCounts', async () => {
     vi.mocked(examApi.getTermAnalysis).mockResolvedValue(report);
     renderPage();

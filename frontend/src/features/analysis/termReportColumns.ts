@@ -1,5 +1,5 @@
 // Dönem raporunun bileşen sütunlarını ve ortalamalarını plandaki bileşen listesinden üretir.
-import type { ExamType, TermAnalysisSummary, TermComponent, TermStudent } from '../../types/api';
+import type { ExamType, TermAnalysisSummary, TermComponent, TermGroupInfo, TermStudent } from '../../types/api';
 import { formatWeight } from '../courses/assessmentPlan';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
 import { formatNumber } from './formatNumber';
@@ -29,6 +29,14 @@ export function buildTermColumns(components: TermComponent[]): TermColumn[] {
       { header: 'Eff. Sınav', value: (student: TermStudent) => student.effectiveExamScore },
     ];
   });
+}
+
+export function buildGroupColumns(groups: TermGroupInfo | null | undefined): TermColumn[] {
+  if (!groups) return [];
+  return [
+    { header: `Vize Grubu (%${groups.midtermGroupWeight})`, value: student => student.midtermGroupScore ?? null },
+    { header: `Final Grubu (%${groups.finalGroupWeight})`, value: student => student.finalGroupScore ?? null },
+  ];
 }
 
 export function componentAverages(components: TermComponent[], summary: TermAnalysisSummary): Array<{ label: string; value: number | null }> {

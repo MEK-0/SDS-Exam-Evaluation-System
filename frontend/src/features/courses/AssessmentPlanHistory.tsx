@@ -1,15 +1,33 @@
 // Ders değerlendirme planının sürüm geçmişini tablo olarak gösterir.
 import type { AssessmentPlanVersion } from '../../types/api';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
-import { COMBINE_RULE_LABELS, PLAN_COMPONENTS, PLAN_MAKE_UP_RULE_LABELS, formatWeight } from './assessmentPlan';
+import { COMBINE_RULE_LABELS, GROUP_LABELS, PLAN_COMPONENTS, PLAN_MAKE_UP_RULE_LABELS, formatWeight } from './assessmentPlan';
 
 const COLUMNS = ['Sürüm', 'Ağırlıklar', 'Bütünleme', 'Birleştirme', 'Tarih', 'Kaydeden', 'Gerekçe'];
 
+function describeGroups(version: AssessmentPlanVersion): string | null {
+  const groups = version.groups;
+  if (!groups) return null;
+  return (['Midterm', 'Final'] as const)
+    .map(group => {
+      const weight = group === 'Midterm' ? groups.midtermGroupWeight : groups.finalGroupWeight;
+      const items = groups.members
+        .filter(item => item.group === group && item.weight > 0)
+        .map(item => `${EXAM_TYPE_LABELS[item.component]} ${item.weight}`)
+        .join(', ');
+      return `${GROUP_LABELS[group]} grubu %${weight}${items ? ` (${items})` : ''}`;
+    })
+    .join(' · ');
+}
+
 function describeWeights(version: AssessmentPlanVersion): string {
+  const grouped = describeGroups(version);
+  if (grouped) return grouped;
   return PLAN_COMPONENTS
     .filter(item => version[item.key] > 0)
     .map(item => `${EXAM_TYPE_LABELS[item.type]} ${formatWeight(version[item.key])}`)
-    .join(' · ');
+    .join(' · ')
+    .concat(' (Eski plan)');
 }
 
 export function AssessmentPlanHistory({ versions }: { versions: AssessmentPlanVersion[] }) {
