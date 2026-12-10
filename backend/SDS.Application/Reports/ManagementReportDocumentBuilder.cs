@@ -10,6 +10,7 @@ public static class ManagementReportDocumentBuilder
             ("Fakülte", ReportCells.Text(report.FacultyName)),
             ("Bölüm", ReportCells.Text(report.DepartmentName)),
             ("Dönem", ReportCells.Text(report.TermName)),
+            ("Gönderilen Raporlar", ReportCells.Text($"{report.SubmittedCourseCount}/{report.TotalCourseCount} ders gönderildi")),
             ("Rapor Tarihi", ReportCells.Text(ReportCells.Date(reportDate)))
         ]);
         var header = ReportHeaderBuilder.BuildInstitution(ReportFormTemplate.DepartmentReport, report.FacultyName, report.DepartmentName);
@@ -22,6 +23,7 @@ public static class ManagementReportDocumentBuilder
         [
             ("Fakülte", ReportCells.Text(report.FacultyName)),
             ("Dönem", ReportCells.Text(report.TermName)),
+            ("Gönderilen Raporlar", ReportCells.Text($"{report.SubmittedCourseCount}/{report.TotalCourseCount} ders gönderildi")),
             ("Rapor Tarihi", ReportCells.Text(ReportCells.Date(reportDate)))
         ]);
         var header = ReportHeaderBuilder.BuildInstitution(ReportFormTemplate.FacultyReport, report.FacultyName, null);

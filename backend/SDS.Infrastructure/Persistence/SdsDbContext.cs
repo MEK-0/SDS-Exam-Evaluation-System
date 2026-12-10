@@ -46,6 +46,8 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<TermResult> TermResults => Set<TermResult>();
     public DbSet<CourseTermFreeze> CourseTermFreezes => Set<CourseTermFreeze>();
     public DbSet<CourseEvaluation> CourseEvaluations => Set<CourseEvaluation>();
+    public DbSet<CourseReportSubmission> CourseReportSubmissions => Set<CourseReportSubmission>();
+    public DbSet<CourseReportTransition> CourseReportTransitions => Set<CourseReportTransition>();
     public DbSet<QuestionPaperVersion> QuestionPaperVersions => Set<QuestionPaperVersion>();
     public DbSet<QuestionPaperApproval> QuestionPaperApprovals => Set<QuestionPaperApproval>();
     public DbSet<ExamCommentary> ExamCommentaries => Set<ExamCommentary>();
@@ -542,6 +544,25 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.Evaluation).HasMaxLength(4000);
             entity.Property(item => item.Measures).HasMaxLength(4000);
             entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<CourseReportSubmission>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => item.CourseId).IsUnique();
+            entity.Property(item => item.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.RevisionNote).HasMaxLength(2000);
+            entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.SubmittedByUser).WithMany().HasForeignKey(item => item.SubmittedByUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<CourseReportTransition>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.CourseId, item.CreatedAt });
+            entity.Property(item => item.FromStatus).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.ToStatus).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.Note).HasMaxLength(2000);
+            entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.ActorUser).WithMany().HasForeignKey(item => item.ActorUserId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<CourseTermFreeze>(entity =>
         {

@@ -24,6 +24,7 @@ public sealed partial class CourseService
         var reason = ValidatePlan(request, groups is not null);
         var termStatus = await dbContext.Courses.AsNoTracking().Where(item => item.Id == courseId).Select(item => item.Term.Status).SingleAsync(cancellationToken);
         if (termStatus != TermStatus.Open) throw new InvalidOperationException("Kapalı ya da arşivlenmiş dönemdeki dersin değerlendirme planı değiştirilemez.");
+        await TermWriteGuard.EnsureReportEditableAsync(dbContext, courseId, cancellationToken);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var previous = await dbContext.CourseAssessmentPlanVersions.AsNoTracking()
             .Where(item => item.CourseId == courseId)

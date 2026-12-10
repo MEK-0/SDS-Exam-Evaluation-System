@@ -13,6 +13,7 @@ vi.mock('../../services/organizationApi', () => ({ getClosePreview: vi.fn(), cha
 const incomplete: TermClosePreview = {
   termId: 't1',
   incompleteCourses: [{ courseId: 'c1', code: 'BLM101', name: 'Programlama', departmentName: 'Bilgisayar Mühendisliği', missingComponents: ['Final'], missingComponentNames: ['Final'], studentCount: 0 }],
+  unsubmittedCourses: [],
 };
 
 const onClose = vi.fn();
@@ -48,7 +49,7 @@ describe('TermCloseDialog', () => {
 
   it('K43_CompleteTermClosesWithoutConfirmationFlag', async () => {
     const user = userEvent.setup();
-    vi.mocked(organizationApi.getClosePreview).mockResolvedValue({ termId: 't1', incompleteCourses: [] });
+    vi.mocked(organizationApi.getClosePreview).mockResolvedValue({ termId: 't1', incompleteCourses: [], unsubmittedCourses: [] });
     renderDialog();
     expect(await screen.findByText('Eksik bileşeni olan ders yok.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Dönemi Kapat' }));
@@ -58,7 +59,7 @@ describe('TermCloseDialog', () => {
   it('K43_ConflictReloadsListAndAsksAgain', async () => {
     const user = userEvent.setup();
     vi.mocked(organizationApi.getClosePreview)
-      .mockResolvedValueOnce({ termId: 't1', incompleteCourses: [] })
+      .mockResolvedValueOnce({ termId: 't1', incompleteCourses: [], unsubmittedCourses: [] })
       .mockResolvedValue(incomplete);
     vi.mocked(organizationApi.changeTermStatus).mockRejectedValue(new ApiError('1 dersin değerlendirme bileşenleri eksik.', [], 409, incomplete));
     renderDialog();
@@ -68,6 +69,22 @@ describe('TermCloseDialog', () => {
     expect(await screen.findByText('BLM101 · Programlama')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Dönemi Kapat' })).toBeDisabled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('M11_UnsubmittedCoursesAreListedButDoNotBlockClosing', async () => {
+    const user = userEvent.setup();
+    vi.mocked(organizationApi.getClosePreview).mockResolvedValue({
+      termId: 't1',
+      incompleteCourses: [],
+      unsubmittedCourses: [{ courseId: 'c9', code: 'BLM909', name: 'Gönderilmemiş', departmentName: 'Bilgisayar', reportStatus: 'Draft' }],
+    });
+    renderDialog();
+    expect(await screen.findByText(/Raporu gönderilmemiş dersler: 1/)).toBeInTheDocument();
+    expect(screen.getByText(/BLM909 · Gönderilmemiş/)).toBeInTheDocument();
+    const close = screen.getByRole('button', { name: 'Dönemi Kapat' });
+    expect(close).toBeEnabled();
+    await user.click(close);
+    expect(organizationApi.changeTermStatus).toHaveBeenCalledWith('t1', 'Closed', false);
   });
 
   it('K43_PreviewErrorOffersRetryAndBlocksClosing', async () => {

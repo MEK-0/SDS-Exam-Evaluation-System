@@ -14,6 +14,7 @@ public sealed class ExamReportInfoService(SdsDbContext dbContext, IAccessPolicy 
     {
         var exam = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, exam.CourseId, cancellationToken);
         return ToResponse(exam) with { IsLocked = !await IsTermOpenAsync(exam.CourseId, cancellationToken) };
     }
 

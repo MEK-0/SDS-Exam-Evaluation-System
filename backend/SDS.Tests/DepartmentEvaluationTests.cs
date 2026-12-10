@@ -42,6 +42,8 @@ public sealed class DepartmentEvaluationTests
         fixture.Context.CourseStaff.Add(new CourseStaff { CourseId = missing.Id, UserId = fixture.UserId, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         await fixture.Context.SaveChangesAsync();
         await AddExamAsync(fixture, missing.Id, ExamType.Midterm, ["AAAA"], version);
+        fixture.Context.CourseReportSubmissions.Add(new CourseReportSubmission { Id = Guid.NewGuid(), CourseId = ready.Id, Status = ReportSubmissionStatus.Submitted, SubmittedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        await fixture.Context.SaveChangesAsync();
         return new Setup(ready.TermId, ready.DepartmentId, ready.Department.FacultyId, ready.Id, missing.Id, ready.Code, missing.Code);
     }
 

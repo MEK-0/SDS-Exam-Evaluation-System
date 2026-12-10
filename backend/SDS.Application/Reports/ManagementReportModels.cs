@@ -35,7 +35,9 @@ public sealed record DepartmentReportResponse(
     string TermName,
     TermStatus TermStatus,
     IReadOnlyList<CourseSummaryLine> Courses,
-    ReportTotals Totals);
+    ReportTotals Totals,
+    int SubmittedCourseCount = 0,
+    int TotalCourseCount = 0);
 
 public sealed record DepartmentSummaryLine(Guid DepartmentId, string DepartmentName, ReportTotals Totals);
 
@@ -46,7 +48,9 @@ public sealed record FacultyReportResponse(
     string TermName,
     TermStatus TermStatus,
     IReadOnlyList<DepartmentSummaryLine> Departments,
-    ReportTotals Totals);
+    ReportTotals Totals,
+    int SubmittedCourseCount = 0,
+    int TotalCourseCount = 0);
 
 public sealed record CourseSummarySource(CourseSummaryLine Line, IReadOnlyList<decimal> Scores);
 

@@ -31,12 +31,13 @@ public sealed class TermCommentaryService(
     public async Task<TermCommentaryStateResponse?> GetAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, courseId, cancellationToken);
         var course = await dbContext.Courses.AsNoTracking().SingleOrDefaultAsync(item => item.Id == courseId, cancellationToken);
         if (course is null) return null;
         var saved = await dbContext.TermCommentaries.AsNoTracking().SingleOrDefaultAsync(item => item.CourseId == courseId, cancellationToken);
         return new TermCommentaryStateResponse(
             await accessPolicy.CanEditCourseAsync(courseId, cancellationToken),
-            !await TermWriteGuard.IsOpenAsync(dbContext, courseId, cancellationToken),
+            !await TermWriteGuard.IsOpenAsync(dbContext, courseId, cancellationToken) || await TermWriteGuard.IsReportLockedAsync(dbContext, courseId, cancellationToken),
             aiClient.IsConfigured,
             aiClient.IsConfigured ? aiClient.ModelName : null,
             aiClient.IsConfigured ? null : AiMessages.NotConfigured,

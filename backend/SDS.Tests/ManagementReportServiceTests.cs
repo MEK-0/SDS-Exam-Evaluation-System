@@ -79,6 +79,8 @@ public sealed class ManagementReportServiceTests
         var version = await AddVersionAsync(fixture, 1, "Birinci çıktı", "İkinci çıktı");
         var offering = await AddOfferingAsync(fixture, "2023-2024", ["AAAA"], version, ExamType.Midterm);
         var course = await fixture.Context.Courses.AsNoTracking().Include(item => item.Department).SingleAsync(item => item.Id == offering.CourseId);
+        fixture.Context.CourseReportSubmissions.Add(new CourseReportSubmission { Id = Guid.NewGuid(), CourseId = course.Id, Status = ReportSubmissionStatus.Submitted, SubmittedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        await fixture.Context.SaveChangesAsync();
         var service = Service(fixture, await AddManagerAsync(fixture, ManagementRole.Dean, course.Department.FacultyId, null));
 
         var open = Assert.Single((await service.GetDepartmentAsync(course.DepartmentId, offering.TermId, default))!.Courses);
@@ -105,6 +107,8 @@ public sealed class ManagementReportServiceTests
         var version = await AddVersionAsync(fixture, 1, "Birinci çıktı", "İkinci çıktı");
         var offering = await AddOfferingAsync(fixture, "2023-2024", ["AAAA", "BBBB", "AABB", "AAAB"], version, ExamType.Midterm, ExamType.Final);
         var course = await fixture.Context.Courses.AsNoTracking().Include(item => item.Department).SingleAsync(item => item.Id == offering.CourseId);
+        fixture.Context.CourseReportSubmissions.Add(new CourseReportSubmission { Id = Guid.NewGuid(), CourseId = course.Id, Status = ReportSubmissionStatus.Submitted, SubmittedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        await fixture.Context.SaveChangesAsync();
         return (offering, course.DepartmentId, course.Department.FacultyId);
     }
 

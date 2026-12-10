@@ -54,14 +54,14 @@ beforeEach(() => {
   vi.mocked(organizationApi.getOrganization).mockResolvedValue(organization);
   vi.mocked(examApi.downloadReport).mockResolvedValue({ blob: new Blob(), fileName: 'rapor' });
   vi.mocked(reportApi.getDepartmentReport).mockResolvedValue({
-    departmentId: 'd1', departmentName: 'Bilgisayar', facultyName: 'Teknoloji', termId: 't1', termName: '2026-2027 Güz', termStatus: 'Open', totals,
+    departmentId: 'd1', departmentName: 'Bilgisayar', facultyName: 'Teknoloji', termId: 't1', termName: '2026-2027 Güz', termStatus: 'Open', totals, submittedCourseCount: 1, totalCourseCount: 3,
     courses: [{
       courseId: 'c1', courseCode: 'BLM101', courseName: 'Programlama', studentCount: 30, participatingStudents: 28, average: 61.25,
       passedCount: 20, passRate: 71.43, isComplete: false, completionStatus: 'Eksik: Final', isFrozen: false, note: null,
     }],
   });
   vi.mocked(reportApi.getFacultyReport).mockResolvedValue({
-    facultyId: 'f1', facultyName: 'Teknoloji', termId: 't1', termName: '2026-2027 Güz', termStatus: 'Open', totals,
+    facultyId: 'f1', facultyName: 'Teknoloji', termId: 't1', termName: '2026-2027 Güz', termStatus: 'Open', totals, submittedCourseCount: 4, totalCourseCount: 9,
     departments: [{ departmentId: 'd1', departmentName: 'Bilgisayar', totals }],
   });
 });
@@ -89,6 +89,16 @@ describe('ManagementReportsPage', () => {
     expect(within(table).getByRole('cell', { name: '61,25' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Excel İndir' }));
     expect(examApi.downloadReport).toHaveBeenLastCalledWith('faculty', 'f1', 'xlsx', { termId: 't1' });
+  });
+
+  it('M11_HeadersShowSubmittedCourseCounts', async () => {
+    renderPage(head());
+    expect(await screen.findByTestId('submitted-count')).toHaveTextContent('1/3 ders gönderildi');
+  });
+
+  it('M11_DeanHeaderShowsFacultySubmittedCount', async () => {
+    renderPage(dean());
+    expect(await screen.findByTestId('submitted-count')).toHaveTextContent('4/9 ders gönderildi');
   });
 
   it('Y5_30_ErrorShowsRetry', async () => {

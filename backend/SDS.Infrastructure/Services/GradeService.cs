@@ -238,6 +238,7 @@ public sealed class GradeService(SdsDbContext dbContext, ICurrentUser currentUse
         var allowed = edit
             ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
             : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
+        if (allowed && !edit) await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, exam.CourseId, cancellationToken);
         return allowed ? exam : null;
     }
 

@@ -61,7 +61,11 @@ export interface UpdateGradingPolicyInput {
 }
 export interface OpticalSystemSettings { id: string; studentNumberStart: number; studentNumberLength: number; studentNameStart: number | null; studentNameLength: number | null; bookletTypeStart: number; bookletTypeLength: number; examTypeStart: number | null; examTypeLength: number | null; answersStart: number; answersLength: number; encodingName: string; updatedAt: string; }
 export interface LoginResponse { accessToken: string; expiresAt: string; mustChangePassword: boolean; user: AuthUser; }
-export interface Course { id: string; code: string; name: string; academicYearId: string; academicYear: string; instructorCount: number; examCount: number; termEvaluationAvailable: boolean; departmentId: string; department: string; termId: string; term: string; termSeason: TermSeason; catalogCourseId: string; outcomeSetVersionId: string | null; canEdit: boolean; canManageStaff: boolean; canManageResponsibles: boolean; }
+export interface Course { id: string; code: string; name: string; academicYearId: string; academicYear: string; instructorCount: number; examCount: number; termEvaluationAvailable: boolean; departmentId: string; department: string; termId: string; term: string; termSeason: TermSeason; catalogCourseId: string; outcomeSetVersionId: string | null; canEdit: boolean; canManageStaff: boolean; canManageResponsibles: boolean; reportStatus: ReportSubmissionStatus; canSubmitReport: boolean; canWithdrawReport: boolean; reportRevisionNote: string | null; reportSubmittedAt: string | null; reportLocked: boolean; }
+export type ReportSubmissionStatus = 'Draft' | 'Submitted' | 'RevisionRequested' | 'Accepted';
+export interface ReportTransition { from: ReportSubmissionStatus; to: ReportSubmissionStatus; actorName: string; createdAt: string; note: string | null; }
+export interface ReportSubmission { courseId: string; status: ReportSubmissionStatus; submittedAt: string | null; submittedByName: string | null; revisionNote: string | null; canSubmit: boolean; canWithdraw: boolean; canReview: boolean; includedReports: string[]; history: ReportTransition[]; }
+export interface PendingReviewCount { count: number; }
 export type TermSeason = 'Fall' | 'Spring';
 export type TermStatus = 'Open' | 'Closed' | 'Archived';
 export type CourseStaffKind = 'Responsible' | 'Assistant';
@@ -82,7 +86,8 @@ export interface IncompleteCourse {
   missingComponentNames: string[];
   studentCount: number;
 }
-export interface TermClosePreview { termId: string; incompleteCourses: IncompleteCourse[]; }
+export interface UnsubmittedCourse { courseId: string; code: string; name: string; departmentName: string; reportStatus: ReportSubmissionStatus; }
+export interface TermClosePreview { termId: string; incompleteCourses: IncompleteCourse[]; unsubmittedCourses: UnsubmittedCourse[]; }
 export interface AcademicYear { id: string; name: string; isActive: boolean; }
 export type ExamType = 'Midterm' | 'Final' | 'MakeUp' | 'Project' | 'Homework' | 'Practice' | 'Quiz';
 export type PlanMakeUpRule = 'FacultyRule' | 'ReplacesFinal' | 'OnlyIfHigher';
@@ -691,6 +696,8 @@ export interface DepartmentReport {
   termStatus: TermStatus;
   courses: CourseSummaryLine[];
   totals: ReportTotals;
+  submittedCourseCount: number;
+  totalCourseCount: number;
 }
 export interface DepartmentSummaryLine { departmentId: string; departmentName: string; totals: ReportTotals; }
 export interface FacultyReport {
@@ -701,6 +708,8 @@ export interface FacultyReport {
   termStatus: TermStatus;
   departments: DepartmentSummaryLine[];
   totals: ReportTotals;
+  submittedCourseCount: number;
+  totalCourseCount: number;
 }
 export interface OutcomeTermComparisonLine {
   outcomeId: string;
@@ -737,6 +746,9 @@ export interface CourseEvaluationLine {
   weightedAverage: number | null;
   successRate: number | null;
   status: string;
+  reportStatus: ReportSubmissionStatus;
+  submittedAt: string | null;
+  canReview: boolean;
 }
 export interface DepartmentEvaluation { departmentId: string; departmentName: string; termId: string; termName: string; courses: CourseEvaluationLine[]; }
 export interface OutcomeSuggestion { questionNumber: number; outcomeCodes: string[]; confidence: number; reason: string; }

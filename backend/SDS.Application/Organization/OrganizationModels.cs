@@ -42,7 +42,8 @@ public sealed record OrganizationResponse(IReadOnlyCollection<FacultyNode> Facul
 public sealed record RoleAssignmentResponse(Guid Id, Guid UserId, string DisplayName, ManagementRole Role, Guid? FacultyId, Guid? DepartmentId);
 
 public sealed record IncompleteCourseResponse(Guid CourseId, string Code, string Name, string DepartmentName, IReadOnlyCollection<ExamType> MissingComponents, IReadOnlyCollection<string> MissingComponentNames, int StudentCount);
-public sealed record TermClosePreviewResponse(Guid TermId, IReadOnlyCollection<IncompleteCourseResponse> IncompleteCourses);
+public sealed record UnsubmittedCourseResponse(Guid CourseId, string Code, string Name, string DepartmentName, ReportSubmissionStatus ReportStatus);
+public sealed record TermClosePreviewResponse(Guid TermId, IReadOnlyCollection<IncompleteCourseResponse> IncompleteCourses, IReadOnlyCollection<UnsubmittedCourseResponse>? UnsubmittedCourses = null);
 
 public sealed class TermCloseConfirmationRequiredException(TermClosePreviewResponse details)
     : ConfirmationRequiredException($"{details.IncompleteCourses.Count} dersin değerlendirme bileşenleri eksik. Bu dersler eksik veri durumuyla sabitlenecek. Devam etmek için onay verin; onay verilmeden hiçbir değişiklik yapılmadı.", details)

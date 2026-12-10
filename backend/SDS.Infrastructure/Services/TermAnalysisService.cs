@@ -17,6 +17,7 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
     public async Task<TermAnalysisResponse?> GetAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, courseId, cancellationToken);
         var reading = await new TermReportReader(dbContext, policies).ReadAsync(courseId, cancellationToken);
         if (reading is null) return null;
         if (reading.UnavailableReason is not null) throw new InvalidOperationException(reading.UnavailableReason);

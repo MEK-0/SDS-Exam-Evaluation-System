@@ -98,6 +98,7 @@ function DepartmentReportView({ departmentId, termId }: { departmentId: string; 
       <TotalsCard totals={data.totals} />
       <Card className="min-w-0 p-5">
         <h2 className="text-base font-bold text-ink">{data.departmentName} · {data.termName}</h2>
+        <p className="mt-1 text-sm text-slate-500" data-testid="submitted-count">{data.submittedCourseCount}/{data.totalCourseCount} ders gönderildi</p>
         {data.courses.length === 0 ? (
           <EmptyState title="Ders yok" description="Bu dönemde bölümün dersi bulunmuyor." />
         ) : (
@@ -141,6 +142,7 @@ function FacultyReportView({ facultyId, termId }: { facultyId: string; termId: s
       <TotalsCard totals={data.totals} />
       <Card className="min-w-0 p-5">
         <h2 className="text-base font-bold text-ink">{data.facultyName} · {data.termName}</h2>
+        <p className="mt-1 text-sm text-slate-500" data-testid="submitted-count">{data.submittedCourseCount}/{data.totalCourseCount} ders gönderildi</p>
         {data.departments.length === 0 ? (
           <EmptyState title="Bölüm yok" description="Fakültede tanımlı bölüm bulunmuyor." />
         ) : (

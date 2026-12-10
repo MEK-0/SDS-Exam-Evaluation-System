@@ -206,6 +206,7 @@ public sealed class StudentMatchingService(SdsDbContext dbContext, ICurrentUser 
             ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
             : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
         if (!allowed) return null;
+        if (!edit) await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, exam.CourseId, cancellationToken);
         if (edit)
         {
             await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);

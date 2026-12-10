@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.GradingPolicies;
 using SDS.Application.Reports;
+using SDS.Application.ReportSubmissions;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
@@ -25,11 +26,13 @@ public sealed class DepartmentEvaluationService(
         var department = await LoadDepartmentAsync(departmentId, cancellationToken);
         if (department is null) return null;
         await EnsureScopeAsync(department, cancellationToken);
-        var report = await new ManagementReportService(dbContext, accessPolicy, policies).GetDepartmentAsync(departmentId, termId, cancellationToken);
+        var report = await new ManagementReportService(dbContext, accessPolicy, policies).GetDepartmentAsync(departmentId, termId, false, cancellationToken);
         if (report is null) return null;
         var courseIds = report.Courses.Select(item => item.CourseId).ToList();
         var instructors = await ReadInstructorsAsync(courseIds, cancellationToken);
         var completed = await ReadCompletedExamCountsAsync(courseIds, cancellationToken);
+        var submissions = await dbContext.CourseReportSubmissions.AsNoTracking().Where(item => courseIds.Contains(item.CourseId)).ToDictionaryAsync(item => item.CourseId, cancellationToken);
+        var canReview = (await accessPolicy.GetManagementScopeAsync(cancellationToken)).HeadDepartmentIds.Contains(departmentId);
         var lines = report.Courses
             .Select(item => new CourseEvaluationLine(
                 item.CourseId,
@@ -41,7 +44,10 @@ public sealed class DepartmentEvaluationService(
                 item.IsFrozen,
                 item.IsComplete ? item.Average : null,
                 item.IsComplete ? item.PassRate : null,
-                item.CompletionStatus))
+                item.CompletionStatus,
+                submissions.TryGetValue(item.CourseId, out var submission) ? submission.Status : ReportSubmissionStatus.Draft,
+                submission?.SubmittedAt,
+                canReview))
             .ToList();
         return new DepartmentEvaluationResponse(department.Id, department.Name, report.TermId, report.TermName, lines);
     }
@@ -52,6 +58,7 @@ public sealed class DepartmentEvaluationService(
         var line = report?.Courses.SingleOrDefault(item => item.CourseId == courseId);
         if (report is null || line is null) return null;
         if (!line.TermEvaluationAvailable) throw new InvalidOperationException("Dersin dönem değerlendirmesi henüz hazır değil.");
+        if (!IsSubmitted(line)) throw new UnauthorizedAccessException(ReportSubmissionMessages.NotSubmitted);
         var file = await RenderCoursePdfAsync(courseId, cancellationToken);
         if (file is null) return null;
         var facultyId = await FacultyIdAsync(departmentId, cancellationToken);
@@ -73,8 +80,8 @@ public sealed class DepartmentEvaluationService(
         var report = await GetAsync(departmentId, termId, cancellationToken);
         if (report is null) return null;
         if (report.Courses.Count == 0) throw new InvalidOperationException("Bölümde bu dönem için ders bulunamadı.");
-        var ready = report.Courses.Where(item => item.TermEvaluationAvailable).ToList();
-        var missing = report.Courses.Where(item => !item.TermEvaluationAvailable).ToList();
+        var ready = report.Courses.Where(item => item.TermEvaluationAvailable && IsSubmitted(item)).ToList();
+        var missing = report.Courses.Where(item => !(item.TermEvaluationAvailable && IsSubmitted(item))).ToList();
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
         {
@@ -86,7 +93,7 @@ public sealed class DepartmentEvaluationService(
             }
             if (missing.Count > 0)
             {
-                var text = string.Join("\n", missing.Select(item => $"{item.CourseCode} - {item.CourseName}: {item.Status}")) + "\n";
+                var text = string.Join("\n", missing.Select(item => $"{item.CourseCode} - {item.CourseName}: {MissingReason(item)}")) + "\n";
                 await WriteEntryAsync(archive, MissingFileName, new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(text)).ToArray(), cancellationToken);
             }
         }
@@ -103,6 +110,18 @@ public sealed class DepartmentEvaluationService(
         await dbContext.SaveChangesAsync(cancellationToken);
         var name = $"{Sanitize(report.DepartmentName)}-donem-degerlendirmeleri.zip";
         return new ReportFile(stream.ToArray(), "application/zip", name);
+    }
+
+    private static bool IsSubmitted(CourseEvaluationLine line)
+    {
+        return line.ReportStatus is ReportSubmissionStatus.Submitted or ReportSubmissionStatus.Accepted;
+    }
+
+    private static string MissingReason(CourseEvaluationLine line)
+    {
+        if (!line.TermEvaluationAvailable) return line.Status;
+        var state = line.ReportStatus == ReportSubmissionStatus.RevisionRequested ? "Revizyon istendi" : "Taslak";
+        return $"Rapor bölüm başkanlığına gönderilmedi ({state})";
     }
 
     private Task<ReportFile?> RenderCoursePdfAsync(Guid courseId, CancellationToken cancellationToken)
