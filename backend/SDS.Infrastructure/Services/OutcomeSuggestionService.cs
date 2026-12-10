@@ -39,7 +39,8 @@ public sealed class OutcomeSuggestionService(
     {
         var exam = await GetExamAsync(examId, cancellationToken);
         if (exam is null) return null;
-        var hasPaper = await dbContext.QuestionPaperVersions.AsNoTracking().AnyAsync(item => item.ExamId == examId, cancellationToken);
+        var referenceCode = QuestionPaperBooklets.ReferenceCode(await QuestionPaperBooklets.LoadCodesAsync(dbContext, examId, cancellationToken));
+        var hasPaper = await dbContext.QuestionPaperVersions.AsNoTracking().AnyAsync(item => item.ExamId == examId && (item.BookletCode == null || item.BookletCode == referenceCode), cancellationToken);
         return new OutcomeSuggestionStatusResponse(
             aiClient.IsConfigured,
             aiClient.IsConfigured ? aiClient.ModelName : null,
@@ -53,8 +54,9 @@ public sealed class OutcomeSuggestionService(
         if (exam is null) return null;
         if (!aiClient.IsConfigured) throw new InvalidOperationException(AiMessages.NotConfigured);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınav için öneri üretilemez.");
+        var referenceCode = QuestionPaperBooklets.ReferenceCode(await QuestionPaperBooklets.LoadCodesAsync(dbContext, examId, cancellationToken));
         var paper = await dbContext.QuestionPaperVersions.AsNoTracking()
-            .Where(item => item.ExamId == examId)
+            .Where(item => item.ExamId == examId && (item.BookletCode == null || item.BookletCode == referenceCode))
             .OrderByDescending(item => item.VersionNo)
             .FirstOrDefaultAsync(cancellationToken);
         if (paper is null) throw new InvalidOperationException(NoPaperMessage);

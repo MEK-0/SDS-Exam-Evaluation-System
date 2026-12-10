@@ -5,10 +5,10 @@ namespace SDS.Application.LearningOutcomes;
 
 public sealed record LearningOutcomeResponse(Guid Id, Guid CourseId, string Description, int DisplayOrder, DateTime UpdatedAt, string Code);
 public sealed record BookletQuestionMappingResponse(string ReferenceBookletCode, string BookletCode, IReadOnlyCollection<BookletQuestionMappingItem> Items);
-public sealed record BookletQuestionMappingItem(int ReferenceQuestionNumber, int BookletQuestionNumber);
+public sealed record BookletQuestionMappingItem(int ReferenceQuestionNumber, int BookletQuestionNumber, string? ChoiceMap = null);
 public sealed record QuestionShareResponse(int QuestionNumber, decimal SharePercent);
 public sealed record LearningOutcomeQuestionMapResponse(Guid LearningOutcomeId, IReadOnlyCollection<int> QuestionNumbers, IReadOnlyCollection<QuestionShareResponse> Shares);
-public sealed record LearningOutcomePageResponse(IReadOnlyCollection<LearningOutcomeResponse> Outcomes, IReadOnlyCollection<BookletQuestionMappingResponse> BookletMappings, IReadOnlyCollection<LearningOutcomeQuestionMapResponse> QuestionMappings, int QuestionCount, bool IsMultipleChoice, bool IsComplete, int OpticalQuestionCount = 0);
+public sealed record LearningOutcomePageResponse(IReadOnlyCollection<LearningOutcomeResponse> Outcomes, IReadOnlyCollection<BookletQuestionMappingResponse> BookletMappings, IReadOnlyCollection<LearningOutcomeQuestionMapResponse> QuestionMappings, int QuestionCount, bool IsMultipleChoice, bool IsComplete, int OpticalQuestionCount = 0, IReadOnlyCollection<SDS.Application.BookletMapping.BookletMappingSuggestionResponse>? Suggestions = null, IReadOnlyCollection<SDS.Application.BookletMapping.BookletQuestionTextResponse>? QuestionTexts = null, IReadOnlyCollection<string>? Warnings = null);
 
 public sealed class CreateLearningOutcomeRequest
 {

@@ -43,7 +43,8 @@ public sealed record QuestionAnalysisResponse(
     decimal? Points = null,
     decimal? MeanPoints = null);
 public sealed record OpenEndedDistributionResponse(int QuestionNumber, decimal MaximumPoints, int ParticipatingCount, decimal? AverageScore, IReadOnlyCollection<OpenEndedBandResponse> Bands);
-public sealed record ChoiceDistributionResponse(int QuestionNumber, string BookletCode, IReadOnlyCollection<ChoiceResponse> Choices, int BlankCount, int ParticipatingCount, int? GroupSize = null, string? GroupNote = null);
+public sealed record ChoiceDistributionResponse(int QuestionNumber, string BookletCode, IReadOnlyCollection<ChoiceResponse> Choices, int BlankCount, int ParticipatingCount, int? GroupSize = null, string? GroupNote = null, IReadOnlyCollection<BookletChoiceBreakdownResponse>? Booklets = null);
+public sealed record BookletChoiceBreakdownResponse(string BookletCode, int BookletQuestionNumber, IReadOnlyCollection<ChoiceResponse> Choices, int BlankCount, int ParticipatingCount);
 public sealed record ChoiceResponse(string Option, int Count, decimal Percentage, bool IsCorrect, int? UpperGroupCount = null, int? LowerGroupCount = null, bool IsNonFunctional = false, bool NeedsReview = false);
 public sealed record LearningOutcomeAnalysisResponse(Guid Id, string Description, IReadOnlyCollection<int> QuestionNumbers, decimal? SuccessRate, decimal DistributedPoints, IReadOnlyCollection<OutcomeQuestionShareResponse> Shares, string Code = "", string Status = "", int MeasuringQuestionCount = 0, int StudentCount = 0, decimal? RoundedSuccessRate = null, IReadOnlyCollection<OutcomeContributionResponse>? Contributions = null);
 public sealed record OutcomeQuestionShareResponse(int QuestionNumber, decimal SharePercent);

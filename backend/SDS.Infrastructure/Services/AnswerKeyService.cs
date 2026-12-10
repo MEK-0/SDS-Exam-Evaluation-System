@@ -51,6 +51,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         {
             var oldMappings = await dbContext.BookletQuestionMappings.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
             dbContext.BookletQuestionMappings.RemoveRange(oldMappings);
+            dbContext.BookletMappingSuggestions.RemoveRange(await dbContext.BookletMappingSuggestions.Where(item => item.ExamId == examId).ToListAsync(cancellationToken));
             dbContext.StudentQuestionScores.RemoveRange(scores);
             dbContext.ExamAnswerKeys.Remove(existing);
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -99,7 +100,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
                 foreach (var question in booklet.Questions)
                     states[(booklet.BookletCode, question.DisplayQuestionNumber)] = (question.Status, question.CancellationPolicy);
         }
-        var mappings = await dbContext.BookletQuestionMappings.AsNoTracking().Where(item => item.ExamId == examId).Select(item => new MappingSnapshot(item.ReferenceBooklet.BookletCode, item.Booklet.BookletCode, item.ReferenceQuestionNumber, item.BookletQuestionNumber)).ToListAsync(cancellationToken);
+        var mappings = await dbContext.BookletQuestionMappings.AsNoTracking().Where(item => item.ExamId == examId).Select(item => new MappingSnapshot(item.ReferenceBooklet.BookletCode, item.Booklet.BookletCode, item.ReferenceQuestionNumber, item.BookletQuestionNumber, item.ChoiceMap)).ToListAsync(cancellationToken);
         var links = await dbContext.QuestionLearningOutcomes.AsNoTracking().Where(item => item.ExamId == examId).Select(item => new OutcomeLinkSnapshot(item.ExamQuestion.CanonicalQuestionNumber, item.LearningOutcomeId, item.SharePercent)).ToListAsync(cancellationToken);
         return new KeySnapshot(states, mappings, links, opticalCount);
     }
@@ -114,7 +115,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         {
             var booklet = key.Booklets.FirstOrDefault(item => item.BookletCode == group.Key);
             if (booklet is null || group.Count() != questionCount) continue;
-            restored.AddRange(group.Select(item => new BookletQuestionMapping { Id = Guid.NewGuid(), ExamId = examId, ReferenceBookletId = reference.Id, BookletId = booklet.Id, ReferenceQuestionNumber = item.ReferenceQuestionNumber, BookletQuestionNumber = item.BookletQuestionNumber }));
+            restored.AddRange(group.Select(item => new BookletQuestionMapping { Id = Guid.NewGuid(), ExamId = examId, ReferenceBookletId = reference.Id, BookletId = booklet.Id, ReferenceQuestionNumber = item.ReferenceQuestionNumber, BookletQuestionNumber = item.BookletQuestionNumber, ChoiceMap = item.ChoiceMap }));
         }
         dbContext.BookletQuestionMappings.AddRange(restored);
         return restored;
@@ -332,7 +333,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         return new AnswerKeyResponse(key.Id, key.ExamId, key.MaximumScore, MixedExamState.OpticalQuestionCount(exam, key), key.DynamicScoring, key.AllowMultipleAnswers, key.CancelledQuestionPolicy, key.Status, key.UpdatedAt, key.Status == AnswerKeyStatus.Validated, questions, booklets, [], suggestionResponses, suggestions.Count(item => item.Status == CancellationSuggestionStatus.Pending), droppedOutcomeLinkCount, manualResponses);
     }
 
-    private sealed record MappingSnapshot(string ReferenceCode, string BookletCode, int ReferenceQuestionNumber, int BookletQuestionNumber);
+    private sealed record MappingSnapshot(string ReferenceCode, string BookletCode, int ReferenceQuestionNumber, int BookletQuestionNumber, string? ChoiceMap);
     private sealed record OutcomeLinkSnapshot(int CanonicalQuestionNumber, Guid LearningOutcomeId, decimal SharePercent);
     private sealed record KeySnapshot(Dictionary<(string Code, int Display), (ExamQuestionStatus Status, QuestionCancellationPolicy Policy)> States, IReadOnlyCollection<MappingSnapshot> Mappings, IReadOnlyCollection<OutcomeLinkSnapshot> OutcomeLinks, int OpticalCount);
     private sealed record KeptScore(Guid ImportedStudentId, int Ordinal, decimal Points, DateTime UpdatedAt);

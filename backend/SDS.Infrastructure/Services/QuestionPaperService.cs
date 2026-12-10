@@ -1,6 +1,7 @@
 // Sınavın sürümlü soru kâğıtlarını saklar, ayrıştırma önizlemesi üretir ve kullanıcının onayladığı soruları kaydeder.
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using SDS.Application.BookletMapping;
 using SDS.Application.QuestionPapers;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
@@ -9,19 +10,21 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy accessPolicy, ICurrentUser currentUser, IQuestionPaperParser parser, IAuditLog auditLog) : IQuestionPaperService
+public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy accessPolicy, ICurrentUser currentUser, IQuestionPaperParser parser, IAuditLog auditLog, IBookletMappingSuggestionGenerator? suggestionGenerator = null) : IQuestionPaperService
 {
     private const int MaximumQuestionCount = 200;
     private const int MaximumFileNameLength = 200;
     private const string OptionLetters = "ABCDE";
     private static readonly JsonSerializerOptions ContentOptions = new(JsonSerializerDefaults.Web);
 
-    public async Task<QuestionPaperPreviewResponse?> UploadAsync(Guid examId, Stream content, string fileName, CancellationToken cancellationToken)
+    public async Task<QuestionPaperPreviewResponse?> UploadAsync(Guid examId, Stream content, string fileName, CancellationToken cancellationToken, string? bookletCode = null)
     {
         var exam = await GetExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınav için sınav kağıdı yüklenemez.");
+        var codes = await QuestionPaperBooklets.LoadCodesAsync(dbContext, examId, cancellationToken);
+        var paperCode = ValidateBookletCode(bookletCode, codes);
         var bytes = await ReadLimitedAsync(content, cancellationToken);
         var safeName = SafeFileName(fileName);
         var format = QuestionPaperFileInspector.Inspect(bytes, safeName);
@@ -33,6 +36,7 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
             Id = Guid.NewGuid(),
             ExamId = examId,
             VersionNo = versionNo,
+            BookletCode = paperCode,
             FileName = safeName,
             Format = format,
             SizeBytes = bytes.Length,
@@ -43,29 +47,37 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
             UploadedByUserId = currentUser.Get().Id
         };
         dbContext.QuestionPaperVersions.Add(paper);
-        await auditLog.WriteAsync(AuditActions.QuestionPaperUploaded, "Exam", examId, null, $"VersionNo={versionNo};File={safeName}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
+        await auditLog.WriteAsync(AuditActions.QuestionPaperUploaded, "Exam", examId, null, $"VersionNo={versionNo};File={safeName};Booklet={QuestionPaperBooklets.Resolve(paperCode, codes) ?? "-"}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var names = await LoadUserNamesAsync([paper.UploadedByUserId], cancellationToken);
-        return new QuestionPaperPreviewResponse(ToResponse(ToSummary(paper), names), result);
+        return new QuestionPaperPreviewResponse(ToResponse(ToSummary(paper), names, codes), result);
     }
 
     public async Task<QuestionPaperListResponse?> ListAsync(Guid examId, CancellationToken cancellationToken)
     {
         if (await GetExamAsync(examId, false, cancellationToken) is null) return null;
+        var codes = await QuestionPaperBooklets.LoadCodesAsync(dbContext, examId, cancellationToken);
         var papers = await Summaries(dbContext.QuestionPaperVersions.AsNoTracking().Where(item => item.ExamId == examId))
             .ToListAsync(cancellationToken);
-        var approval = await dbContext.QuestionPaperApprovals
-            .AsNoTracking()
-            .Where(item => item.QuestionPaperVersion.ExamId == examId)
-            .OrderByDescending(item => item.ApprovedAt)
-            .Select(item => new ApprovalSummary(item.Id, item.QuestionPaperVersionId, item.QuestionPaperVersion.VersionNo, item.ApprovedAt, item.ApprovedByUserId, item.QuestionsJson, item.Source, item.AiModel))
-            .FirstOrDefaultAsync(cancellationToken);
-        var userIds = papers.Select(item => item.UploadedByUserId).Append(approval?.ApprovedByUserId).ToList();
+        var approvals = await QuestionPaperBooklets.LoadLatestApprovalsAsync(dbContext, examId, codes, cancellationToken);
+        var userIds = papers.Select(item => item.UploadedByUserId).Concat(approvals.Values.Select(item => item.ApprovedByUserId)).ToList();
         var names = await LoadUserNamesAsync(userIds, cancellationToken);
+        var referenceCode = QuestionPaperBooklets.ReferenceCode(codes);
+        var referenceApproval = approvals.GetValueOrDefault(referenceCode ?? string.Empty);
+        var statuses = codes
+            .OrderBy(code => code == referenceCode ? 0 : 1)
+            .ThenBy(code => code)
+            .Select(code => new BookletPaperStatus(
+                code,
+                code == referenceCode,
+                papers.Count(item => QuestionPaperBooklets.Resolve(item.BookletCode, codes) == code),
+                approvals.TryGetValue(code, out var approval) ? ToApprovalResponse(ToSummary(approval), names) : null))
+            .ToList();
         return new QuestionPaperListResponse(
-            papers.OrderByDescending(item => item.VersionNo).Select(item => ToResponse(item, names)).ToList(),
-            approval is null ? null : ToApprovalResponse(approval, names));
+            papers.OrderByDescending(item => item.VersionNo).Select(item => ToResponse(item, names, codes)).ToList(),
+            referenceApproval is null ? null : ToApprovalResponse(ToSummary(referenceApproval), names),
+            statuses);
     }
 
     public async Task<QuestionPaperFile?> DownloadAsync(Guid examId, Guid paperId, CancellationToken cancellationToken)
@@ -86,7 +98,8 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
         if (paper is null) return null;
         var result = await parser.ParseAsync(paper.Content, paper.Format, cancellationToken);
         var names = await LoadUserNamesAsync([paper.UploadedByUserId], cancellationToken);
-        return new QuestionPaperPreviewResponse(ToResponse(ToSummary(paper), names), result);
+        var codes = await QuestionPaperBooklets.LoadCodesAsync(dbContext, examId, cancellationToken);
+        return new QuestionPaperPreviewResponse(ToResponse(ToSummary(paper), names, codes), result);
     }
 
     public async Task<QuestionPaperApprovalResponse?> ApproveAsync(Guid examId, Guid paperId, ApproveQuestionPaperRequest request, CancellationToken cancellationToken)
@@ -101,6 +114,8 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
         var aiParse = await dbContext.QuestionPaperAiParses.AsNoTracking().SingleOrDefaultAsync(item => item.QuestionPaperVersionId == paperId, cancellationToken);
         if (!paper.IsParseable && aiParse is null) throw new InvalidOperationException("Ayrıştırılamayan sınav kağıdı onaylanamaz.");
         var questions = ValidateQuestions(request);
+        var codes = await QuestionPaperBooklets.LoadCodesAsync(dbContext, examId, cancellationToken);
+        var bookletCode = QuestionPaperBooklets.Resolve(paper.BookletCode, codes);
         var (source, model) = await ResolveSourceAsync(paperId, paper.IsParseable, aiParse, questions, cancellationToken);
         var approval = new QuestionPaperApproval
         {
@@ -113,10 +128,29 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
             AiModel = model
         };
         dbContext.QuestionPaperApprovals.Add(approval);
-        await auditLog.WriteAsync(AuditActions.QuestionPaperApproved, "Exam", examId, null, $"VersionNo={paper.VersionNo};Questions={questions.Count};Source={source}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
+        await auditLog.WriteAsync(AuditActions.QuestionPaperApproved, "Exam", examId, null, $"VersionNo={paper.VersionNo};Questions={questions.Count};Source={source};Booklet={bookletCode ?? "-"}", null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         var names = await LoadUserNamesAsync([approval.ApprovedByUserId], cancellationToken);
-        return ToApprovalResponse(new ApprovalSummary(approval.Id, paperId, paper.VersionNo, approval.ApprovedAt, approval.ApprovedByUserId, approval.QuestionsJson, source, model), names);
+        var summary = await GenerateSuggestionsAsync(examId, bookletCode, codes, cancellationToken);
+        var response = ToApprovalResponse(new ApprovalSummary(approval.Id, paperId, paper.VersionNo, approval.ApprovedAt, approval.ApprovedByUserId, approval.QuestionsJson, source, model, bookletCode), names);
+        return response with { Suggestion = summary };
+    }
+
+    private async Task<BookletSuggestionSummary?> GenerateSuggestionsAsync(Guid examId, string? bookletCode, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    {
+        if (suggestionGenerator is null || bookletCode is null || codes.Count < 2) return null;
+        var isReference = bookletCode == QuestionPaperBooklets.ReferenceCode(codes);
+        var summaries = await suggestionGenerator.GenerateAsync(examId, isReference ? null : bookletCode, cancellationToken);
+        return summaries.FirstOrDefault();
+    }
+
+    private static string? ValidateBookletCode(string? bookletCode, IReadOnlyCollection<string> codes)
+    {
+        var code = Clean(bookletCode)?.ToUpperInvariant();
+        if (code is null) return null;
+        if (codes.Count == 0) throw new ArgumentException("Kitapçık seçilemedi: önce cevap anahtarında kitapçıkları tanımlayın.");
+        if (!codes.Contains(code)) throw new ArgumentException($"{code} kitapçığı bu sınavda tanımlı değil.");
+        return code;
     }
 
     private async Task<(QuestionPaperParseSource Source, string? Model)> ResolveSourceAsync(
@@ -231,9 +265,11 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
         return stem + extension;
     }
 
-    private static IQueryable<PaperSummary> Summaries(IQueryable<QuestionPaperVersion> query) => query.Select(item => new PaperSummary(item.Id, item.VersionNo, item.FileName, item.Format, item.SizeBytes, item.IsParseable, item.ParseError, item.UploadedAt, item.UploadedByUserId));
+    private static IQueryable<PaperSummary> Summaries(IQueryable<QuestionPaperVersion> query) => query.Select(item => new PaperSummary(item.Id, item.VersionNo, item.FileName, item.Format, item.SizeBytes, item.IsParseable, item.ParseError, item.UploadedAt, item.UploadedByUserId, item.BookletCode));
 
-    private static PaperSummary ToSummary(QuestionPaperVersion item) => new(item.Id, item.VersionNo, item.FileName, item.Format, item.SizeBytes, item.IsParseable, item.ParseError, item.UploadedAt, item.UploadedByUserId);
+    private static PaperSummary ToSummary(QuestionPaperVersion item) => new(item.Id, item.VersionNo, item.FileName, item.Format, item.SizeBytes, item.IsParseable, item.ParseError, item.UploadedAt, item.UploadedByUserId, item.BookletCode);
+
+    private static ApprovalSummary ToSummary(BookletApproval item) => new(item.ApprovalId, item.PaperId, item.VersionNo, item.ApprovedAt, item.ApprovedByUserId, item.QuestionsJson, item.Source, item.AiModel, item.BookletCode);
 
     private async Task<Dictionary<Guid, string>> LoadUserNamesAsync(IReadOnlyCollection<Guid?> ids, CancellationToken cancellationToken)
     {
@@ -243,11 +279,11 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
 
     private static string NameOf(Guid? userId, IReadOnlyDictionary<Guid, string> names) => userId.HasValue && names.TryGetValue(userId.Value, out var name) ? name : string.Empty;
 
-    private static QuestionPaperResponse ToResponse(PaperSummary item, IReadOnlyDictionary<Guid, string> names) => new(item.Id, item.VersionNo, item.FileName, item.Format, item.SizeBytes, item.IsParseable, item.ParseError, item.UploadedAt, NameOf(item.UploadedByUserId, names));
+    private static QuestionPaperResponse ToResponse(PaperSummary item, IReadOnlyDictionary<Guid, string> names, IReadOnlyCollection<string> codes) => new(item.Id, item.VersionNo, item.FileName, item.Format, item.SizeBytes, item.IsParseable, item.ParseError, item.UploadedAt, NameOf(item.UploadedByUserId, names), QuestionPaperBooklets.Resolve(item.BookletCode, codes));
 
-    private static QuestionPaperApprovalResponse ToApprovalResponse(ApprovalSummary item, IReadOnlyDictionary<Guid, string> names) => new(item.Id, item.PaperId, item.VersionNo, item.ApprovedAt, NameOf(item.ApprovedByUserId, names), JsonSerializer.Deserialize<List<ApprovedQuestion>>(item.QuestionsJson, ContentOptions) ?? [], item.Source, item.AiModel);
+    private static QuestionPaperApprovalResponse ToApprovalResponse(ApprovalSummary item, IReadOnlyDictionary<Guid, string> names) => new(item.Id, item.PaperId, item.VersionNo, item.ApprovedAt, NameOf(item.ApprovedByUserId, names), JsonSerializer.Deserialize<List<ApprovedQuestion>>(item.QuestionsJson, ContentOptions) ?? [], item.Source, item.AiModel, item.BookletCode);
 
-    private sealed record PaperSummary(Guid Id, int VersionNo, string FileName, QuestionPaperFormat Format, int SizeBytes, bool IsParseable, string? ParseError, DateTime UploadedAt, Guid? UploadedByUserId);
+    private sealed record PaperSummary(Guid Id, int VersionNo, string FileName, QuestionPaperFormat Format, int SizeBytes, bool IsParseable, string? ParseError, DateTime UploadedAt, Guid? UploadedByUserId, string? BookletCode);
 
-    private sealed record ApprovalSummary(Guid Id, Guid PaperId, int VersionNo, DateTime ApprovedAt, Guid? ApprovedByUserId, string QuestionsJson, QuestionPaperParseSource Source, string? AiModel);
+    private sealed record ApprovalSummary(Guid Id, Guid PaperId, int VersionNo, DateTime ApprovedAt, Guid? ApprovedByUserId, string QuestionsJson, QuestionPaperParseSource Source, string? AiModel, string? BookletCode);
 }

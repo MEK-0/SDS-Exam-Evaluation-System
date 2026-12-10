@@ -1,7 +1,9 @@
 // Öğrenme çıktısı, kitapçık eşleştirmesi ve sınav tamamlama işlemlerini yürütür.
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.GradingPolicies;
+using SDS.Application.BookletMapping;
 using SDS.Application.LearningOutcomes;
+using SDS.Application.QuestionPapers;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
@@ -107,7 +109,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existing = await dbContext.BookletQuestionMappings.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         dbContext.BookletQuestionMappings.RemoveRange(existing);
-        dbContext.BookletQuestionMappings.AddRange(request.Mappings.SelectMany(item => item.Items.Select(mapping => new BookletQuestionMapping { Id = Guid.NewGuid(), ExamId = examId, ReferenceBookletId = exam.AnswerKey!.Booklets.Single(booklet => booklet.BookletCode == item.ReferenceBookletCode).Id, BookletId = exam.AnswerKey.Booklets.Single(booklet => booklet.BookletCode == item.BookletCode).Id, ReferenceQuestionNumber = mapping.ReferenceQuestionNumber, BookletQuestionNumber = mapping.BookletQuestionNumber })));
+        dbContext.BookletQuestionMappings.AddRange(request.Mappings.SelectMany(item => item.Items.Select(mapping => new BookletQuestionMapping { Id = Guid.NewGuid(), ExamId = examId, ReferenceBookletId = exam.AnswerKey!.Booklets.Single(booklet => booklet.BookletCode == item.ReferenceBookletCode).Id, BookletId = exam.AnswerKey.Booklets.Single(booklet => booklet.BookletCode == item.BookletCode).Id, ReferenceQuestionNumber = mapping.ReferenceQuestionNumber, BookletQuestionNumber = mapping.BookletQuestionNumber, ChoiceMap = ChoiceMapping.Normalize(mapping.ChoiceMap) })));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await BuildPageAsync(exam, cancellationToken);
@@ -169,8 +171,9 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         var oldBookletMappings = await dbContext.BookletQuestionMappings.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         var oldOutcomeMappings = await dbContext.QuestionLearningOutcomes.Where(item => item.ExamId == examId).ToListAsync(cancellationToken);
         dbContext.BookletQuestionMappings.RemoveRange(oldBookletMappings);
+        dbContext.BookletMappingSuggestions.RemoveRange(await dbContext.BookletMappingSuggestions.Where(item => item.ExamId == examId).ToListAsync(cancellationToken));
         dbContext.QuestionLearningOutcomes.RemoveRange(oldOutcomeMappings);
-        dbContext.BookletQuestionMappings.AddRange(request.BookletMappings.Mappings.SelectMany(item => item.Items.Select(mapping => new BookletQuestionMapping { Id = Guid.NewGuid(), ExamId = examId, ReferenceBookletId = exam.AnswerKey!.Booklets.Single(booklet => booklet.BookletCode == item.ReferenceBookletCode).Id, BookletId = exam.AnswerKey.Booklets.Single(booklet => booklet.BookletCode == item.BookletCode).Id, ReferenceQuestionNumber = mapping.ReferenceQuestionNumber, BookletQuestionNumber = mapping.BookletQuestionNumber })));
+        dbContext.BookletQuestionMappings.AddRange(request.BookletMappings.Mappings.SelectMany(item => item.Items.Select(mapping => new BookletQuestionMapping { Id = Guid.NewGuid(), ExamId = examId, ReferenceBookletId = exam.AnswerKey!.Booklets.Single(booklet => booklet.BookletCode == item.ReferenceBookletCode).Id, BookletId = exam.AnswerKey.Booklets.Single(booklet => booklet.BookletCode == item.BookletCode).Id, ReferenceQuestionNumber = mapping.ReferenceQuestionNumber, BookletQuestionNumber = mapping.BookletQuestionNumber, ChoiceMap = ChoiceMapping.Normalize(mapping.ChoiceMap) })));
         AddOutcomeLinks(exam, links);
         exam.Status = ExamStatus.Completed;
         var finalizedCount = await FinalizeResultsAsync(exam, cancellationToken);
@@ -218,15 +221,87 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         var outcomeMappings = await dbContext.QuestionLearningOutcomes.AsNoTracking().Where(item => item.ExamId == exam.Id).ToListAsync(cancellationToken);
         var referenceCode = exam.AnswerKey is null || exam.AnswerKey.Booklets.Count == 0 ? "A" : GetReferenceBookletCode(exam.AnswerKey);
         var bookletResponses = exam.AnswerKey?.Booklets.Where(item => item.BookletCode != referenceCode).OrderBy(item => item.BookletCode).Select(booklet => new BookletQuestionMappingResponse(referenceCode, booklet.BookletCode, BuildMappingItems(booklet, mappings))).ToList() ?? [];
+        var suggestions = await LoadSuggestionsAsync(exam.Id, cancellationToken);
+        var texts = await LoadQuestionTextsAsync(exam, cancellationToken);
+        var warnings = BuildChoiceWarnings(exam, referenceCode, mappings, suggestions);
         var outcomeResponses = BuildOutcomeResponses(exam, outcomeMappings);
-        return new LearningOutcomePageResponse(outcomes.Select(item => ToResponse(item, exam.CourseId)).ToList(), bookletResponses, outcomeResponses, questionCount, exam.EvaluationType != EvaluationType.OpenEnded, exam.Status == ExamStatus.Completed, exam.EvaluationType == EvaluationType.OpenEnded || exam.AnswerKey is null ? 0 : MixedExamState.OpticalQuestionCount(exam, exam.AnswerKey));
+        return new LearningOutcomePageResponse(outcomes.Select(item => ToResponse(item, exam.CourseId)).ToList(), bookletResponses, outcomeResponses, questionCount, exam.EvaluationType != EvaluationType.OpenEnded, exam.Status == ExamStatus.Completed, exam.EvaluationType == EvaluationType.OpenEnded || exam.AnswerKey is null ? 0 : MixedExamState.OpticalQuestionCount(exam, exam.AnswerKey), suggestions.Select(ToSuggestionResponse).ToList(), texts, warnings);
     }
 
     private static IReadOnlyCollection<BookletQuestionMappingItem> BuildMappingItems(ExamBooklet booklet, IReadOnlyCollection<BookletQuestionMapping> mappings)
     {
-        var stored = mappings.Where(item => item.BookletId == booklet.Id).OrderBy(item => item.ReferenceQuestionNumber).Select(item => new BookletQuestionMappingItem(item.ReferenceQuestionNumber, item.BookletQuestionNumber)).ToList();
-        if (stored.Count > 0) return stored;
-        return booklet.Questions.OrderBy(item => item.ExamQuestion.CanonicalQuestionNumber).Select(item => new BookletQuestionMappingItem(item.ExamQuestion.CanonicalQuestionNumber, item.DisplayQuestionNumber)).ToList();
+        var stored = mappings.Where(item => item.BookletId == booklet.Id).OrderBy(item => item.ReferenceQuestionNumber).Select(item => new BookletQuestionMappingItem(item.ReferenceQuestionNumber, item.BookletQuestionNumber, item.ChoiceMap)).ToList();
+        var defaults = booklet.Questions.OrderBy(item => item.ExamQuestion.CanonicalQuestionNumber).Select(item => new BookletQuestionMappingItem(item.ExamQuestion.CanonicalQuestionNumber, item.DisplayQuestionNumber)).ToList();
+        if (stored.Count == 0) return defaults;
+        var usedReference = stored.Select(item => item.ReferenceQuestionNumber).ToHashSet();
+        var usedBooklet = stored.Select(item => item.BookletQuestionNumber).ToHashSet();
+        var filled = defaults.Where(item => !usedReference.Contains(item.ReferenceQuestionNumber) && !usedBooklet.Contains(item.BookletQuestionNumber));
+        return stored.Concat(filled).OrderBy(item => item.ReferenceQuestionNumber).ToList();
+    }
+
+    private async Task<List<BookletMappingSuggestion>> LoadSuggestionsAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        return await dbContext.BookletMappingSuggestions.AsNoTracking()
+            .Where(item => item.ExamId == examId)
+            .Include(item => item.Booklet)
+            .Include(item => item.ReferenceBooklet)
+            .OrderBy(item => item.Booklet.BookletCode)
+            .ThenBy(item => item.ReferenceQuestionNumber)
+            .ToListAsync(cancellationToken);
+    }
+
+    private static BookletMappingSuggestionResponse ToSuggestionResponse(BookletMappingSuggestion item)
+    {
+        return new BookletMappingSuggestionResponse(item.Booklet.BookletCode, item.ReferenceBooklet.BookletCode, item.ReferenceQuestionNumber, item.BookletQuestionNumber, item.ChoiceMap, item.Source.ToString(), item.Confidence);
+    }
+
+    private async Task<IReadOnlyCollection<BookletQuestionTextResponse>> LoadQuestionTextsAsync(Exam exam, CancellationToken cancellationToken)
+    {
+        if (exam.AnswerKey is null || exam.AnswerKey.Booklets.Count < 2) return [];
+        var codes = exam.AnswerKey.Booklets.Select(item => item.BookletCode).ToList();
+        var approvals = await QuestionPaperBooklets.LoadLatestApprovalsAsync(dbContext, exam.Id, codes, cancellationToken);
+        var texts = new List<BookletQuestionTextResponse>();
+        foreach (var code in codes.OrderBy(item => item))
+        {
+            if (!approvals.TryGetValue(code, out var approval)) continue;
+            var questions = System.Text.Json.JsonSerializer.Deserialize<List<ApprovedQuestion>>(approval.QuestionsJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) ?? [];
+            texts.AddRange(questions.Where(item => !string.IsNullOrWhiteSpace(item.Text)).Select(item => new BookletQuestionTextResponse(code, item.Number, BookletTextMatcher.FirstChars(item.Text, 80))));
+        }
+
+        return texts;
+    }
+
+    private static IReadOnlyCollection<string> BuildChoiceWarnings(Exam exam, string referenceCode, IReadOnlyCollection<BookletQuestionMapping> mappings, IReadOnlyCollection<BookletMappingSuggestion> suggestions)
+    {
+        var answerKey = exam.AnswerKey;
+        if (answerKey is null) return [];
+        var reference = answerKey.Booklets.FirstOrDefault(item => item.BookletCode == referenceCode);
+        if (reference is null) return [];
+        var warnings = new List<string>();
+        var entries = mappings
+            .Where(item => item.ChoiceMap is not null)
+            .Select(item => (item.BookletId, item.ReferenceQuestionNumber, item.BookletQuestionNumber, item.ChoiceMap, IsSuggestion: false))
+            .Concat(suggestions.Where(item => item.ChoiceMap is not null).Select(item => (item.BookletId, item.ReferenceQuestionNumber, item.BookletQuestionNumber, item.ChoiceMap, IsSuggestion: true)));
+        foreach (var entry in entries.OrderBy(item => item.BookletId).ThenBy(item => item.BookletQuestionNumber))
+        {
+            var booklet = answerKey.Booklets.FirstOrDefault(item => item.Id == entry.BookletId);
+            var map = ChoiceMapping.TryParse(entry.ChoiceMap);
+            var question = booklet?.Questions.FirstOrDefault(item => item.DisplayQuestionNumber == entry.BookletQuestionNumber);
+            var referenceQuestion = reference.Questions.FirstOrDefault(item => item.ExamQuestion.CanonicalQuestionNumber == entry.ReferenceQuestionNumber);
+            if (booklet is null || map is null || question is null || referenceQuestion is null) continue;
+            var expected = SplitAnswers(referenceQuestion.AcceptedAnswers);
+            var actual = ChoiceMapping.TranslateAccepted(SplitAnswers(question.AcceptedAnswers), map);
+            if (expected.SetEquals(actual)) continue;
+            var suffix = entry.IsSuggestion ? " Öneriyi onaylamadan önce kontrol edin." : string.Empty;
+            warnings.Add($"{booklet.BookletCode} kitapçığı {entry.BookletQuestionNumber}. soru: cevap anahtarı ile şık eşlemesi uyuşmuyor.{suffix}");
+        }
+
+        return warnings;
+    }
+
+    private static HashSet<string> SplitAnswers(string accepted)
+    {
+        return accepted.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(item => item.ToUpperInvariant()).ToHashSet();
     }
 
     private static string GetReferenceBookletCode(ExamAnswerKey answerKey)
@@ -254,6 +329,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         {
             if (mapping.ReferenceBookletCode != reference || mapping.BookletCode == reference || !booklets.Any(item => item.BookletCode == mapping.BookletCode)) throw new ArgumentException("Kitapçık soru eşleştirmesi geçersiz.");
             if (mapping.Items.Count != questionCount) throw new ArgumentException("Kitapçık soru eşleştirmesi tüm sorular için yapılmalıdır.");
+            foreach (var item in mapping.Items) ChoiceMapping.Normalize(item.ChoiceMap);
             var values = mapping.Items.Select(item => item.BookletQuestionNumber).ToList();
             if (mapping.Items.Select(item => item.ReferenceQuestionNumber).Distinct().Count() != questionCount || values.Distinct().Count() != questionCount || values.Any(item => item < 1 || item > questionCount) || mapping.Items.Any(item => item.ReferenceQuestionNumber < 1 || item.ReferenceQuestionNumber > questionCount)) throw new ArgumentException("Kitapçık soruları tekrar edemez ve geçerli soru aralığında olmalıdır.");
         }

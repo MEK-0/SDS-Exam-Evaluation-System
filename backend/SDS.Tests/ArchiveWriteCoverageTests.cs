@@ -23,6 +23,7 @@ using SDS.Application.LearningOutcomes;
 using SDS.Application.Matching;
 using SDS.Application.OpenEnded;
 using SDS.Application.OpticalTemplates;
+using SDS.Application.BookletMapping;
 using SDS.Application.QuestionPapers;
 using SDS.Application.ReportSubmissions;
 using SDS.Application.Reports;
@@ -255,6 +256,27 @@ public sealed class ArchiveWriteCoverageTests
             var entryId = await host.Context.AuditEntries.Where(item => item.Action == AuditActions.GradeAdjusted).Select(item => item.Id).SingleAsync();
             return () => Run(host.Controller<AuditController>().Undo(entryId, new UndoAuditEntryRequest { Reason = Reason }, default));
         },
+        ["BookletMappingSuggestionsController.Suggest"] = async host =>
+        {
+            await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 4, ("A", "AAAA"), ("B", "AAAA")), default);
+            foreach (var code in new[] { "A", "B" })
+            {
+                using var content = QuestionPaper().OpenReadStream();
+                var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default, code);
+                var option = new ApprovedOptionInput { Label = "A", Text = "seçenek" };
+                var question = new ApprovedQuestionInput { Number = 1, Text = "Bir soru", Answer = "A", Options = [option] };
+                await host.Service<IQuestionPaperService>().ApproveAsync(host.Fixture.ExamId, upload!.Paper.Id, new ApproveQuestionPaperRequest { Questions = [question] }, default);
+            }
+
+            return () => Run(host.Controller<BookletMappingSuggestionsController>().Suggest(host.Fixture.ExamId, default));
+        },
+        ["BookletMappingSuggestionsController.Approve"] = async host =>
+        {
+            await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 4, ("A", "AAAA"), ("B", "AAAA")), default);
+            var items = new List<ApproveBookletSuggestionItem> { new() { BookletCode = "B", ReferenceQuestionNumber = 1, BookletQuestionNumber = 2 } };
+            return () => Run(host.Controller<BookletMappingSuggestionsController>().Approve(host.Fixture.ExamId, new ApproveBookletSuggestionsRequest { Items = items }, default));
+        },
+        ["BookletMappingSuggestionsController.Reject"] = host => Ready(() => Run(host.Controller<BookletMappingSuggestionsController>().Reject(host.Fixture.ExamId, new RejectBookletSuggestionsRequest { BookletCode = "B" }, default))),
         ["QuestionPapersController.Upload"] = host => Ready(() => Run(host.Controller<QuestionPapersController>().Upload(host.Fixture.ExamId, QuestionPaper(), default))),
         ["QuestionPapersController.AiParse"] = async host =>
         {

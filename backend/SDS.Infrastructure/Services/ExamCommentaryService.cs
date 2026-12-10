@@ -138,11 +138,8 @@ public sealed class ExamCommentaryService(
 
     private async Task<IReadOnlyDictionary<int, string>> LoadQuestionTextsAsync(Guid examId, CancellationToken cancellationToken)
     {
-        var json = await dbContext.QuestionPaperApprovals.AsNoTracking()
-            .Where(item => item.QuestionPaperVersion.ExamId == examId)
-            .OrderByDescending(item => item.ApprovedAt)
-            .Select(item => item.QuestionsJson)
-            .FirstOrDefaultAsync(cancellationToken);
+        var approvals = await QuestionPaperBooklets.LoadReferenceApprovalJsonAsync(dbContext, [examId], cancellationToken);
+        var json = approvals.GetValueOrDefault(examId);
         if (json is null) return new Dictionary<int, string>();
         var questions = JsonSerializer.Deserialize<List<ApprovedQuestion>>(json, JsonOptions) ?? [];
         var texts = new Dictionary<int, string>();

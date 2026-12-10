@@ -130,17 +130,13 @@ public sealed class QuestionBankService(SdsDbContext dbContext, IAccessPolicy ac
 
     private async Task<Dictionary<(Guid ExamId, int Number), ApprovedQuestion>> LoadApprovedQuestionsAsync(List<Guid> examIds, CancellationToken cancellationToken)
     {
-        var approvals = await dbContext.QuestionPaperApprovals.AsNoTracking()
-            .Where(item => examIds.Contains(item.QuestionPaperVersion.ExamId))
-            .Select(item => new { item.QuestionPaperVersion.ExamId, item.ApprovedAt, item.QuestionsJson })
-            .ToListAsync(cancellationToken);
+        var approvals = await QuestionPaperBooklets.LoadReferenceApprovalJsonAsync(dbContext, examIds, cancellationToken);
         var questions = new Dictionary<(Guid, int), ApprovedQuestion>();
-        foreach (var group in approvals.GroupBy(item => item.ExamId))
+        foreach (var (examId, json) in approvals)
         {
-            var latest = group.OrderByDescending(item => item.ApprovedAt).First();
-            foreach (var question in JsonSerializer.Deserialize<List<ApprovedQuestion>>(latest.QuestionsJson, ContentOptions) ?? [])
+            foreach (var question in JsonSerializer.Deserialize<List<ApprovedQuestion>>(json, ContentOptions) ?? [])
             {
-                questions[(group.Key, question.Number)] = question;
+                questions[(examId, question.Number)] = question;
             }
         }
 

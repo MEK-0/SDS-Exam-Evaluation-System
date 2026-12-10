@@ -19,11 +19,11 @@ public sealed class QuestionPapersController(IQuestionPaperService questionPaper
     [AuditedMutation]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(11 * 1024 * 1024)]
-    public async Task<ActionResult<ApiResponse<QuestionPaperPreviewResponse>>> Upload(Guid examId, IFormFile? file, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<QuestionPaperPreviewResponse>>> Upload(Guid examId, IFormFile? file, CancellationToken cancellationToken, [FromQuery] string? bookletCode = null)
     {
         if (file is null) throw new ArgumentException("Sınav kağıdı boş bırakılamaz.");
         await using var stream = file.OpenReadStream();
-        var response = await questionPaperService.UploadAsync(examId, stream, file.FileName, cancellationToken);
+        var response = await questionPaperService.UploadAsync(examId, stream, file.FileName, cancellationToken, bookletCode);
         if (response is null) return NotFound(ApiResponse<QuestionPaperPreviewResponse>.Fail(ExamNotFoundMessage));
         var message = response.Result.Parsed ? "Sınav kağıdı yüklendi. Sonuçları kontrol edip onaylayın." : "Sınav kağıdı yüklendi ancak ayrıştırılamadı.";
         return Ok(ApiResponse<QuestionPaperPreviewResponse>.Ok(response, message));
