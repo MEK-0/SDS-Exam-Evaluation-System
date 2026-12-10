@@ -57,6 +57,7 @@ public sealed class AccessMatrixTests
     private static readonly HashSet<(string Service, string Kind)> SubmissionGated =
     [
         ("StudentDataImportService", "Okuma"),
+        ("ExamReportInfoService", "Okuma"),
         ("StudentMatchingService", "Okuma"),
         ("GradeService", "Okuma"),
         ("OpenEndedService", "Okuma"),
@@ -117,7 +118,7 @@ public sealed class AccessMatrixTests
         Probe.Of("QuestionPaperService", "Onay", EditCourse, async (f, r) => await Rig.QuestionPapers(f, r).ApproveAsync(f.ExamId, await AddQuestionPaperAsync(f), new ApproveQuestionPaperRequest(), default)),
         Probe.Of("AnalysisService", "Okuma", ContentUntilSubmitted, (f, r) => Rig.Analysis(f, r).GetAsync(f.ExamId, null, default)),
         Probe.Of("TermAnalysisService", "Okuma", ContentUntilSubmitted, (f, r) => Rig.TermAnalysis(f, r).GetAsync(f.CourseId, default)),
-        Probe.Of("ExamReportInfoService", "Okuma", ReadCourse, (f, r) => Rig.ReportInfo(f, r).GetAsync(f.ExamId, default)),
+        Probe.Of("ExamReportInfoService", "Okuma", ContentUntilSubmitted, (f, r) => Rig.ReportInfo(f, r).GetAsync(f.ExamId, default)),
         Probe.Of("ExamReportInfoService", "Yazma", EditCourse, (f, r) => Rig.ReportInfo(f, r).SaveAsync(f.ExamId, new SaveExamReportInfoRequest { EvaluationNote = "Değerlendirme" }, default)),
         Probe.Of("AnalysisService", "Rapor indirme", ContentUntilSubmitted, (f, r) => Rig.Analysis(f, r).ExportAsync(f.ExamId, ReportFormat.Pdf, default)),
         Probe.Of("GradeService", "Not listesi indirme", ContentUntilSubmitted, (f, r) => Rig.Grades(f, r).ExportAsync(f.ExamId, ReportFormat.Docx, default)),
