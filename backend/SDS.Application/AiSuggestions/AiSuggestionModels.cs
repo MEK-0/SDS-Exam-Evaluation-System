@@ -61,6 +61,9 @@ public static class AiMessages
     public const string Quota = "Yapay zekâ kullanım kotası doldu. Bir süre sonra tekrar deneyin ya da eşleştirmeyi elle yapın.";
     public const string Timeout = "Yapay zekâ zamanında yanıt vermedi. Lütfen tekrar deneyin.";
     public const string Rejected = "Yapay zekâ servisi isteği reddetti. API anahtarını ve model adını kontrol edin.";
+    public const string Busy = "Yapay zekâ servisi şu an yoğun, biraz sonra tekrar deneyin.";
+    public const string InvalidKey = "Yapay zekâ anahtarı geçersiz.";
+    public const string ModelNotFound = "Yapay zekâ modeli bulunamadı (Gemini__Model).";
     public const string Unavailable = "Yapay zekâ servisine şu anda ulaşılamıyor. Daha sonra tekrar deneyin.";
     public const string InvalidResponse = "Yapay zekâ geçerli bir öneri üretemedi. Tekrar deneyin ya da eşleştirmeyi elle yapın.";
 }

@@ -18,6 +18,11 @@ vi.mock('../../services/examApi', () => ({
   getExamReportInfo: vi.fn(),
   saveExamReportInfo: vi.fn(),
 }));
+vi.mock('../../services/examCommentaryApi', () => ({
+  getExamCommentary: () => Promise.resolve({ examCompleted: true, canEdit: false, aiConfigured: false, aiModel: null, aiMessage: null, saved: null }),
+  createCommentaryDraft: vi.fn(),
+  saveExamCommentary: vi.fn(),
+}));
 vi.mock('../exams/downloadBlob', () => ({ downloadBlob: vi.fn() }));
 vi.mock('./FrozenTermNotice', () => ({ FrozenTermNotice: () => null }));
 vi.mock('recharts', () => ({
@@ -96,6 +101,13 @@ beforeEach(() => {
 });
 
 describe('Sınav analiz ekranı', () => {
+  it('B4_AnalysisPageShowsCommentaryCardAfterOutcomeTable', async () => {
+    renderAnalysis();
+    const heading = await screen.findByRole('heading', { name: 'Değerlendirme ve İyileştirme Önerileri' });
+    const outcomes = screen.getByRole('table', { name: /Öğrenme çıktı/i });
+    expect(outcomes.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('Y5_9_ItemAnalysisTableShowsInsufficientData', async () => {
     renderAnalysis();
     const table = within(await screen.findByRole('table', { name: 'Madde analizi' }));

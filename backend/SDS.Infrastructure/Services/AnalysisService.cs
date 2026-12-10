@@ -37,6 +37,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
         var graded = data.Results.Where(item => item.Status == GradeStatus.Graded && item.ReportedScore.HasValue).ToList();
         var responses = BuildQuestions(data, graded, matches).ToDictionary(item => item.Row.QuestionNumber, item => item.Responses);
         var course = await ReportCourseReader.ReadAsync(dbContext, data.Exam.CourseId, cancellationToken);
+        var commentary = await ReadCommentaryAsync(data.Exam.Id, cancellationToken);
         var input = new ExamReportInput(
             course,
             Build(data, null),
@@ -48,11 +49,18 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
             data.AnswerKey.Booklets.Count,
             data.Exam.ExamDate,
             data.Exam.EvaluationNote,
-            ReportCourseReader.Today());
+            ReportCourseReader.Today(),
+            commentary);
         return new ReportFile(
             ReportRenderer.Render(ExamReportBuilder.Build(input), format),
             ReportFormats.ContentType(format),
             ReportFormats.FileName(format, course.CourseCode, input.Analysis.General.ExamType, "sinav-analiz-raporu"));
+    }
+
+    private async Task<ExamCommentaryReport?> ReadCommentaryAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        var saved = await dbContext.ExamCommentaries.AsNoTracking().SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
+        return saved is null ? null : new ExamCommentaryReport(saved.Text, saved.Source != CommentarySource.Manual, saved.ModelName);
     }
 
     private async Task<AnalysisData?> LoadAsync(Guid examId, CancellationToken cancellationToken)

@@ -741,3 +741,24 @@ export interface DepartmentEvaluation { departmentId: string; departmentName: st
 export interface OutcomeSuggestion { questionNumber: number; outcomeCodes: string[]; confidence: number; reason: string; }
 export interface OutcomeSuggestionStatus { isConfigured: boolean; model: string | null; hasQuestionPaper: boolean; message: string | null; }
 export interface OutcomeSuggestionResult { model: string; suggestions: OutcomeSuggestion[]; unmatchedQuestionCount: number; warning: string | null; }
+export type CommentarySource = 'Manual' | 'Ai' | 'AiEdited';
+export interface CommentarySuggestion { questionNumbers: number[]; outcomeCodes: string[]; rate: number | null; text: string; }
+export interface ExamCommentary {
+  text: string;
+  suggestions: CommentarySuggestion[];
+  source: CommentarySource;
+  model: string | null;
+  createdByName: string;
+  approvedByName: string;
+  createdAt: string;
+  approvedAt: string;
+}
+export interface ExamCommentaryState {
+  examCompleted: boolean;
+  canEdit: boolean;
+  aiConfigured: boolean;
+  aiModel: string | null;
+  aiMessage: string | null;
+  saved: ExamCommentary | null;
+}
+export interface CommentaryDraft { draftId: string; model: string; text: string; suggestions: CommentarySuggestion[]; }

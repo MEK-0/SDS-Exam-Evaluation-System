@@ -19,7 +19,7 @@ public sealed record ReportTable(
     bool HasHeader = true,
     int RepeatedColumns = 1);
 
-public sealed record ReportSection(string Name, bool ShowHeader, IReadOnlyList<ReportTable> Tables);
+public sealed record ReportSection(string Name, bool ShowHeader, IReadOnlyList<ReportTable> Tables, string? SheetName = null);
 
 public sealed record ReportField(string Label, string Value);
 

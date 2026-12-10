@@ -6,6 +6,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Xunit;
 using System.Reflection;
+using SDS.Application.ExamCommentary;
 using SDS.Application.AnswerKeys;
 using SDS.Application.AssessmentPlans;
 using SDS.Application.Bologna;
@@ -109,6 +110,9 @@ public sealed class AccessMatrixTests
         Probe.Of("ManagementReportService", "Bölüm raporu", ManagementOnlyScope, (f, r) => Rig.ManagementReports(f, r).ExportDepartmentAsync(f.OwnDepartmentId, f.TermId, ReportFormat.Xlsx, default)),
         Probe.Of("DepartmentEvaluationService", "Bölüm dönem değerlendirmesi", ManagementOnlyScope, (f, r) => Rig.DepartmentEvaluations(f, r).GetAsync(f.OwnDepartmentId, f.TermId, default)),
         Probe.Of("OutcomeSuggestionService", "Öneri durumu", EditCourse, (f, r) => Rig.OutcomeSuggestions(f, r).GetStatusAsync(f.ExamId, default)),
+        Probe.Of("ExamCommentaryService", "Değerlendirme okuma", ReadCourse, (f, r) => Rig.ExamCommentaries(f, r).GetAsync(f.ExamId, default)),
+        Probe.Of("ExamCommentaryService", "Değerlendirme taslağı", EditCourse, (f, r) => Rig.ExamCommentaries(f, r).DraftAsync(f.ExamId, default)),
+        Probe.Of("ExamCommentaryService", "Değerlendirme kaydı", EditCourse, (f, r) => Rig.ExamCommentaries(f, r).SaveAsync(f.ExamId, new SaveCommentaryRequest { Text = "Metin." }, default)),
         Probe.Of("ManagementReportService", "Fakülte raporu", DeanOnlyOwnFaculty, (f, r) => Rig.ManagementReports(f, r).ExportFacultyAsync(f.OwnFacultyId, f.TermId, ReportFormat.Xlsx, default)),
         Probe.Of("CourseFileService", "Okuma", ReadCourse, (f, r) => Rig.CourseFiles(f, r).GetEvaluationAsync(f.CourseId, default)),
         Probe.Of("CourseFileService", "Yazma", EditCourse, (f, r) => Rig.CourseFiles(f, r).SaveEvaluationAsync(f.CourseId, new SaveCourseEvaluationRequest { Measures = "Önlem" }, default)),
@@ -206,7 +210,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(28, controlled.Count);
+        Assert.Equal(29, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -290,6 +294,7 @@ public sealed class AccessMatrixTests
 
         public static ManagementReportService ManagementReports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
         public static OutcomeSuggestionService OutcomeSuggestions(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new FakeAiClient(), new QuestionPaperParser(), new LearningOutcomeService(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r))), new AuditLog(f.Context, f.User(r)));
+        public static ExamCommentaryService ExamCommentaries(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), f.User(r), new FakeAiClient(), new AnalysisService(f.Context, f.Policy(r)), new CommentaryDraftStore(), new AuditLog(f.Context, f.User(r)));
         public static DepartmentEvaluationService DepartmentEvaluations(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));

@@ -5,13 +5,15 @@ public static class ExamReportBuilder
 {
     public static ReportModel Build(ExamReportInput input)
     {
-        return new ReportModel(
-            ReportHeaderBuilder.Build(ReportFormTemplate.ExamAnalysis, input.Course),
-            [
-                ExamOverviewSection.Build(input),
-                ExamStudentListSection.Build(input),
-                ExamDetailSections.Questions(input.Analysis),
-                ExamDetailSections.LearningOutcomes(input.Analysis)
-            ]);
+        var sections = new List<ReportSection>
+        {
+            ExamOverviewSection.Build(input),
+            ExamStudentListSection.Build(input),
+            ExamDetailSections.Questions(input.Analysis),
+            ExamDetailSections.LearningOutcomes(input.Analysis)
+        };
+        var commentary = ExamCommentarySection.Build(input.Commentary);
+        if (commentary is not null) sections.Add(commentary);
+        return new ReportModel(ReportHeaderBuilder.Build(ReportFormTemplate.ExamAnalysis, input.Course), sections);
     }
 }

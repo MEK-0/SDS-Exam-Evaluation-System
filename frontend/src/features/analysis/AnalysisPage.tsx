@@ -10,6 +10,7 @@ import { useAnalysis } from '../../hooks/useExams';
 import type { AnalysisResponse } from '../../types/api';
 import { ChoiceDistributionCard } from './ChoiceDistributionCard';
 import { ClassDistributions } from './ClassDistributions';
+import { ExamCommentaryCard } from './ExamCommentaryCard';
 import { formatNumber } from './formatNumber';
 import { ItemAnalysisTable } from './ItemAnalysisTable';
 import { OpenEndedDistributionCard } from './OpenEndedDistributionCard';
@@ -71,6 +72,7 @@ export function AnalysisPage() {
       {data.general.examFormat !== 'Açık Uçlu' && <ChoiceDistributionCard items={data.choices} />}
       <OpenEndedDistributionCard items={data.openEndedDistributions ?? []} />
       <OutcomeTable outcomes={data.learningOutcomes} threshold={data.summary.outcomeSuccessThreshold} />
+      <ExamCommentaryCard examId={examId} courseId={courseId} />
       <ReportInfoCard examId={examId} />
       <div className="flex justify-start print:hidden"><Button variant="secondary" onClick={() => navigate(`/course/${courseId}`)}>Derse Geri Dön</Button></div>
     </div>

@@ -42,6 +42,7 @@ services:
       Ai__Provider: ${Ai__Provider:-}
       Gemini__ApiKey: ${Gemini__ApiKey:-}
       Gemini__Model: ${Gemini__Model:-}
+      Gemini__FallbackModel: ${Gemini__FallbackModel:-}
     volumes:
       - backups:/var/lib/sds/backups
     healthcheck:
