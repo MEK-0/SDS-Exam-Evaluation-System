@@ -6,6 +6,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as catalogApi from '../../services/catalogApi';
 import * as examApi from '../../services/examApi';
+import { authStore } from '../../services/authStore';
+import * as suggestionApi from '../../services/outcomeSuggestionApi';
+import { instructor } from '../../test/authUsers';
 import type { CourseOutcomeSet, LearningOutcomePage as OutcomePage, OutcomeSetVersion } from '../../types/api';
 import { LearningOutcomePlaceholderPage } from './LearningOutcomePlaceholderPage';
 
@@ -17,6 +20,12 @@ vi.mock('../../services/examApi', () => ({
   completeExam: vi.fn(),
   applyReverseBookletMapping: vi.fn(),
   getCancellationSuggestions: vi.fn(),
+}));
+
+vi.mock('../../services/outcomeSuggestionApi', () => ({
+  getOutcomeSuggestionStatus: vi.fn().mockResolvedValue({ isConfigured: false, model: null, hasQuestionPaper: false, message: 'Yapay zekâ yapılandırılmamış.' }),
+  requestOutcomeSuggestions: vi.fn(),
+  reportAcceptedSuggestions: vi.fn(),
 }));
 
 vi.mock('../../services/catalogApi', () => ({ getCourseOutcomeSet: vi.fn(), changeCourseOutcomeSet: vi.fn() }));
@@ -84,6 +93,46 @@ describe('LearningOutcomePlaceholderPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Kaydet ve Analizi Gör' }));
     expect(await screen.findByText(message)).toBeInTheDocument();
   });
+  it('IP10_AiSuggestionIsHighlightedAndNothingIsSavedUntilAccepted', async () => {
+    const user = userEvent.setup();
+    authStore.setSession('token', instructor());
+    window.localStorage.setItem(`sds.aiConsent.${instructor().id}`, '1');
+    vi.mocked(suggestionApi.getOutcomeSuggestionStatus).mockResolvedValue({ isConfigured: true, model: 'm', hasQuestionPaper: true, message: null });
+    vi.mocked(suggestionApi.requestOutcomeSuggestions).mockResolvedValue({
+      model: 'm',
+      unmatchedQuestionCount: 0,
+      warning: null,
+      suggestions: [{ questionNumber: 2, outcomeCodes: ['D.Ö.Ç.1'], confidence: 0.7, reason: 'Konuya uygun.' }],
+    });
+    vi.mocked(suggestionApi.reportAcceptedSuggestions).mockResolvedValue(undefined);
+    vi.mocked(examApi.saveOutcomeMappings).mockResolvedValue(page([1, 2, 3]));
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Yapay Zekâ ile Öner' });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await screen.findByText('Soru 2');
+    const cell = screen.getByLabelText('Çıktı 1 soru 2').closest('td');
+    expect(cell).toHaveAttribute('data-suggested', 'true');
+    expect(cell).toHaveAttribute('title', expect.stringContaining('Konuya uygun.'));
+    expect(screen.getByLabelText('Çıktı 1 soru 2')).not.toBeChecked();
+    expect(examApi.saveOutcomeMappings).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Soru 2 önerisini kabul et' }));
+    expect(screen.getByLabelText('Çıktı 1 soru 2')).toBeChecked();
+    await waitFor(() => expect(examApi.saveOutcomeMappings).toHaveBeenCalledWith('e1', [{ learningOutcomeId: 'o1', questionNumbers: [1, 2] }]));
+    await waitFor(() => expect(suggestionApi.reportAcceptedSuggestions).toHaveBeenCalledWith('e1', 1, 0));
+    authStore.clear();
+    window.localStorage.clear();
+  });
+
+  it('IP10_ManualMappingWorksWhenAiIsNotConfigured', async () => {
+    vi.mocked(suggestionApi.getOutcomeSuggestionStatus).mockResolvedValue({ isConfigured: false, model: null, hasQuestionPaper: false, message: 'Yapay zekâ yapılandırılmamış.' });
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Yapay Zekâ ile Öner' })).toBeDisabled();
+    await userEvent.setup().click(screen.getByLabelText('Çıktı 1 soru 3'));
+    expect(screen.getByLabelText('Çıktı 1 soru 3')).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Kaydet ve Analizi Gör' })).toBeEnabled();
+  });
+
   it('K26_CompleteDisabledWhilePendingSuggestions', async () => {
     getSuggestions.mockResolvedValue({ items: [], pendingCount: 2 });
     renderPage();

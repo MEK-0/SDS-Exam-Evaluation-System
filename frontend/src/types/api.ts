@@ -738,3 +738,6 @@ export interface CourseEvaluationLine {
   status: string;
 }
 export interface DepartmentEvaluation { departmentId: string; departmentName: string; termId: string; termName: string; courses: CourseEvaluationLine[]; }
+export interface OutcomeSuggestion { questionNumber: number; outcomeCodes: string[]; confidence: number; reason: string; }
+export interface OutcomeSuggestionStatus { isConfigured: boolean; model: string | null; hasQuestionPaper: boolean; message: string | null; }
+export interface OutcomeSuggestionResult { model: string; suggestions: OutcomeSuggestion[]; unmatchedQuestionCount: number; warning: string | null; }

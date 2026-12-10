@@ -1,6 +1,7 @@
 // K29 kapsam testi için her controller eyleminin sentetik istek senaryosunu tanımlar.
 using System.IO;
 using Microsoft.AspNetCore.Http;
+using SDS.Application.AiSuggestions;
 using SDS.Application.QuestionPapers;
 using System;
 using System.Collections.Generic;
@@ -118,6 +119,15 @@ internal static class AuditScenarios
         ["ExamsController.SaveReportInfo"] = host => host.ActAsync(() => host.Controller<ExamsController>().SaveReportInfo(host.Fixture.ExamId, new SaveExamReportInfoRequest { EvaluationNote = "Düşük başarılı konular tekrar edilecek" }, default)),
         ["ExamsController.CreateExam"] = host => host.ActAsync(() => host.Controller<ExamsController>().CreateExam(host.Fixture.CourseId, new CreateExamRequest { ExamType = ExamType.Final, EvaluationType = EvaluationType.MultipleChoice, OpticalTemplateId = host.Fixture.TemplateId }, default)),
         ["QuestionPapersController.Upload"] = host => host.ActAsync(() => host.Controller<QuestionPapersController>().Upload(host.Fixture.ExamId, QuestionPaperFile(), default)),
+        ["OutcomeSuggestionsController.Suggest"] = async host =>
+        {
+            using var content = QuestionPaperFile().OpenReadStream();
+            await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
+            var outcome = await host.Service<ILearningOutcomeService>().CreateOutcomeAsync(host.Fixture.CourseId, new CreateLearningOutcomeRequest { Description = "Algoritma çözümler" }, default);
+            ((FakeAiClient)host.Service<IAiClient>()).Respond = _ => "{\"questions\":[{\"questionNumber\":1,\"outcomeCodes\":[\"" + outcome!.Code + "\"],\"confidence\":0.7,\"reason\":\"Uygun.\"}]}";
+            await host.ActAsync(() => host.Controller<OutcomeSuggestionsController>().Suggest(host.Fixture.ExamId, default));
+        },
+        ["OutcomeSuggestionsController.Accepted"] = host => host.ActAsync(() => host.Controller<OutcomeSuggestionsController>().Accepted(host.Fixture.ExamId, new AcceptedSuggestionsRequest { AcceptedCount = 2, ChangedCount = 1 }, default)),
         ["QuestionPapersController.Approve"] = async host =>
         {
             using var content = QuestionPaperFile().OpenReadStream();

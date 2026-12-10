@@ -1,15 +1,17 @@
 // Soru-öğrenme çıktısı eşleme tablosunu, pay girişini, eşit dağıtımı ve soru başına toplamı gösterir.
-import type { LearningOutcomePage, LearningOutcomeQuestionMapping } from '../../types/api';
+import type { LearningOutcomePage, LearningOutcomeQuestionMapping, OutcomeSuggestion } from '../../types/api';
+import { confidenceLabel } from './aiSuggestions';
 import { outcomeIdsOfQuestion, questionShareState, shareKey, splitEqually, type ShareValues } from './outcomeShares';
 
 interface OutcomeMatrixProps {
   page: LearningOutcomePage;
   mappings: LearningOutcomeQuestionMapping[];
   shares: ShareValues;
+  suggestedPairs?: Map<string, OutcomeSuggestion>;
   onChange: (mappings: LearningOutcomeQuestionMapping[], shares: ShareValues) => void;
 }
 
-export function OutcomeMatrix({ page, mappings, shares, onChange }: OutcomeMatrixProps) {
+export function OutcomeMatrix({ page, mappings, shares, suggestedPairs, onChange }: OutcomeMatrixProps) {
   const questions = Array.from({ length: page.questionCount }, (_, index) => index + 1);
 
   const toggle = (outcomeId: string, questionNumber: number) => {
@@ -49,9 +51,16 @@ export function OutcomeMatrix({ page, mappings, shares, onChange }: OutcomeMatri
                 {questions.map(number => {
                   const linked = outcomeIdsOfQuestion(mappings, number);
                   const checked = linked.includes(outcome.id);
+                  const suggestion = checked ? undefined : suggestedPairs?.get(shareKey(outcome.id, number));
                   return (
-                    <td key={number} className="px-3 py-3 text-center align-top">
+                    <td
+                      key={number}
+                      data-suggested={suggestion ? 'true' : undefined}
+                      title={suggestion ? `ÖNERİ (güven ${confidenceLabel(suggestion.confidence)}): ${suggestion.reason}` : undefined}
+                      className={`px-3 py-3 text-center align-top ${suggestion ? 'bg-amber-100 ring-2 ring-inset ring-amber-300' : ''}`}
+                    >
                       <input type="checkbox" checked={checked} onChange={() => toggle(outcome.id, number)} className="h-4 w-4 accent-brand-500" aria-label={`${outcome.description} soru ${number}`} />
+                      {suggestion && <span className="block text-[10px] font-semibold uppercase text-amber-800">Öneri</span>}
                       {checked && linked.length > 1 && (
                         <input
                           type="text"

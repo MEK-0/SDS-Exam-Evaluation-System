@@ -38,6 +38,8 @@ public sealed class ArchiveWriteCoverageTests
     private static readonly IReadOnlyDictionary<string, string> NotTermBound = new Dictionary<string, string>
     {
         ["AuthController.Login"] = "Oturum işlemi",
+        ["OutcomeSuggestionsController.Suggest"] = "Yapay zekâ önerisi üretir; eşleştirme ya da not yazmaz",
+        ["OutcomeSuggestionsController.Accepted"] = "Yalnız kabul sayısını denetim kaydına yazar; not yazmaz",
         ["AuthController.ForgotPassword"] = "Şifre işlemi",
         ["AuthController.ChangePassword"] = "Şifre işlemi",
         ["AdminController.CreateUser"] = "Kullanıcı yönetimi",
