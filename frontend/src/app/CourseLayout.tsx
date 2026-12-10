@@ -3,6 +3,8 @@ import type { PropsWithChildren } from 'react';
 import { useParams } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
 import { EXAM_TYPE_LABELS } from '../features/exams/examTypes';
+import { ReadOnlyNotice } from '../components/ui/ReadOnlyNotice';
+import { CourseEditGuard } from '../features/exams/CourseEditGuard';
 import { TermLockNotice } from '../features/exams/TermLockNotice';
 import { useCourse } from '../hooks/useCourses';
 import type { BreadcrumbItem } from '../types/models';
@@ -24,7 +26,17 @@ export function CourseLayout({ step, children }: PropsWithChildren<{ step?: stri
   return (
     <AppLayout breadcrumbs={buildCourseBreadcrumbs(courseId, courseName, examType, step)}>
       <TermLockNotice courseId={courseId} />
+      {course && !course.canEdit ? <ReadOnlyNotice /> : null}
       {children}
     </AppLayout>
+  );
+}
+
+export function WriteCourseLayout({ step, children }: PropsWithChildren<{ step?: string }>) {
+  const { courseId = '' } = useParams();
+  return (
+    <CourseLayout step={step}>
+      <CourseEditGuard courseId={courseId}>{children}</CourseEditGuard>
+    </CourseLayout>
   );
 }

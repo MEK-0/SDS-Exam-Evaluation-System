@@ -32,6 +32,9 @@ function course(termEvaluationAvailable: boolean): Course {
     termSeason: 'Fall',
     catalogCourseId: 'cc1',
     outcomeSetVersionId: null,
+    canEdit: true,
+    canManageStaff: true,
+    canManageResponsibles: false,
   };
 }
 

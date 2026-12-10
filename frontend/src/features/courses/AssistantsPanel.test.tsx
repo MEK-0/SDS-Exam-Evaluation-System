@@ -27,6 +27,9 @@ const course: Course = {
   termSeason: 'Fall',
   catalogCourseId: 'cc1',
   outcomeSetVersionId: null,
+  canEdit: true,
+  canManageStaff: true,
+  canManageResponsibles: false,
 };
 
 const staff: CourseStaffMember[] = [
@@ -34,9 +37,9 @@ const staff: CourseStaffMember[] = [
   { userId: 'u2', displayName: 'Yardımcı Hoca', username: 'yardimci@selcuk.edu.tr', kind: 'Assistant', createdAt: '' },
 ];
 
-function renderPanel() {
+function renderPanel(target: Course = course) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><AssistantsPanel course={course} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><AssistantsPanel course={target} /></QueryClientProvider>);
 }
 
 describe('AssistantsPanel', () => {
@@ -52,7 +55,7 @@ describe('AssistantsPanel', () => {
 
   it('Y2_25_AssistantCannotEditAssistantsPanel', async () => {
     authStore.setSession('t', instructor({ id: 'u2' }));
-    renderPanel();
+    renderPanel({ ...course, canManageStaff: false });
     expect(await screen.findByText('Sorumlu Hoca')).toBeInTheDocument();
     expect(screen.getByText('Yardımcı')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Yardımcı Ekle' })).not.toBeInTheDocument();

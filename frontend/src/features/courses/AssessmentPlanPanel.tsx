@@ -56,7 +56,7 @@ export function AssessmentPlanPanel({ courseId }: { courseId: string }) {
           Dersin dönemi kapalı ya da arşivlenmiş: plan değiştirilemez, sabitlenmiş dönem sonuçları değişmez.
         </p>
       ) : !plan.data.canEdit ? (
-        <p className="mt-3 text-sm text-slate-500">Planı yalnız dersin Sorumlusu ve yönetim değiştirebilir.</p>
+        <p className="mt-3 text-sm text-slate-500">Planı yalnız dersin Sorumlusu değiştirebilir.</p>
       ) : null}
       <PlanForm
         key={plan.data.versionId ?? 'default'}

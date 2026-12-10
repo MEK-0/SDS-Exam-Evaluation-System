@@ -144,6 +144,7 @@ function DepartmentRow({ department, actions, userOptions }: { department: Depar
         <Button variant="secondary" disabled={name.trim() === department.name || name.trim().length < 2} onClick={() => actions.renameDepartment.mutate({ departmentId: department.id, name: name.trim() })}>Yeniden Adlandır</Button>
       </div>
       <h4 className="mt-4 text-sm font-semibold text-slate-600">Bölüm Başkanları</h4>
+      {department.heads.length === 0 ? <p role="alert" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Önce bölüm başkanı atayın: başkan atanmadan bu bölümde Bologna içe aktarma ve ders oluşturma yapılamaz.</p> : null}
       <div className="mt-2">
         <UserRefList items={department.heads} removeLabel="Başkanlığı Kaldır" onRemove={userId => actions.removeHead.mutate({ departmentId: department.id, userId })} />
       </div>

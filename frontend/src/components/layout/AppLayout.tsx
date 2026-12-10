@@ -5,7 +5,7 @@ import { ChevronRight, LogOut, Menu, X } from 'lucide-react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { BreadcrumbItem } from '../../types/models';
 import { authStore } from '../../services/authStore';
-import { canAccessManagement, roleBadge } from '../../app/permissions';
+import { navLinksFor, roleBadge } from '../../app/permissions';
 import universityLogo from '../../assets/selcuk-university-logo.svg';
 
 export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ breadcrumbs?: BreadcrumbItem[] }>) {
@@ -13,10 +13,9 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const user = authStore.getUser();
-  const canManage = canAccessManagement(user);
   const items = breadcrumbs.length ? breadcrumbs : [{ label: location.pathname === '/dashboard' ? 'Ana Sayfa' : 'SDS' }];
   const resolvedItems = items;
-  const navLinks = [{ to: '/dashboard', label: 'Ders Panosu' }, { to: '/soru-bankasi', label: 'Soru Bankası' }, ...(canManage ? [{ to: '/bolum-degerlendirmesi', label: 'Bölüm Değerlendirmesi' }, { to: '/raporlar', label: 'Kurum Raporları' }, { to: '/yonetim', label: 'Yönetim Paneli' }] : [])];
+  const navLinks = navLinksFor(user);
 
   function logout() {
     authStore.clear();

@@ -28,6 +28,9 @@ const course: Course = {
   termSeason: 'Fall',
   catalogCourseId: 'cc1',
   outcomeSetVersionId: null,
+  canEdit: true,
+  canManageStaff: true,
+  canManageResponsibles: false,
 };
 
 function organization(status: TermStatus): Organization {

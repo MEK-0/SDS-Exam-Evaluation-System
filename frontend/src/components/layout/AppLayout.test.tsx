@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { authStore } from '../../services/authStore';
-import { dean, head, instructor } from '../../test/authUsers';
+import { dean, head, instructor, systemAdmin } from '../../test/authUsers';
 import type { AuthUser } from '../../types/api';
 import { AppLayout } from './AppLayout';
 
@@ -22,7 +22,7 @@ afterEach(() => authStore.clear());
 describe('AppLayout', () => {
   it('R_FOTO_11_HeaderShowsRoleBadge', () => {
     signIn(dean({ roles: ['Dean', 'Instructor'] }));
-    expect(screen.getByTestId('role-badge')).toHaveTextContent('Dekanlık + Öğretim Elemanı');
+    expect(screen.getByTestId('role-badge')).toHaveTextContent('Dekan + Öğretim Elemanı');
   });
 
   it('K19_ManagementUserSeesPanelLinks', () => {
@@ -35,7 +35,18 @@ describe('AppLayout', () => {
   it('K19_InstructorDoesNotSeeManagementLink', () => {
     signIn(instructor());
     expect(screen.queryByRole('link', { name: 'Yönetim Paneli' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ders Panosu' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Derslerim' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'İşlem Kayıtlarım' })).toHaveAttribute('href', '/islem-kayitlari');
+  });
+
+  it('ROL_SystemAdminSeesOnlySystemMenu', () => {
+    signIn(systemAdmin());
+    const nav = screen.getByRole('navigation', { name: 'Ana gezinme' });
+    expect(within(nav).getByRole('link', { name: 'Kullanıcılar' })).toHaveAttribute('href', '/sistem/kullanicilar');
+    expect(within(nav).getByRole('link', { name: 'Teknik Ayarlar' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Sistem Logları' })).toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Ders Panosu' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('role-badge')).toHaveTextContent('Sistem Yöneticisi');
   });
 
   it('IP9_DepartmentEvaluationLinkVisibleOnlyToDeanAndHead', () => {

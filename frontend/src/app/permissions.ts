@@ -1,11 +1,15 @@
 /* Rol bazlı görünürlük kararlarını ve rol rozeti metnini roles[] ile kapsam alanlarından türetir. */
 import type { AuthUser } from '../types/api';
 
-type PermissionUser = Pick<AuthUser, 'roles' | 'managedDepartmentIds' | 'managedFacultyIds'>;
+type PermissionUser = Pick<AuthUser, 'roles' | 'managedDepartmentIds' | 'managedFacultyIds'> & Partial<Pick<AuthUser, 'managedDepartmentNames'>>;
 type MaybeUser = PermissionUser | null | undefined;
 
 function hasRole(user: MaybeUser, role: string): boolean {
   return Boolean(user?.roles.includes(role));
+}
+
+export function isSystemAdmin(user: MaybeUser): boolean {
+  return hasRole(user, 'SystemAdmin');
 }
 
 export function isDean(user: MaybeUser): boolean {
@@ -28,28 +32,43 @@ export function canManageFaculty(user: MaybeUser): boolean {
   return isDean(user);
 }
 
-export function canCreateCourse(user: MaybeUser, department: { id: string; facultyId: string }): boolean {
+export function canCreateCourse(user: MaybeUser, department: { id: string }): boolean {
   if (!user) return false;
-  if (isDean(user) && user.managedFacultyIds.includes(department.facultyId)) return true;
   return isDepartmentHead(user) && user.managedDepartmentIds.includes(department.id);
+}
+
+function shortDepartmentName(name: string): string {
+  return name.replace('Mühendisliği', 'Müh.');
 }
 
 export function roleBadge(user: MaybeUser): string {
   if (!user) return '';
   const parts: string[] = [];
-  if (isDean(user)) parts.push('Dekanlık');
-  if (isDepartmentHead(user)) parts.push('Bölüm Başkanı');
+  if (isSystemAdmin(user)) parts.push('Sistem Yöneticisi');
+  if (isDean(user)) parts.push('Dekan');
+  if (isDepartmentHead(user)) {
+    const names = (user.managedDepartmentNames ?? []).map(shortDepartmentName);
+    parts.push(names.length > 0 ? `Bölüm Başkanı – ${names.join(', ')}` : 'Bölüm Başkanı');
+  }
   if (isStaff(user)) parts.push('Öğretim Elemanı');
   return parts.length > 0 ? parts.join(' + ') : 'Rolsüz';
 }
 
-export function canManageCourseStaff(
-  user: (PermissionUser & { id: string }) | null | undefined,
-  course: { departmentId: string },
-  staff: ReadonlyArray<{ userId: string; kind: string }>,
-): boolean {
-  if (!user) return false;
-  if (isDean(user)) return true;
-  if (user.managedDepartmentIds.includes(course.departmentId)) return true;
-  return staff.some(member => member.userId === user.id && member.kind === 'Responsible');
+export interface NavLinkItem { to: string; label: string; }
+
+export function navLinksFor(user: MaybeUser): NavLinkItem[] {
+  if (isSystemAdmin(user)) {
+    return [
+      { to: '/sistem/kullanicilar', label: 'Kullanıcılar' },
+      { to: '/sistem/ayarlar', label: 'Teknik Ayarlar' },
+      { to: '/sistem/loglar', label: 'Sistem Logları' },
+    ];
+  }
+  const links: NavLinkItem[] = [{ to: '/dashboard', label: isStaff(user) && !canAccessManagement(user) ? 'Derslerim' : 'Ders Panosu' }, { to: '/soru-bankasi', label: 'Soru Bankası' }];
+  if (canAccessManagement(user)) {
+    links.push({ to: '/bolum-degerlendirmesi', label: 'Bölüm Değerlendirmesi' }, { to: '/raporlar', label: 'Kurum Raporları' }, { to: '/yonetim', label: 'Yönetim Paneli' });
+  } else {
+    links.push({ to: '/islem-kayitlari', label: 'İşlem Kayıtlarım' });
+  }
+  return links;
 }

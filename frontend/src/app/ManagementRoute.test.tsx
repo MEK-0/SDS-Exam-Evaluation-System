@@ -46,8 +46,8 @@ describe('permissions', () => {
   });
 
   it('R_FOTO_11_RoleBadgeTexts', () => {
-    expect(roleBadge(dean())).toBe('Dekanlık');
-    expect(roleBadge(dean({ roles: ['Dean', 'Instructor'] }))).toBe('Dekanlık + Öğretim Elemanı');
+    expect(roleBadge(dean())).toBe('Dekan');
+    expect(roleBadge(dean({ roles: ['Dean', 'Instructor'] }))).toBe('Dekan + Öğretim Elemanı');
     expect(roleBadge(instructor())).toBe('Öğretim Elemanı');
     expect(roleBadge(head())).toBe('Bölüm Başkanı');
     expect(roleBadge(makeUser())).toBe('Rolsüz');
