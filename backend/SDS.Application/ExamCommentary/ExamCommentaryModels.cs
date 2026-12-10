@@ -34,13 +34,13 @@ public sealed class SaveCommentaryRequest
     public Guid? DraftId { get; set; }
 }
 
-public sealed record CommentaryDraftEntry(Guid ExamId, Guid UserId, string TextHash, string Model, IReadOnlyList<CommentarySuggestion> Suggestions, DateTime ExpiresAt);
+public sealed record CommentaryDraftEntry(Guid ScopeId, Guid UserId, string TextHash, string Model, IReadOnlyList<CommentarySuggestion> Suggestions, DateTime ExpiresAt);
 
 public interface ICommentaryDraftStore
 {
     Guid Add(CommentaryDraftEntry entry);
 
-    CommentaryDraftEntry? Find(Guid draftId, Guid examId, Guid userId);
+    CommentaryDraftEntry? Find(Guid draftId, Guid scopeId, Guid userId);
 }
 
 public interface IExamCommentaryService

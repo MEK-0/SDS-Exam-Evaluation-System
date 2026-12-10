@@ -1,7 +1,5 @@
 // Tamamlanmış sınav için yapay zekâ taslağı üretir, öğretim elemanının onayladığı değerlendirme metnini saklar; onaysız taslak kaydedilmez.
 using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -74,8 +72,8 @@ public sealed class ExamCommentaryService(
         var returned = CommentaryValidator.Read(json);
         if (returned.Summary.Length == 0) throw new InvalidOperationException(AiMessages.InvalidResponse);
         var suggestions = CommentaryValidator.Validate(returned.Suggestions, facts);
-        var text = Normalize(CommentaryValidator.Compose(returned.Summary, suggestions));
-        var draftId = draftStore.Add(new CommentaryDraftEntry(examId, user.Id.Value, Hash(text), aiClient.ModelName, suggestions, DateTime.UtcNow.Add(DraftLifetime)));
+        var text = CommentaryWorkflow.Normalize(CommentaryValidator.Compose(returned.Summary, suggestions));
+        var draftId = draftStore.Add(new CommentaryDraftEntry(examId, user.Id.Value, CommentaryWorkflow.Hash(text), aiClient.ModelName, suggestions, DateTime.UtcNow.Add(DraftLifetime)));
         await auditLog.WriteAsync(
             AuditActions.AiCommentaryGenerated,
             "Exam",
@@ -98,11 +96,12 @@ public sealed class ExamCommentaryService(
         await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
         var user = currentUser.Get();
         if (!user.Id.HasValue) throw new UnauthorizedAccessException();
-        var text = Normalize(request.Text);
+        var text = CommentaryWorkflow.Normalize(request.Text);
         if (text.Length == 0) throw new ArgumentException("Değerlendirme metni boş bırakılamaz.");
 
         var existing = await dbContext.ExamCommentaries.SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
-        var (source, model, suggestions) = ResolveOrigin(request.DraftId, text, existing, examId, user.Id.Value);
+        var stored = existing is null ? null : new StoredCommentary(existing.Source, existing.Text, existing.ModelName, existing.SuggestionsJson);
+        var (source, model, suggestions) = CommentaryWorkflow.ResolveOrigin(draftStore, request.DraftId, text, stored, examId, user.Id.Value, aiClient.ModelName);
         var now = DateTime.UtcNow;
         var oldValue = existing is null ? null : $"Kaynak={existing.Source}";
         if (existing is null)
@@ -113,7 +112,7 @@ public sealed class ExamCommentaryService(
         existing.Text = text;
         existing.Source = source;
         existing.ModelName = model;
-        existing.SuggestionsJson = JsonSerializer.Serialize(suggestions, JsonOptions);
+        existing.SuggestionsJson = CommentaryWorkflow.WriteSuggestions(suggestions);
         existing.ApprovedByUserId = user.Id;
         existing.ApprovedAt = now;
         await auditLog.WriteAsync(
@@ -127,24 +126,6 @@ public sealed class ExamCommentaryService(
             new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         return await ToResponseAsync(existing, cancellationToken);
-    }
-
-    private (CommentarySource Source, string? Model, IReadOnlyList<CommentarySuggestion> Suggestions) ResolveOrigin(
-        Guid? draftId,
-        string text,
-        ExamCommentary? existing,
-        Guid examId,
-        Guid userId)
-    {
-        if (draftId.HasValue)
-        {
-            var draft = draftStore.Find(draftId.Value, examId, userId);
-            if (draft is null) return (CommentarySource.AiEdited, aiClient.ModelName, []);
-            return (Hash(text) == draft.TextHash ? CommentarySource.Ai : CommentarySource.AiEdited, draft.Model, draft.Suggestions);
-        }
-        if (existing is null || existing.Source == CommentarySource.Manual) return (CommentarySource.Manual, null, []);
-        var source = existing.Text == text ? existing.Source : CommentarySource.AiEdited;
-        return (source, existing.ModelName, ReadSuggestions(existing.SuggestionsJson));
     }
 
     private async Task<Exam?> GetEditableExamAsync(Guid examId, CancellationToken cancellationToken)
@@ -174,36 +155,15 @@ public sealed class ExamCommentaryService(
 
     private async Task<ExamCommentaryResponse> ToResponseAsync(ExamCommentary item, CancellationToken cancellationToken)
     {
-        var ids = new[] { item.CreatedByUserId, item.ApprovedByUserId }.Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToList();
-        var names = await dbContext.Users.AsNoTracking().Where(user => ids.Contains(user.Id)).ToDictionaryAsync(user => user.Id, user => user.DisplayName, cancellationToken);
+        var names = await CommentaryWorkflow.LoadNamesAsync(dbContext, [item.CreatedByUserId, item.ApprovedByUserId], cancellationToken);
         return new ExamCommentaryResponse(
             item.Text,
-            ReadSuggestions(item.SuggestionsJson),
+            CommentaryWorkflow.ReadSuggestions(item.SuggestionsJson),
             item.Source.ToString(),
             item.ModelName,
-            NameOf(item.CreatedByUserId, names),
-            NameOf(item.ApprovedByUserId, names),
+            CommentaryWorkflow.NameOf(item.CreatedByUserId, names),
+            CommentaryWorkflow.NameOf(item.ApprovedByUserId, names),
             item.CreatedAt,
             item.ApprovedAt);
-    }
-
-    private static string NameOf(Guid? id, IReadOnlyDictionary<Guid, string> names)
-    {
-        return id.HasValue && names.TryGetValue(id.Value, out var name) ? name : "-";
-    }
-
-    private static IReadOnlyList<CommentarySuggestion> ReadSuggestions(string json)
-    {
-        return JsonSerializer.Deserialize<List<CommentarySuggestion>>(json, JsonOptions) ?? [];
-    }
-
-    private static string Normalize(string text)
-    {
-        return text.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
-    }
-
-    private static string Hash(string text)
-    {
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 }

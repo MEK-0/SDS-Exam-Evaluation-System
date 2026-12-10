@@ -117,8 +117,7 @@ internal sealed record ReturnedSuggestion(IReadOnlyList<int>? QuestionNumbers, I
 internal static class CommentaryValidator
 {
     public const int MaximumSuggestions = 5;
-    public const decimal RateTolerance = 1m;
-    private const int MaximumSuggestionLength = 600;
+        private const int MaximumSuggestionLength = 600;
     private static readonly CultureInfo Turkish = new("tr-TR");
 
     public static ReturnedCommentary Read(string json)
@@ -170,7 +169,7 @@ internal static class CommentaryValidator
         text.Append("\n\nİyileştirme Önerileri:");
         for (var index = 0; index < suggestions.Count; index++)
         {
-            text.Append('\n').Append(index + 1).Append(". ").Append(Label(suggestions[index])).Append(suggestions[index].Text);
+            text.Append("\n• ").Append(Label(suggestions[index])).Append(suggestions[index].Text);
         }
         return text.ToString();
     }
@@ -198,7 +197,6 @@ internal static class CommentaryValidator
 
     private static decimal? CheckedRate(decimal? rate, IReadOnlyList<QuestionFact> questions, IReadOnlyList<OutcomeFact> outcomes)
     {
-        if (rate is null) return null;
         var allowed = new List<decimal>();
         foreach (var question in questions)
         {
@@ -211,10 +209,10 @@ internal static class CommentaryValidator
         {
             if (outcome.SuccessRate.HasValue) allowed.Add(outcome.SuccessRate.Value);
         }
-        if (allowed.Any(value => Math.Abs(value - rate.Value) <= RateTolerance)) return rate;
-        if (questions.Count == 1) return questions[0].SuccessRate;
-        if (questions.Count == 0 && outcomes.Count == 1) return outcomes[0].SuccessRate;
-        return null;
+        decimal? fallback = null;
+        if (questions.Count == 1) fallback = questions[0].SuccessRate;
+        else if (questions.Count == 0 && outcomes.Count == 1) fallback = outcomes[0].SuccessRate;
+        return CommentaryWorkflow.CheckedRate(rate, allowed, fallback);
     }
 
     private static string Label(CommentarySuggestion suggestion)
