@@ -4,7 +4,7 @@ import { apiClient } from './apiClient';
 
 export async function getQuestionPapers(examId: string): Promise<QuestionPaperList> {
   const response = await apiClient.get<ApiResponse<QuestionPaperList>>(`/exams/${examId}/question-papers`);
-  if (!response.data.data) throw new Error(response.data.message ?? 'Soru dosyaları alınamadı.');
+  if (!response.data.data) throw new Error(response.data.message ?? 'Sınav kağıtları alınamadı.');
   return response.data.data;
 }
 
@@ -14,7 +14,7 @@ export async function uploadQuestionPaper(examId: string, file: File): Promise<Q
   const response = await apiClient.post<ApiResponse<QuestionPaperPreview>>(`/exams/${examId}/question-papers`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
-  if (!response.data.data) throw new Error(response.data.message ?? 'Soru dosyası yüklenemedi.');
+  if (!response.data.data) throw new Error(response.data.message ?? 'Sınav kağıdı yüklenemedi.');
   return response.data.data;
 }
 

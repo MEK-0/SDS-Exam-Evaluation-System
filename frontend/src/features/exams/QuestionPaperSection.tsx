@@ -1,6 +1,6 @@
 // Sınav sihirbazının ilk adımında soru dosyası yükleme, sürüm listesi, indirme ve önizlemeye geçişi sunar.
 import { ChevronDown, Download, FileText, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -14,20 +14,29 @@ import { downloadBlob } from './downloadBlob';
 import { QuestionPaperReview } from './QuestionPaperReview';
 import { describeFileError } from './questionPaperState';
 
-export function QuestionPaperSection({ examId }: { examId: string }) {
+export function QuestionPaperSection({ examId, bordered = true }: { examId: string; bordered?: boolean }) {
   const [open, setOpen] = useState(false);
+  const Wrapper = bordered ? CardWrapper : PlainWrapper;
   return (
-    <Card className="p-5 sm:p-8">
+    <Wrapper>
       <button type="button" aria-expanded={open} onClick={() => setOpen(current => !current)} className="flex w-full items-center justify-between gap-3 text-left">
         <span className="flex items-center gap-3 text-lg font-semibold text-ink">
           <FileText size={18} className="shrink-0 text-brand-600" />
-          Soru Dosyası (isteğe bağlı)
+          Sınav Kağıdı (isteğe bağlı)
         </span>
         <ChevronDown size={18} className={open ? 'rotate-180' : ''} />
       </button>
       {open && <QuestionPaperPanel examId={examId} />}
-    </Card>
+    </Wrapper>
   );
+}
+
+function CardWrapper({ children }: { children: ReactNode }) {
+  return <Card className="p-5 sm:p-8">{children}</Card>;
+}
+
+function PlainWrapper({ children }: { children: ReactNode }) {
+  return <section aria-label="Sınav Kağıdı" className="mt-6 border-t border-slate-200 pt-5">{children}</section>;
 }
 
 function QuestionPaperPanel({ examId }: { examId: string }) {
@@ -55,11 +64,11 @@ function QuestionPaperPanel({ examId }: { examId: string }) {
     downloadMutation.mutate(paper.id, { onSuccess: blob => downloadBlob(blob, paper.fileName) });
   };
 
-  if (listQuery.isLoading) return <LoadingState label="Soru dosyaları yükleniyor..." />;
+  if (listQuery.isLoading) return <LoadingState label="Sınav kağıtları yükleniyor..." />;
   if (listQuery.isError || !listQuery.data) {
     return (
       <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">
-        <span>Soru dosyaları alınamadı.</span>
+        <span>Sınav kağıtları alınamadı.</span>
         <Button variant="secondary" onClick={() => void listQuery.refetch()}>Tekrar Dene</Button>
       </div>
     );
@@ -71,14 +80,14 @@ function QuestionPaperPanel({ examId }: { examId: string }) {
 
   return (
     <div className="mt-4 grid min-w-0 grid-cols-1 gap-4">
-      <p className="text-sm text-slate-600">PDF veya Word (.docx) soru kâğıdı yükleyin (en çok 10 MB). Ayrıştırma sonucu siz onaylamadan kaydedilmez.</p>
-      {completed && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Sınav tamamlandığı için soru dosyası yüklenemez ve onaylanamaz. Mevcut sürümler indirilebilir.</p>}
+      <p className="text-sm text-slate-600">PDF veya Word (.docx) sınav kağıdı yükleyin (en çok 10 MB). Ayrıştırma sonucu siz onaylamadan kaydedilmez.</p>
+      {completed && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Sınav tamamlandığı için sınav kağıdı yüklenemez ve onaylanamaz. Mevcut sürümler indirilebilir.</p>}
       <div>
         <input
           ref={input}
           type="file"
           accept=".pdf,.docx"
-          aria-label="Soru kâğıdı dosyası"
+          aria-label="Sınav kağıdı dosyası"
           className="hidden"
           onChange={event => {
             upload(event.target.files?.[0]);
@@ -87,13 +96,13 @@ function QuestionPaperPanel({ examId }: { examId: string }) {
         />
         <Button onClick={() => input.current?.click()} disabled={completed || isLocked || examQuery.isLoading || uploadMutation.isPending}>
           <Upload size={16} />
-          {uploadMutation.isPending ? 'Yükleniyor...' : 'Soru Dosyası Yükle'}
+          {uploadMutation.isPending ? 'Yükleniyor...' : 'Sınav Kağıdı Yükle'}
         </Button>
       </div>
       {(fileError || uploadError) && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{fileError ?? uploadError}</p>}
-      {downloadMutation.isError && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">Soru dosyası indirilemedi. Yeniden deneyin.</p>}
+      {downloadMutation.isError && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">Sınav kağıdı indirilemedi. Yeniden deneyin.</p>}
       {approval && <p className="rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700">Onaylı sorular: {approval.versionNo}. sürüm, {approval.questions.length} soru ({approval.approvedByName}, {formatDate(approval.approvedAt)}). Cevap Anahtarı adımında kitapçığa aktarabilirsiniz.</p>}
-      {papers.length === 0 && <EmptyState title="Soru dosyası yok" description="Henüz bu sınava soru kâğıdı yüklenmedi." />}
+      {papers.length === 0 && <EmptyState title="Sınav kağıdı yok" description="Bu sınav için henüz sınav kağıdı yüklenmedi." />}
       {papers.length > 0 && (
         <ul className="grid gap-3">
           {papers.map(paper => (

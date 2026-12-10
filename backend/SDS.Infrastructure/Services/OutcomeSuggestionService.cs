@@ -24,7 +24,7 @@ public sealed class OutcomeSuggestionService(
 {
     private const int MaximumQuestionTextLength = 2000;
     private const int MaximumReasonLength = 300;
-    private const string NoPaperMessage = "Önce soru kağıdı yükleyin.";
+    private const string NoPaperMessage = "Önce sınav kağıdı yükleyin.";
     private const string NoOutcomeMessage = "Dersin öğrenme çıktısı tanımlı değil.";
     private const string SystemInstruction =
         "Sen bir ölçme-değerlendirme asistanısın. Verilen her sınav sorusunu yalnızca sana verilen öğrenme çıktısı (ÖÇ) kodlarından "
@@ -129,8 +129,8 @@ public sealed class OutcomeSuggestionService(
             var prompt = $"Öğrenme çıktıları:\n{outcomes}\n\nSorular:\n{FormatQuestions(questions)}";
             return new AiJsonRequest(SystemInstruction, prompt, Schema);
         }
-        if (paper.Format != QuestionPaperFormat.Pdf) throw new InvalidOperationException("Soru kağıdından soru metni okunamadı.");
-        var pdfPrompt = $"Öğrenme çıktıları:\n{outcomes}\n\nEkli PDF bir sınav soru kâğıdıdır. Kâğıttaki her soruyu numarasıyla oku ve eşle.";
+        if (paper.Format != QuestionPaperFormat.Pdf) throw new InvalidOperationException("Sınav kağıdından soru metni okunamadı.");
+        var pdfPrompt = $"Öğrenme çıktıları:\n{outcomes}\n\nEkli PDF bir sınav kağıdıdır. Kağıttaki her soruyu numarasıyla oku ve eşle.";
         return new AiJsonRequest(SystemInstruction, pdfPrompt, Schema, new AiAttachment(paper.Content, "application/pdf"));
     }
 

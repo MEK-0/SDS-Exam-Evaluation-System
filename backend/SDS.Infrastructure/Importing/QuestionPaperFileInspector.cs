@@ -18,8 +18,8 @@ public static class QuestionPaperFileInspector
 
     public static QuestionPaperFormat Inspect(byte[] content, string fileName)
     {
-        if (content.Length == 0) throw new ArgumentException("Soru dosyası boş bırakılamaz.");
-        if (content.Length > MaximumFileSize) throw new ArgumentException("Soru dosyası boyutu 10 MB sınırını aşamaz.");
+        if (content.Length == 0) throw new ArgumentException("Sınav kağıdı boş bırakılamaz.");
+        if (content.Length > MaximumFileSize) throw new ArgumentException("Sınav kağıdı boyutu 10 MB sınırını aşamaz.");
         var extension = Path.GetExtension(fileName);
         if (string.Equals(extension, ".pdf", StringComparison.OrdinalIgnoreCase))
         {
@@ -28,7 +28,7 @@ public static class QuestionPaperFileInspector
             return QuestionPaperFormat.Pdf;
         }
 
-        if (!string.Equals(extension, ".docx", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Soru dosyası yalnızca .pdf veya .docx uzantılı olabilir.");
+        if (!string.Equals(extension, ".docx", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Sınav kağıdı yalnızca .pdf veya .docx uzantılı olabilir.");
         if (IsCompoundFile(content) && content.AsSpan().IndexOf(Encoding.Unicode.GetBytes("EncryptedPackage")) >= 0) return QuestionPaperFormat.Docx;
         if (!content.AsSpan().StartsWith("PK\u0003\u0004"u8)) throw new ArgumentException("Dosya içeriği Word (.docx) biçiminde değil.");
         var violation = AuditArchive(content).Violation;

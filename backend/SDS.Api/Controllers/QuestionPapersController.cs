@@ -13,7 +13,7 @@ namespace SDS.Api.Controllers;
 public sealed class QuestionPapersController(IQuestionPaperService questionPaperService) : ControllerBase
 {
     private const string ExamNotFoundMessage = "Sınav bulunamadı veya erişim yetkiniz yok.";
-    private const string PaperNotFoundMessage = "Soru dosyası bulunamadı veya erişim yetkiniz yok.";
+    private const string PaperNotFoundMessage = "Sınav kağıdı bulunamadı veya erişim yetkiniz yok.";
 
     [HttpPost("exams/{examId:guid}/question-papers")]
     [AuditedMutation]
@@ -21,11 +21,11 @@ public sealed class QuestionPapersController(IQuestionPaperService questionPaper
     [RequestSizeLimit(11 * 1024 * 1024)]
     public async Task<ActionResult<ApiResponse<QuestionPaperPreviewResponse>>> Upload(Guid examId, IFormFile? file, CancellationToken cancellationToken)
     {
-        if (file is null) throw new ArgumentException("Soru dosyası boş bırakılamaz.");
+        if (file is null) throw new ArgumentException("Sınav kağıdı boş bırakılamaz.");
         await using var stream = file.OpenReadStream();
         var response = await questionPaperService.UploadAsync(examId, stream, file.FileName, cancellationToken);
         if (response is null) return NotFound(ApiResponse<QuestionPaperPreviewResponse>.Fail(ExamNotFoundMessage));
-        var message = response.Result.Parsed ? "Soru dosyası yüklendi. Sonuçları kontrol edip onaylayın." : "Soru dosyası yüklendi ancak ayrıştırılamadı.";
+        var message = response.Result.Parsed ? "Sınav kağıdı yüklendi. Sonuçları kontrol edip onaylayın." : "Sınav kağıdı yüklendi ancak ayrıştırılamadı.";
         return Ok(ApiResponse<QuestionPaperPreviewResponse>.Ok(response, message));
     }
 

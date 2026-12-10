@@ -19,8 +19,8 @@ export interface PaperQuestionDraft {
 
 export function describeFileError(file: File): string | null {
   const name = file.name.toLowerCase();
-  if (!name.endsWith('.pdf') && !name.endsWith('.docx')) return 'Soru dosyası yalnızca .pdf veya .docx uzantılı olabilir.';
-  return file.size > maximumPaperSize ? 'Soru dosyası boyutu 10 MB sınırını aşamaz.' : null;
+  if (!name.endsWith('.pdf') && !name.endsWith('.docx')) return 'Sınav kağıdı yalnızca .pdf veya .docx uzantılı olabilir.';
+  return file.size > maximumPaperSize ? 'Sınav kağıdı boyutu 10 MB sınırını aşamaz.' : null;
 }
 
 export function toDrafts(parsed: ParsedPaperQuestion[], approved: ApprovedQuestion[] | null): PaperQuestionDraft[] {
@@ -89,10 +89,10 @@ export function describePaperFill(
   const missing = numbers.filter(number => !find(number));
   const extra = approval.questions.filter(item => !numbers.includes(item.number)).map(item => item.number);
   const messages = [
-    `Kitapçık ${booklet.bookletCode}: soru dosyasının ${approval.versionNo}. sürümünden ${filled.length} cevap dolduruldu. Kaydet düğmesine basmadan cevap anahtarı değişmez.`,
+    `Kitapçık ${booklet.bookletCode}: sınav kağıdının ${approval.versionNo}. sürümünden ${filled.length} cevap dolduruldu. Kaydet düğmesine basmadan cevap anahtarı değişmez.`,
   ];
   if (empty.length > 0) messages.push(`Cevabı boş bırakılan sorular: ${empty.join(', ')}.`);
-  if (missing.length > 0) messages.push(`Soru dosyasında bulunmadığı için değiştirilmeyen sorular: ${missing.join(', ')}.`);
+  if (missing.length > 0) messages.push(`Sınav kağıdında bulunmadığı için değiştirilmeyen sorular: ${missing.join(', ')}.`);
   if (extra.length > 0) messages.push(`Kitapçıkta karşılığı olmadığı için aktarılmayan sorular: ${extra.join(', ')}.`);
   if (options.dynamicScoring) {
     messages.push('Puanlar dinamik dağıtıldığı için soru puanları aktarılmadı.');

@@ -125,6 +125,21 @@ describe('NewExamPage optik şablon seçimi', () => {
     expect(JSON.stringify(args)).not.toContain('studentNumberStart');
   });
 
+  it('SK1_ExamPaperSectionSitsInsideCardBetweenTemplatePickerAndUploadButton', async () => {
+    renderPage();
+    const template = await picker();
+    const paper = await screen.findByRole('button', { name: 'Sınav Kağıdı (isteğe bağlı)' });
+    const upload = await screen.findByRole('button', { name: 'Dosyaları Yükle' });
+    const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(template, paper)).toBe(true);
+    expect(follows(paper, upload)).toBe(true);
+    const card = upload.closest('.p-5');
+    expect(card).not.toBeNull();
+    expect(card?.contains(paper)).toBe(true);
+    expect(paper.closest('section')?.parentElement?.closest('.p-5')).toBe(card);
+    expect(screen.queryByText('Soru Dosyası (isteğe bağlı)')).not.toBeInTheDocument();
+  });
+
   it('T2_05_AC6_TemplatePickerRequestsOnlyCourseTemplates', async () => {
     renderPage();
     await picker();
