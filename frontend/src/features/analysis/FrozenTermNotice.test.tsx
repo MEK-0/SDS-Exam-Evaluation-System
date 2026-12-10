@@ -30,7 +30,7 @@ const course: Course = {
   outcomeSetVersionId: null,
   canEdit: true,
   canManageStaff: true,
-  canManageResponsibles: false,
+  canManageResponsibles: false, reportStatus: 'Draft', canSubmitReport: false, canWithdrawReport: false, reportRevisionNote: null, reportSubmittedAt: null, reportLocked: false,
 };
 
 function organization(status: TermStatus): Organization {

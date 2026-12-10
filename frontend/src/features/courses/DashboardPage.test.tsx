@@ -17,7 +17,7 @@ vi.mock('../../services/catalogApi', () => ({ getCatalogCourses: vi.fn().mockRes
 vi.mock('../../services/adminApi', () => ({ getManagedUsers: vi.fn().mockResolvedValue([]) }));
 
 function course(id: string, code: string, name: string, yearId: string): Course {
-  return { id, code, name, academicYearId: yearId, academicYear: yearId, instructorCount: 1, examCount: 0, termEvaluationAvailable: false, departmentId: DEPARTMENT_ID, department: 'Bilgisayar', termId: `t-${yearId}`, term: `${yearId} Güz`, termSeason: 'Fall', catalogCourseId: 'cc1', outcomeSetVersionId: null, canEdit: true, canManageStaff: true, canManageResponsibles: false };
+  return { id, code, name, academicYearId: yearId, academicYear: yearId, instructorCount: 1, examCount: 0, termEvaluationAvailable: false, departmentId: DEPARTMENT_ID, department: 'Bilgisayar', termId: `t-${yearId}`, term: `${yearId} Güz`, termSeason: 'Fall', catalogCourseId: 'cc1', outcomeSetVersionId: null, canEdit: true, canManageStaff: true, canManageResponsibles: false, reportStatus: 'Draft', canSubmitReport: false, canWithdrawReport: false, reportRevisionNote: null, reportSubmittedAt: null, reportLocked: false };
 }
 
 const organization: Organization = {

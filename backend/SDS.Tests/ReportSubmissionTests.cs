@@ -349,6 +349,7 @@ public sealed class ReportSubmissionTests
         var draft = (await CoursesFor(setup.Responsible).GetCourseAsync(setup.Fixture.CourseId, default))!;
         Assert.True(draft.CanSubmitReport);
         Assert.False(draft.CanWithdrawReport);
+        Assert.False(draft.ReportLocked);
         Assert.True(draft.CanEdit);
         Assert.False((await CoursesFor(setup.Assistant).GetCourseAsync(setup.Fixture.CourseId, default))!.CanSubmitReport);
 
@@ -358,6 +359,8 @@ public sealed class ReportSubmissionTests
         Assert.False(sent.CanSubmitReport);
         Assert.True(sent.CanWithdrawReport);
         Assert.False(sent.CanEdit);
+        Assert.True(sent.ReportLocked);
+        Assert.False((await CoursesFor(setup.Head).GetCourseAsync(setup.Fixture.CourseId, default))!.ReportLocked);
         Assert.NotNull(sent.ReportSubmittedAt);
 
         await Submissions(setup, setup.Head).RequestRevisionAsync(setup.Fixture.CourseId, new RequestReportRevisionRequest { Note = "Eksik özet" }, default);

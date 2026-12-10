@@ -2,11 +2,12 @@
 import { BookOpen, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { canAccessManagement, canCreateCourse } from '../../app/permissions';
+import { canAccessManagement, canCreateCourse, isDepartmentHead } from '../../app/permissions';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { useAcademicYears, useCourses } from '../../hooks/useCourses';
+import { usePendingReviewCount } from '../../hooks/useReportSubmission';
 import { useOrganization } from '../../hooks/useOrganization';
 import { authStore } from '../../services/authStore';
 import { NewCourseModal } from './NewCourseModal';
@@ -20,6 +21,7 @@ export function DashboardPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const user = authStore.getUser();
   const organization = useOrganization(canAccessManagement(user));
+  const pending = usePendingReviewCount(isDepartmentHead(user));
   const creatableDepartments = (organization.data?.faculties ?? []).flatMap(faculty => faculty.departments
     .filter(department => canCreateCourse(user, department))
     .map(department => ({ id: department.id, name: department.name, terms: openTermOptions(faculty) })));
@@ -53,6 +55,12 @@ export function DashboardPage() {
 
   return (
     <div className="grid gap-6">
+      {isDepartmentHead(user) && pending.data ? (
+        <Link to="/bolum-degerlendirmesi?durum=Submitted" data-testid="pending-review" className="flex items-center justify-between rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-900 hover:border-sky-400">
+          <span>İnceleme bekleyen rapor: {pending.data.count}</span>
+          <span className="text-xs font-medium text-sky-700">Bölüm Değerlendirmesi sayfasına git</span>
+        </Link>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="academic-year" className="text-sm font-semibold text-slate-600">Akademik Yıl:</label>
         <select id="academic-year" className="h-11 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3 text-sm" value={selectedYearId} onChange={event => setChosenYearId(event.target.value)}>

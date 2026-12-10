@@ -103,6 +103,7 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
         return response with
         {
             CanEdit = response.CanEdit && !locked,
+            ReportLocked = response.CanEdit && locked,
             ReportStatus = status,
             ReportSubmittedAt = submission?.SubmittedAt,
             ReportRevisionNote = status == ReportSubmissionStatus.RevisionRequested ? submission?.RevisionNote : null,

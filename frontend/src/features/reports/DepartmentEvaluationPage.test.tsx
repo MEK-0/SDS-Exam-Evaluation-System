@@ -40,8 +40,8 @@ const evaluation: DepartmentEvaluation = {
   termId: 't1',
   termName: '2026-2027 Güz',
   courses: [
-    { courseId: 'c1', courseCode: 'DER101', courseName: 'Hazır Ders', instructors: ['Öğretim Elemanı Bir'], completedExamCount: 2, termEvaluationAvailable: true, isFrozen: false, weightedAverage: 68.5, successRate: 80, status: 'Tamamlandı' },
-    { courseId: 'c2', courseCode: 'DER202', courseName: 'Eksik Ders', instructors: [], completedExamCount: 1, termEvaluationAvailable: false, isFrozen: false, weightedAverage: null, successRate: null, status: 'Eksik: Vize, Final' },
+    { courseId: 'c1', courseCode: 'DER101', courseName: 'Hazır Ders', instructors: ['Öğretim Elemanı Bir'], completedExamCount: 2, termEvaluationAvailable: true, isFrozen: false, weightedAverage: 68.5, successRate: 80, status: 'Tamamlandı', reportStatus: 'Submitted', submittedAt: '2026-12-01T10:00:00Z', canReview: true },
+    { courseId: 'c2', courseCode: 'DER202', courseName: 'Eksik Ders', instructors: [], completedExamCount: 1, termEvaluationAvailable: false, isFrozen: false, weightedAverage: null, successRate: null, status: 'Eksik: Vize, Final', reportStatus: 'Draft', submittedAt: null, canReview: true },
   ],
 };
 

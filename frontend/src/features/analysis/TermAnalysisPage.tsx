@@ -6,7 +6,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { LoadingState } from '../../components/ui/State';
+import { useCourse } from '../../hooks/useCourses';
 import { useTermAnalysis } from '../../hooks/useExams';
+import { ReportSubmissionPanel } from '../reports/ReportSubmissionPanel';
 import { formatWeight } from '../courses/assessmentPlan';
 import { formatNumber, formatPercent } from './formatNumber';
 import { FrozenTermNotice } from './FrozenTermNotice';
@@ -20,6 +22,7 @@ export function TermAnalysisPage() {
   const { courseId = '' } = useParams();
   const navigate = useNavigate();
   const query = useTermAnalysis(courseId);
+  const { data: course } = useCourse(courseId);
   const [search, setSearch] = useState('');
   const [letter, setLetter] = useState('Tümü');
   const rows = useMemo(
@@ -70,6 +73,7 @@ export function TermAnalysisPage() {
           <ReportDownloads target="term" id={courseId} />
         </div>
       </div>
+      {course ? <ReportSubmissionPanel course={course} /> : null}
       <CourseReportLinks courseId={courseId} />
       <FrozenTermNotice courseId={courseId} isFrozen={query.data.isFrozen} freezeNotice={query.data.freezeNotice} />
       {query.data.outcomeNotice && <p role="note" className="rounded-lg border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">{query.data.outcomeNotice.message}</p>}
