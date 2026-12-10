@@ -279,7 +279,7 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
 
     private static string NameOf(Guid? userId, IReadOnlyDictionary<Guid, string> names) => userId.HasValue && names.TryGetValue(userId.Value, out var name) ? name : string.Empty;
 
-    private static QuestionPaperResponse ToResponse(PaperSummary item, IReadOnlyDictionary<Guid, string> names, IReadOnlyCollection<string> codes) => new(item.Id, item.VersionNo, item.FileName, item.Format, item.SizeBytes, item.IsParseable, item.ParseError, item.UploadedAt, NameOf(item.UploadedByUserId, names), QuestionPaperBooklets.Resolve(item.BookletCode, codes));
+    private static QuestionPaperResponse ToResponse(PaperSummary item, IReadOnlyDictionary<Guid, string> names, IReadOnlyCollection<string> codes) => new(item.Id, item.VersionNo, item.FileName, item.Format, item.SizeBytes, item.IsParseable, item.ParseError, item.UploadedAt, NameOf(item.UploadedByUserId, names), codes.Count > 1 ? QuestionPaperBooklets.Resolve(item.BookletCode, codes) : null);
 
     private static QuestionPaperApprovalResponse ToApprovalResponse(ApprovalSummary item, IReadOnlyDictionary<Guid, string> names) => new(item.Id, item.PaperId, item.VersionNo, item.ApprovedAt, NameOf(item.ApprovedByUserId, names), JsonSerializer.Deserialize<List<ApprovedQuestion>>(item.QuestionsJson, ContentOptions) ?? [], item.Source, item.AiModel, item.BookletCode);
 
