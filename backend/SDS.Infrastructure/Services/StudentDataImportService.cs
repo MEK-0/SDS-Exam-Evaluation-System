@@ -242,6 +242,7 @@ public sealed class StudentDataImportService(SdsDbContext dbContext, IAccessPoli
     {
         var exam = await dbContext.Exams.AsNoTracking().SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, exam.CourseId, cancellationToken);
         return await dbContext.ExamImports.AsNoTracking().Include(item => item.OpticalExamRecords).Include(item => item.ImportedStudents).Include(item => item.ValidationIssues).SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
     }
 

@@ -79,6 +79,12 @@ internal sealed class AccessFixture : IAsyncDisposable
         return fixture;
     }
 
+    public async Task SubmitReportAsync()
+    {
+        Context.CourseReportSubmissions.Add(new CourseReportSubmission { Id = Guid.NewGuid(), CourseId = CourseId, Status = ReportSubmissionStatus.Submitted, SubmittedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        await Context.SaveChangesAsync();
+    }
+
     public async Task<User> AddUserAsync(string name, Guid? departmentId)
     {
         var user = new User { Id = Guid.NewGuid(), Username = name + "@sds.local", DisplayName = name, PasswordHash = "x", DepartmentId = departmentId, CreatedAt = DateTime.UtcNow };

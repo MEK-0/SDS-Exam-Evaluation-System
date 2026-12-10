@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using SDS.Application.ExamCommentary;
 using SDS.Application.AiSuggestions;
 using SDS.Application.QuestionPapers;
+using SDS.Application.ReportSubmissions;
 using SDS.Application.SystemAdministration;
 using System;
 using System.Collections.Generic;
@@ -76,6 +77,28 @@ internal static class AuditScenarios
             await AssignTemplateToOwnFacultyAsync(host);
             await host.Service<IOpticalTemplateService>().SetDefaultAsync(host.Fixture.TemplateId, default);
             await host.ActAsync(() => host.Controller<AdminController>().UpdateOpticalSettings(new UpdateOpticalSystemSettingsRequest { StudentNumberStart = 0, StudentNumberLength = 9, BookletTypeStart = 9, BookletTypeLength = 1, AnswersStart = 10, AnswersLength = 25, EncodingName = "utf-8" }, default));
+        },
+        ["ReportSubmissionsController.Submit"] = async host =>
+        {
+            await host.PrepareSubmittableAsync();
+            await host.ActAsync(() => host.Controller<ReportSubmissionsController>().Submit(host.Fixture.CourseId, default));
+        },
+        ["ReportSubmissionsController.Withdraw"] = async host =>
+        {
+            await host.Fixture.SubmitReportAsync();
+            await host.ActAsync(() => host.Controller<ReportSubmissionsController>().Withdraw(host.Fixture.CourseId, default));
+        },
+        ["ReportSubmissionsController.RequestRevision"] = async host =>
+        {
+            await host.Fixture.SubmitReportAsync();
+            host.As(AccessRole.OwnDepartmentHead);
+            await host.ActAsync(() => host.Controller<ReportSubmissionsController>().RequestRevision(host.Fixture.CourseId, new RequestReportRevisionRequest { Note = Reason }, default));
+        },
+        ["ReportSubmissionsController.Accept"] = async host =>
+        {
+            await host.Fixture.SubmitReportAsync();
+            host.As(AccessRole.OwnDepartmentHead);
+            await host.ActAsync(() => host.Controller<ReportSubmissionsController>().Accept(host.Fixture.CourseId, default));
         },
         ["CourseFileController.SaveEvaluation"] = host => host.ActAsync(() => host.Controller<CourseFileController>().SaveEvaluation(host.Fixture.CourseId, new SaveCourseEvaluationRequest { Evaluation = "Dönem verimli geçti", Measures = "Ek uygulama saati" }, default)),
         ["AuditController.Undo"] = async host =>

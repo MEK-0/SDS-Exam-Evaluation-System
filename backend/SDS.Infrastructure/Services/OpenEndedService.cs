@@ -244,6 +244,7 @@ public sealed partial class OpenEndedService(SdsDbContext dbContext, ICurrentUse
         var allowed = edit
             ? await accessPolicy.CanEditCourseAsync(exam.CourseId, cancellationToken)
             : await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken);
+        if (allowed && !edit) await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, exam.CourseId, cancellationToken);
         return allowed ? exam : null;
     }
 

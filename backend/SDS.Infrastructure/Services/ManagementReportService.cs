@@ -16,7 +16,12 @@ public sealed class ManagementReportService(SdsDbContext dbContext, IAccessPolic
 
     private readonly IGradingPolicyReader policies = policyReader ?? new GradingPolicyReader(dbContext);
 
-    public async Task<DepartmentReportResponse?> GetDepartmentAsync(Guid departmentId, Guid termId, CancellationToken cancellationToken)
+    public Task<DepartmentReportResponse?> GetDepartmentAsync(Guid departmentId, Guid termId, CancellationToken cancellationToken)
+    {
+        return GetDepartmentAsync(departmentId, termId, true, cancellationToken);
+    }
+
+    public async Task<DepartmentReportResponse?> GetDepartmentAsync(Guid departmentId, Guid termId, bool submittedOnly, CancellationToken cancellationToken)
     {
         var department = await dbContext.Departments.AsNoTracking()
             .Include(item => item.Faculty)
@@ -26,7 +31,8 @@ public sealed class ManagementReportService(SdsDbContext dbContext, IAccessPolic
         if (!scope.HeadDepartmentIds.Contains(departmentId) && !scope.DeanFacultyIds.Contains(department.FacultyId)) return null;
         var term = await LoadTermAsync(termId, cancellationToken);
         if (term is null) return null;
-        var courses = await ReadCoursesAsync(departmentId, term, cancellationToken);
+        var selection = await ReadCoursesAsync(departmentId, term, submittedOnly, cancellationToken);
+        var courses = selection.Sources;
         return new DepartmentReportResponse(
             department.Id,
             department.Name,
@@ -35,7 +41,9 @@ public sealed class ManagementReportService(SdsDbContext dbContext, IAccessPolic
             TermName(term),
             term.Status,
             courses.Select(item => item.Line).ToList(),
-            ManagementReportCalculator.Totals(courses));
+            ManagementReportCalculator.Totals(courses),
+            selection.Submitted,
+            selection.Total);
     }
 
     public async Task<ReportFile?> ExportDepartmentAsync(Guid departmentId, Guid termId, ReportFormat format, CancellationToken cancellationToken)
@@ -58,13 +66,17 @@ public sealed class ManagementReportService(SdsDbContext dbContext, IAccessPolic
         var departments = await dbContext.Departments.AsNoTracking().Where(item => item.FacultyId == facultyId).ToListAsync(cancellationToken);
         var lines = new List<DepartmentSummaryLine>();
         var all = new List<CourseSummarySource>();
+        var submitted = 0;
+        var total = 0;
         foreach (var department in departments.OrderBy(item => item.Name, StringComparer.CurrentCulture))
         {
-            var courses = await ReadCoursesAsync(department.Id, term, cancellationToken);
-            all.AddRange(courses);
-            lines.Add(new DepartmentSummaryLine(department.Id, department.Name, ManagementReportCalculator.Totals(courses)));
+            var selection = await ReadCoursesAsync(department.Id, term, true, cancellationToken);
+            all.AddRange(selection.Sources);
+            submitted += selection.Submitted;
+            total += selection.Total;
+            lines.Add(new DepartmentSummaryLine(department.Id, department.Name, ManagementReportCalculator.Totals(selection.Sources)));
         }
-        return new FacultyReportResponse(faculty.Id, faculty.Name, term.Id, TermName(term), term.Status, lines, ManagementReportCalculator.Totals(all));
+        return new FacultyReportResponse(faculty.Id, faculty.Name, term.Id, TermName(term), term.Status, lines, ManagementReportCalculator.Totals(all), submitted, total);
     }
 
     public async Task<ReportFile?> ExportFacultyAsync(Guid facultyId, Guid termId, ReportFormat format, CancellationToken cancellationToken)
@@ -85,15 +97,21 @@ public sealed class ManagementReportService(SdsDbContext dbContext, IAccessPolic
             .SingleOrDefaultAsync(item => item.Id == termId, cancellationToken);
     }
 
-    private async Task<List<CourseSummarySource>> ReadCoursesAsync(Guid departmentId, Term term, CancellationToken cancellationToken)
+    private async Task<CourseSelection> ReadCoursesAsync(Guid departmentId, Term term, bool submittedOnly, CancellationToken cancellationToken)
     {
         var courses = await dbContext.Courses.AsNoTracking()
             .Where(item => item.DepartmentId == departmentId && item.TermId == term.Id)
             .Select(item => new { item.Id, item.Code, item.Name })
             .ToListAsync(cancellationToken);
+        var ids = courses.Select(item => item.Id).ToList();
+        var submittedIds = (await dbContext.CourseReportSubmissions.AsNoTracking()
+            .Where(item => ids.Contains(item.CourseId) && (item.Status == ReportSubmissionStatus.Submitted || item.Status == ReportSubmissionStatus.Accepted))
+            .Select(item => item.CourseId)
+            .ToListAsync(cancellationToken)).ToHashSet();
         var sources = new List<CourseSummarySource>();
         foreach (var course in courses.OrderBy(item => item.Code, StringComparer.Ordinal))
         {
+            if (submittedOnly && !submittedIds.Contains(course.Id)) continue;
             var reading = await new TermReportReader(dbContext, policies).ReadAsync(course.Id, cancellationToken)
                 ?? throw new InvalidOperationException("Dönem verisi okunurken ders bulunamadı.");
             var report = reading.Response;
@@ -119,8 +137,10 @@ public sealed class ManagementReportService(SdsDbContext dbContext, IAccessPolic
             var scores = report?.Students.Where(item => item.WeightedScore.HasValue).Select(item => item.WeightedScore!.Value).ToList() ?? [];
             sources.Add(new CourseSummarySource(line, scores));
         }
-        return sources;
+        return new CourseSelection(sources, submittedIds.Count, courses.Count);
     }
+
+    private sealed record CourseSelection(List<CourseSummarySource> Sources, int Submitted, int Total);
 
     private async Task<IReadOnlyList<ExamType>> ReadIncompleteComponentsAsync(Guid courseId, TermStatus status, CancellationToken cancellationToken)
     {

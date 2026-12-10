@@ -67,6 +67,7 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
     {
         var exam = await dbContext.Exams.AsNoTracking().Include(item => item.Course).SingleOrDefaultAsync(item => item.Id == examId, cancellationToken);
         if (exam is null || !await accessPolicy.CanReadCourseAsync(exam.CourseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, exam.CourseId, cancellationToken);
         return await LoadDataAsync(exam, cancellationToken);
     }
 

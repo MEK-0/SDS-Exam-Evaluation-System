@@ -88,7 +88,24 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
         await EnsureDeanAsync(cancellationToken);
         if (!await dbContext.Terms.AnyAsync(item => item.Id == termId, cancellationToken)) return null;
         await EnsureDeanOverTermAsync(termId, cancellationToken);
-        return new TermClosePreviewResponse(termId, await freezer.FindIncompleteAsync(termId, cancellationToken));
+        return new TermClosePreviewResponse(termId, await freezer.FindIncompleteAsync(termId, cancellationToken), await FindUnsubmittedAsync(termId, cancellationToken));
+    }
+
+    private async Task<IReadOnlyCollection<UnsubmittedCourseResponse>> FindUnsubmittedAsync(Guid termId, CancellationToken cancellationToken)
+    {
+        var courses = await dbContext.Courses.AsNoTracking()
+            .Where(item => item.TermId == termId)
+            .OrderBy(item => item.Code)
+            .Select(item => new { item.Id, item.Code, item.Name, DepartmentName = item.Department.Name })
+            .ToListAsync(cancellationToken);
+        var ids = courses.Select(item => item.Id).ToList();
+        var statuses = await dbContext.CourseReportSubmissions.AsNoTracking()
+            .Where(item => ids.Contains(item.CourseId))
+            .ToDictionaryAsync(item => item.CourseId, item => item.Status, cancellationToken);
+        return courses
+            .Select(item => new UnsubmittedCourseResponse(item.Id, item.Code, item.Name, item.DepartmentName, statuses.GetValueOrDefault(item.Id, ReportSubmissionStatus.Draft)))
+            .Where(item => item.ReportStatus is ReportSubmissionStatus.Draft or ReportSubmissionStatus.RevisionRequested)
+            .ToList();
     }
 
     public async Task<TermNode?> ChangeTermStatusAsync(Guid termId, ChangeTermStatusRequest request, CancellationToken cancellationToken)

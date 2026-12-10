@@ -25,6 +25,7 @@ public sealed class CourseReportService(SdsDbContext dbContext, IAccessPolicy ac
     public async Task<IReadOnlyList<ReportStudentOption>?> GetStudentsAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, courseId, cancellationToken);
         var names = await ReadStudentNamesAsync(courseId, cancellationToken);
         return names
             .OrderBy(item => item.Key, StringComparer.Ordinal)
@@ -35,6 +36,7 @@ public sealed class CourseReportService(SdsDbContext dbContext, IAccessPolicy ac
     public async Task<StudentReportResponse?> GetStudentAsync(Guid courseId, string studentNumber, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, courseId, cancellationToken);
         var number = (studentNumber ?? string.Empty).Trim();
         var names = await ReadStudentNamesAsync(courseId, cancellationToken);
         if (!names.TryGetValue(number, out var name)) return null;
@@ -97,6 +99,7 @@ public sealed class CourseReportService(SdsDbContext dbContext, IAccessPolicy ac
     public async Task<CourseOutcomeReportResponse?> GetOutcomesAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, courseId, cancellationToken);
         var reader = Reader;
         var course = await reader.ReadHeadingAsync(courseId, cancellationToken);
         var readings = await reader.ReadCompletedExamsAsync(courseId, cancellationToken);
@@ -119,6 +122,7 @@ public sealed class CourseReportService(SdsDbContext dbContext, IAccessPolicy ac
             .Select(item => (Guid?)item.CourseId)
             .SingleOrDefaultAsync(cancellationToken);
         if (courseId is null || !await accessPolicy.CanReadCourseAsync(courseId.Value, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, courseId.Value, cancellationToken);
         var course = await Reader.ReadHeadingAsync(courseId.Value, cancellationToken);
         var reading = await Analysis.ReadWithoutAccessCheckAsync(examId, cancellationToken);
         return CourseReportReader.BuildSamplePapers(course, reading);

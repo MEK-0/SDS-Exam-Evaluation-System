@@ -97,6 +97,11 @@ public static class AuditActions
     public const string TermCommentarySaved = "TermCommentarySaved";
     public const string DepartmentEvaluationExported = "DepartmentEvaluationExported";
     public const string CourseTermEvaluationExported = "CourseTermEvaluationExported";
+    public const string ReportSubmitted = "ReportSubmitted";
+    public const string ReportWithdrawn = "ReportWithdrawn";
+    public const string ReportRevisionRequested = "ReportRevisionRequested";
+    public const string ReportAcceptanceReopened = "ReportAcceptanceReopened";
+    public const string ReportAccepted = "ReportAccepted";
     public const string SystemAdminGranted = "SystemAdminGranted";
     public const string PasswordResetBySystem = "PasswordResetBySystem";
     public const string AiSettingsTested = "AiSettingsTested";

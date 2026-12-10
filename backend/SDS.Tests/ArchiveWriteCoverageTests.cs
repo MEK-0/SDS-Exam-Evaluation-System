@@ -24,6 +24,7 @@ using SDS.Application.Matching;
 using SDS.Application.OpenEnded;
 using SDS.Application.OpticalTemplates;
 using SDS.Application.QuestionPapers;
+using SDS.Application.ReportSubmissions;
 using SDS.Application.Reports;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
@@ -268,6 +269,28 @@ public sealed class ArchiveWriteCoverageTests
             import.OpticalFileName = string.Empty;
             await host.Context.SaveChangesAsync();
             return () => Run(host.Controller<OpticalTemplatesController>().BindToExam(host.Fixture.ExamId, new BindExamTemplateRequest { TemplateId = other.Id }, default));
+        },
+        ["ReportSubmissionsController.Submit"] = async host =>
+        {
+            await host.PrepareSubmittableAsync();
+            return () => Run(host.Controller<ReportSubmissionsController>().Submit(host.Fixture.CourseId, default));
+        },
+        ["ReportSubmissionsController.Withdraw"] = async host =>
+        {
+            await host.Fixture.SubmitReportAsync();
+            return () => Run(host.Controller<ReportSubmissionsController>().Withdraw(host.Fixture.CourseId, default));
+        },
+        ["ReportSubmissionsController.RequestRevision"] = async host =>
+        {
+            await host.Fixture.SubmitReportAsync();
+            host.As(AccessRole.OwnDepartmentHead);
+            return () => Run(host.Controller<ReportSubmissionsController>().RequestRevision(host.Fixture.CourseId, new RequestReportRevisionRequest { Note = Reason }, default));
+        },
+        ["ReportSubmissionsController.Accept"] = async host =>
+        {
+            await host.Fixture.SubmitReportAsync();
+            host.As(AccessRole.OwnDepartmentHead);
+            return () => Run(host.Controller<ReportSubmissionsController>().Accept(host.Fixture.CourseId, default));
         },
         ["CourseFileController.SaveEvaluation"] = host => Ready(() => Run(host.Controller<CourseFileController>().SaveEvaluation(host.Fixture.CourseId, new SaveCourseEvaluationRequest { Measures = "Ek uygulama saati" }, default))),
         ["CoursesController.SaveAssessmentPlan"] = host => Ready(() => Run(host.Controller<CoursesController>().SaveAssessmentPlan(host.Fixture.CourseId, new SaveAssessmentPlanRequest { MidtermWeight = 30, FinalWeight = 70, Reason = Reason }, default))),

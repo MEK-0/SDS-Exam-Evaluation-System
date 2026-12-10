@@ -24,6 +24,7 @@ public sealed class CourseFileService(SdsDbContext dbContext, IAccessPolicy acce
     public async Task<CourseEvaluationResponse?> GetEvaluationAsync(Guid courseId, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, courseId, cancellationToken);
         return await BuildEvaluationAsync(courseId, cancellationToken);
     }
 
@@ -32,6 +33,7 @@ public sealed class CourseFileService(SdsDbContext dbContext, IAccessPolicy acce
         if (!await accessPolicy.CanEditCourseAsync(courseId, cancellationToken)) return null;
         var course = await Reader.ReadHeadingAsync(courseId, cancellationToken);
         if (course.TermStatus != TermStatus.Open) throw new InvalidOperationException(LockedMessage);
+        await TermWriteGuard.EnsureReportEditableAsync(dbContext, courseId, cancellationToken);
         var evaluation = Normalize(request.Evaluation, "Ders değerlendirmesi");
         var measures = Normalize(request.Measures, "Alınan önlemler");
         var record = await dbContext.CourseEvaluations.SingleOrDefaultAsync(item => item.CourseId == courseId, cancellationToken);
@@ -55,6 +57,7 @@ public sealed class CourseFileService(SdsDbContext dbContext, IAccessPolicy acce
     public async Task<ReportFile?> ExportAsync(Guid courseId, ReportFormat format, bool anonymous, CancellationToken cancellationToken)
     {
         if (!await accessPolicy.CanReadCourseAsync(courseId, cancellationToken)) return null;
+        await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, courseId, cancellationToken);
         var reader = Reader;
         var heading = await reader.ReadHeadingAsync(courseId, cancellationToken);
         var readings = await reader.ReadCompletedExamsAsync(courseId, cancellationToken);
@@ -85,7 +88,7 @@ public sealed class CourseFileService(SdsDbContext dbContext, IAccessPolicy acce
         var heading = await Reader.ReadHeadingAsync(courseId, cancellationToken);
         var record = await dbContext.CourseEvaluations.AsNoTracking().SingleOrDefaultAsync(item => item.CourseId == courseId, cancellationToken);
         var isLocked = heading.TermStatus != TermStatus.Open;
-        var canEdit = !isLocked && await accessPolicy.CanEditCourseAsync(courseId, cancellationToken);
+        var canEdit = !isLocked && !await TermWriteGuard.IsReportLockedAsync(dbContext, courseId, cancellationToken) && await accessPolicy.CanEditCourseAsync(courseId, cancellationToken);
         return new CourseEvaluationResponse(
             courseId,
             heading.TermName,

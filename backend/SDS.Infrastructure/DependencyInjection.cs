@@ -15,6 +15,7 @@ using SDS.Application.Exams;
 using SDS.Application.Imports;
 using SDS.Application.QuestionBank;
 using SDS.Application.QuestionPapers;
+using SDS.Application.ReportSubmissions;
 using SDS.Application.Reports;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Matching;
@@ -104,6 +105,7 @@ public static class DependencyInjection
                 : new NoopAiClient(settings.Model);
         });
         services.AddScoped<ICourseFileService, CourseFileService>();
+        services.AddScoped<ICourseReportSubmissionService, CourseReportSubmissionService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<ISystemAdminService, SystemAdminService>();
         services.AddScoped<IOpticalTemplateService, OpticalTemplateService>();

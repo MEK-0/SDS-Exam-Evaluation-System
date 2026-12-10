@@ -210,6 +210,14 @@ internal sealed class AuditScenarioHost : IAsyncDisposable
         await outcomes.CompleteExamAsync(Fixture.ExamId, request, default);
     }
 
+    public async Task PrepareSubmittableAsync()
+    {
+        var exam = await Context.Exams.SingleAsync(item => item.Id == Fixture.ExamId);
+        exam.Status = ExamStatus.Completed;
+        Context.CourseAssessmentPlanVersions.Add(new CourseAssessmentPlanVersion { Id = Guid.NewGuid(), CourseId = Fixture.CourseId, VersionNo = 1, MidtermWeight = 100, Reason = "Test", CreatedAt = DateTime.UtcNow });
+        await Context.SaveChangesAsync();
+    }
+
     public async Task CompleteTermAsync()
     {
         await CompleteScoredExamAsync();

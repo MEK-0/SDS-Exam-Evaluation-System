@@ -19,7 +19,8 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
         var courses = await query.OrderBy(item => item.Code).ToListAsync(cancellationToken);
         var evaluable = await GetEvaluableCourseIdsAsync(courses, cancellationToken);
         var permissions = await accessPolicy.GetCoursePermissionsAsync(courses.Select(item => item.Id).ToList(), cancellationToken);
-        return courses.Select(item => WithPermissions(InfrastructureServiceSupport.ToResponse(item, evaluable.Contains(item.Id)), permissions)).ToList();
+        var submissions = await GetSubmissionsAsync(courses.Select(item => item.Id).ToList(), cancellationToken);
+        return courses.Select(item => WithReport(WithPermissions(InfrastructureServiceSupport.ToResponse(item, evaluable.Contains(item.Id)), permissions), item, submissions)).ToList();
     }
 
     public async Task<CourseResponse?> GetCourseAsync(Guid courseId, CancellationToken cancellationToken)
@@ -80,8 +81,36 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
     {
         var evaluable = await GetEvaluableCourseIdsAsync([course], cancellationToken);
         var permissions = await accessPolicy.GetCoursePermissionsAsync([course.Id], cancellationToken);
-        return WithPermissions(InfrastructureServiceSupport.ToResponse(course, evaluable.Contains(course.Id)), permissions);
+
+        var submissions = await GetSubmissionsAsync([course.Id], cancellationToken);
+        return WithReport(WithPermissions(InfrastructureServiceSupport.ToResponse(course, evaluable.Contains(course.Id)), permissions), course, submissions);
     }
+
+    private async Task<IReadOnlyDictionary<Guid, CourseReportSubmission>> GetSubmissionsAsync(IReadOnlyCollection<Guid> courseIds, CancellationToken cancellationToken)
+    {
+        var ids = courseIds.ToList();
+        return await dbContext.CourseReportSubmissions.AsNoTracking()
+            .Where(item => ids.Contains(item.CourseId))
+            .ToDictionaryAsync(item => item.CourseId, cancellationToken);
+    }
+
+    private static CourseResponse WithReport(CourseResponse response, Course course, IReadOnlyDictionary<Guid, CourseReportSubmission> submissions)
+    {
+        submissions.TryGetValue(course.Id, out var submission);
+        var status = submission?.Status ?? ReportSubmissionStatus.Draft;
+        var locked = status is ReportSubmissionStatus.Submitted or ReportSubmissionStatus.Accepted;
+        var open = course.Term.Status == TermStatus.Open;
+        return response with
+        {
+            CanEdit = response.CanEdit && !locked,
+            ReportStatus = status,
+            ReportSubmittedAt = submission?.SubmittedAt,
+            ReportRevisionNote = status == ReportSubmissionStatus.RevisionRequested ? submission?.RevisionNote : null,
+            CanSubmitReport = open && response.CanManageStaff && status is ReportSubmissionStatus.Draft or ReportSubmissionStatus.RevisionRequested,
+            CanWithdrawReport = open && response.CanManageStaff && status == ReportSubmissionStatus.Submitted
+        };
+    }
+
 
     private static CourseResponse WithPermissions(CourseResponse response, IReadOnlyDictionary<Guid, CoursePermissions> permissions)
     {
