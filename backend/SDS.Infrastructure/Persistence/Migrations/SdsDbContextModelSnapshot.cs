@@ -1690,11 +1690,47 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("QuestionLearningOutcomes");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.QuestionPaperAiParse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("ParsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ParsedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("QuestionPaperVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuestionPaperVersionId")
+                        .IsUnique();
+
+                    b.ToTable("QuestionPaperAiParses");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.QuestionPaperApproval", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AiModel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<DateTime>("ApprovedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1708,6 +1744,13 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Property<string>("QuestionsJson")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("Rule");
 
                     b.HasKey("Id");
 
@@ -2745,6 +2788,17 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.Navigation("ExamQuestion");
 
                     b.Navigation("LearningOutcome");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.QuestionPaperAiParse", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.QuestionPaperVersion", "QuestionPaperVersion")
+                        .WithMany()
+                        .HasForeignKey("QuestionPaperVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("QuestionPaperVersion");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.QuestionPaperApproval", b =>
