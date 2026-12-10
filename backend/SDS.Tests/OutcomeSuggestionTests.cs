@@ -141,7 +141,7 @@ public sealed class OutcomeSuggestionTests
     {
         var setup = await PrepareAsync();
         await using var fixture = setup.Fixture;
-        var closed = new NoopAiClient("gemini-flash-latest");
+        var closed = new NoopAiClient("gemini-2.5-flash");
         var service = Service(fixture, closed);
 
         var status = (await service.GetStatusAsync(fixture.ExamId, default))!;

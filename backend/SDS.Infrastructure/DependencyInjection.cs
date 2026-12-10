@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SDS.Infrastructure.Persistence;
 using SDS.Application.Auth;
 using SDS.Application.Security;
@@ -94,7 +95,7 @@ public static class DependencyInjection
         {
             var settings = provider.GetRequiredService<GeminiSettings>();
             return settings.IsEnabled
-                ? new GeminiAiClient(GeminiHttp.Shared, settings)
+                ? new GeminiAiClient(GeminiHttp.Shared, settings, provider.GetService<ILogger<GeminiAiClient>>())
                 : new NoopAiClient(settings.Model);
         });
         services.AddScoped<ICourseFileService, CourseFileService>();
