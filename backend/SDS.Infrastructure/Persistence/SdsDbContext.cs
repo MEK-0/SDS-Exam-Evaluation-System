@@ -39,6 +39,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<BolognaPreview> BolognaPreviews => Set<BolognaPreview>();
     public DbSet<QuestionLearningOutcome> QuestionLearningOutcomes => Set<QuestionLearningOutcome>();
     public DbSet<BookletQuestionMapping> BookletQuestionMappings => Set<BookletQuestionMapping>();
+    public DbSet<BookletMappingSuggestion> BookletMappingSuggestions => Set<BookletMappingSuggestion>();
     public DbSet<QuestionCancellationSuggestion> QuestionCancellationSuggestions => Set<QuestionCancellationSuggestion>();
     public DbSet<PasswordResetRequest> PasswordResetRequests => Set<PasswordResetRequest>();
     public DbSet<GradingPolicyVersion> GradingPolicyVersions => Set<GradingPolicyVersion>();
@@ -426,6 +427,19 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasOne(item => item.Exam).WithMany(item => item.BookletQuestionMappings).HasForeignKey(item => item.ExamId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.ReferenceBooklet).WithMany(item => item.ReferenceMappings).HasForeignKey(item => item.ReferenceBookletId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(item => item.Booklet).WithMany(item => item.Mappings).HasForeignKey(item => item.BookletId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(item => item.ChoiceMap).HasMaxLength(32);
+        });
+        modelBuilder.Entity<BookletMappingSuggestion>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.ExamId, item.BookletId, item.BookletQuestionNumber }).IsUnique();
+            entity.HasIndex(item => new { item.ExamId, item.BookletId, item.ReferenceQuestionNumber }).IsUnique();
+            entity.Property(item => item.ChoiceMap).HasMaxLength(32);
+            entity.Property(item => item.Source).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(item => item.Confidence).HasPrecision(4, 3);
+            entity.HasOne(item => item.Exam).WithMany().HasForeignKey(item => item.ExamId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.ReferenceBooklet).WithMany().HasForeignKey(item => item.ReferenceBookletId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.Booklet).WithMany().HasForeignKey(item => item.BookletId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<QuestionCancellationSuggestion>(entity =>
         {
@@ -479,6 +493,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
         {
             entity.HasKey(item => item.Id);
             entity.HasIndex(item => new { item.ExamId, item.VersionNo }).IsUnique();
+            entity.Property(item => item.BookletCode).HasMaxLength(16);
             entity.Property(item => item.FileName).HasMaxLength(200).IsRequired();
             entity.Property(item => item.Format).HasConversion<string>().HasMaxLength(16).IsRequired();
             entity.Property(item => item.Content).IsRequired();

@@ -174,6 +174,58 @@ namespace SDS.Infrastructure.Persistence.Migrations
                     b.ToTable("BolognaSnapshots");
                 });
 
+            modelBuilder.Entity("SDS.Domain.Entities.BookletMappingSuggestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BookletId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BookletQuestionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ChoiceMap")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<decimal>("Confidence")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("numeric(4,3)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReferenceBookletId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ReferenceQuestionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookletId");
+
+                    b.HasIndex("ReferenceBookletId");
+
+                    b.HasIndex("ExamId", "BookletId", "BookletQuestionNumber")
+                        .IsUnique();
+
+                    b.HasIndex("ExamId", "BookletId", "ReferenceQuestionNumber")
+                        .IsUnique();
+
+                    b.ToTable("BookletMappingSuggestions");
+                });
+
             modelBuilder.Entity("SDS.Domain.Entities.BookletQuestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -236,6 +288,10 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("BookletQuestionNumber")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ChoiceMap")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<Guid>("ExamId")
                         .HasColumnType("uuid");
@@ -1765,6 +1821,10 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BookletCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<byte[]>("Content")
                         .IsRequired()
                         .HasColumnType("bytea");
@@ -2267,6 +2327,33 @@ namespace SDS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Department");
+                });
+
+            modelBuilder.Entity("SDS.Domain.Entities.BookletMappingSuggestion", b =>
+                {
+                    b.HasOne("SDS.Domain.Entities.ExamBooklet", "Booklet")
+                        .WithMany()
+                        .HasForeignKey("BookletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SDS.Domain.Entities.ExamBooklet", "ReferenceBooklet")
+                        .WithMany()
+                        .HasForeignKey("ReferenceBookletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Booklet");
+
+                    b.Navigation("Exam");
+
+                    b.Navigation("ReferenceBooklet");
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.BookletQuestion", b =>
