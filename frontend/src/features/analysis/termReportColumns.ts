@@ -6,8 +6,11 @@ import { formatNumber } from './formatNumber';
 
 export interface TermColumn {
   header: string;
+  tooltip?: string;
   value: (student: TermStudent) => number | null;
 }
+
+export const EFFECTIVE_EXAM_TOOLTIP = 'Dönem notunda kullanılan sınav notu: bütünlemeye girdiyse bütünleme, girmediyse final.';
 
 const SCORE_OF: Record<ExamType, (student: TermStudent) => number | null> = {
   Midterm: student => student.midtermScore,
@@ -26,7 +29,7 @@ export function buildTermColumns(components: TermComponent[]): TermColumn[] {
     return [
       column,
       { header: 'Büt.', value: SCORE_OF.MakeUp },
-      { header: 'Eff. Sınav', value: (student: TermStudent) => student.effectiveExamScore },
+      { header: 'Geçerli Sınav', tooltip: EFFECTIVE_EXAM_TOOLTIP, value: (student: TermStudent) => student.effectiveExamScore },
     ];
   });
 }

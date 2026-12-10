@@ -66,6 +66,17 @@ describe('TermAnalysisPage', () => {
     expect(screen.getByRole('cell', { name: '78' })).toBeInTheDocument();
   });
 
+  it('R7_EffectiveExamColumnIsTitledGecerliSinavWithTooltip', async () => {
+    vi.mocked(examApi.getTermAnalysis).mockResolvedValue({
+      ...report,
+      components: [{ component: 'Midterm', weight: 40, average: 60 }, { component: 'Final', weight: 60, average: 70 }],
+    });
+    renderPage();
+    const header = await screen.findByRole('columnheader', { name: 'Geçerli Sınav' });
+    expect(header).toHaveAttribute('title', 'Dönem notunda kullanılan sınav notu: bütünlemeye girdiyse bütünleme, girmediyse final.');
+    expect(screen.queryByText('Eff. Sınav')).not.toBeInTheDocument();
+  });
+
   it('IP8_GroupColumnsAppearOnlyWhenReportHasGroups', async () => {
     vi.mocked(examApi.getTermAnalysis).mockResolvedValue({
       ...report,

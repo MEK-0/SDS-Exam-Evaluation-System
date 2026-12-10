@@ -142,7 +142,15 @@ export function TermAnalysisPage() {
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="bg-amber-50 text-slate-700">
               <tr>
-                {['Öğrenci No', 'Ad Soyad', ...columns.map(column => column.header), 'Ağ. Ort.', 'Harf'].map(item => <th key={item} className="px-4 py-3">{item}</th>)}
+                {[
+                  { header: 'Öğrenci No' },
+                  { header: 'Ad Soyad' },
+                  ...columns,
+                  { header: 'Ağ. Ort.' },
+                  { header: 'Harf' },
+                ].map(item => (
+                  <th key={item.header} title={'tooltip' in item ? item.tooltip : undefined} className="px-4 py-3">{item.header}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
