@@ -6,7 +6,7 @@ namespace SDS.Application.QuestionPapers;
 
 public sealed record UnreadableField(string Field, string Reason);
 public sealed record ParsedPaperOption(string Label, string? Text);
-public sealed record ParsedPaperQuestion(int Number, string? Text, IReadOnlyList<ParsedPaperOption> Options, string? Answer, decimal? Points, IReadOnlyList<UnreadableField> Unreadable, IReadOnlyList<string> Notes);
+public sealed record ParsedPaperQuestion(int Number, string? Text, IReadOnlyList<ParsedPaperOption> Options, string? Answer, decimal? Points, IReadOnlyList<UnreadableField> Unreadable, IReadOnlyList<string> Notes, int? Page = null);
 public sealed record QuestionPaperParseResult(bool Parsed, string? Error, IReadOnlyList<ParsedPaperQuestion> Questions, IReadOnlyList<string> Warnings)
 {
     public static QuestionPaperParseResult Failed(string error, IReadOnlyList<string>? warnings = null) => new(false, error, [], warnings ?? []);
@@ -34,10 +34,22 @@ public sealed class ApproveQuestionPaperRequest
 
 public sealed record QuestionPaperResponse(Guid Id, int VersionNo, string FileName, QuestionPaperFormat Format, int SizeBytes, bool IsParseable, string? ParseError, DateTime UploadedAt, string UploadedByName);
 public sealed record ApprovedQuestion(int Number, string? Text, IReadOnlyList<ParsedPaperOption> Options, string? Answer, decimal? Points);
-public sealed record QuestionPaperApprovalResponse(Guid Id, Guid QuestionPaperId, int VersionNo, DateTime ApprovedAt, string ApprovedByName, IReadOnlyList<ApprovedQuestion> Questions);
+public sealed record QuestionPaperApprovalResponse(Guid Id, Guid QuestionPaperId, int VersionNo, DateTime ApprovedAt, string ApprovedByName, IReadOnlyList<ApprovedQuestion> Questions, QuestionPaperParseSource Source = QuestionPaperParseSource.Rule, string? AiModel = null);
 public sealed record QuestionPaperListResponse(IReadOnlyList<QuestionPaperResponse> Papers, QuestionPaperApprovalResponse? Approval);
 public sealed record QuestionPaperPreviewResponse(QuestionPaperResponse Paper, QuestionPaperParseResult Result);
 public sealed record QuestionPaperFile(byte[] Content, string ContentType, string FileName);
+
+public sealed record QuestionPaperAiParseResponse(string Model, DateTime ParsedAt, QuestionPaperParseResult Result);
+
+public interface IAiQuestionPaperParser
+{
+    Task<QuestionPaperParseResult> ParseAsync(byte[] content, QuestionPaperFormat format, CancellationToken cancellationToken);
+}
+
+public interface IQuestionPaperAiService
+{
+    Task<QuestionPaperAiParseResponse?> ParseAsync(Guid examId, Guid paperId, CancellationToken cancellationToken);
+}
 
 public interface IQuestionPaperParser
 {

@@ -175,6 +175,12 @@ internal static class AuditScenarios
             await host.ActAsync(() => host.Controller<TermCommentaryController>().Save(host.Fixture.CourseId, new SaveCommentaryRequest { Text = "Dönem hedeflenen düzeyde geçti." }, default));
         },
         ["OutcomeSuggestionsController.Accepted"] = host => host.ActAsync(() => host.Controller<OutcomeSuggestionsController>().Accepted(host.Fixture.ExamId, new AcceptedSuggestionsRequest { AcceptedCount = 2, ChangedCount = 1 }, default)),
+        ["QuestionPapersController.AiParse"] = async host =>
+        {
+            using var content = QuestionPaperFile().OpenReadStream();
+            var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
+            await host.ActAsync(() => host.Controller<QuestionPapersController>().AiParse(host.Fixture.ExamId, upload!.Paper.Id, default));
+        },
         ["QuestionPapersController.Approve"] = async host =>
         {
             using var content = QuestionPaperFile().OpenReadStream();

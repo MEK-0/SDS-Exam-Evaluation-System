@@ -79,6 +79,7 @@ public static class AuditLabels
         ["CancellationDecisionUndone"] = "İptal önerisi kararı geri alındı",
         [AuditActions.AuditLogExported] = "İşlem kayıtları dışa aktarıldı",
         [AuditActions.AiSuggestionGenerated] = "Yapay zekâ ÖÇ önerisi üretildi",
+        [AuditActions.AiQuestionPaperParsed] = "Sınav kağıdı yapay zekâ ile ayrıştırıldı",
         [AuditActions.AiSuggestionAccepted] = "Yapay zekâ ÖÇ önerisi kabul edildi",
         [AuditActions.AiCommentaryGenerated] = "Yapay zekâ sınav değerlendirmesi taslağı üretildi",
         [AuditActions.ExamCommentarySaved] = "Sınav değerlendirmesi kaydedildi",

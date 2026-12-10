@@ -20,7 +20,7 @@ public sealed class AiClientException(AiFailure failure, string message) : Excep
 
 public sealed record AiAttachment(byte[] Content, string MimeType);
 
-public sealed record AiJsonRequest(string SystemInstruction, string Prompt, string JsonSchema, AiAttachment? Attachment = null);
+public sealed record AiJsonRequest(string SystemInstruction, string Prompt, string JsonSchema, AiAttachment? Attachment = null, IReadOnlyList<AiAttachment>? ExtraAttachments = null);
 
 public interface IAiClient
 {
