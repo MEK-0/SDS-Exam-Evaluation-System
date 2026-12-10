@@ -32,7 +32,9 @@ public sealed class DevelopmentSeeder(
         var instructor = await GetOrCreateUserAsync(hasher, "instructor@sds.local", "instructor", "Sude", "Deniz", "10000003", GetRequiredPassword("Seed:InstructorPassword"), resetPasswords, cancellationToken);
         var departmentHead = await GetOrCreateUserAsync(hasher, "department.head@sds.local", "department.head", "SDS", "Bölüm Başkanı", "10000004", GetRequiredPassword("Seed:AdminPassword"), resetPasswords, cancellationToken);
         var assistant = await GetOrCreateUserAsync(hasher, "assistant@sds.local", "assistant", "SDS", "Yardımcı", "10000005", GetRequiredPassword("Seed:InstructorPassword"), resetPasswords, cancellationToken);
+        var systemAdmin = await GetOrCreateUserAsync(hasher, "sysadmin@sds.local", "sysadmin", "SDS", "Sistem Yöneticisi", "10000006", GetSystemAdminPassword(), resetPasswords, cancellationToken);
         admin.DepartmentId = null;
+        systemAdmin.DepartmentId = null;
         adminInstructor.DepartmentId = department.Id;
         instructor.DepartmentId = department.Id;
         departmentHead.DepartmentId = department.Id;
@@ -50,7 +52,8 @@ public sealed class DevelopmentSeeder(
         var secondCourse = await GetOrCreateCourseAsync("BM201", "Veri Yapıları", year.Id, department.Id, term.Id, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await EnsureRoleAssignmentAsync(admin.Id, ManagementRole.Dean, department.FacultyId, null, cancellationToken);
-        await EnsureRoleAssignmentAsync(adminInstructor.Id, ManagementRole.Dean, department.FacultyId, null, cancellationToken);
+        await EnsureRoleAssignmentAsync(systemAdmin.Id, ManagementRole.SystemAdmin, null, null, cancellationToken);
+        await RemoveDeanAssignmentAsync(adminInstructor.Id, cancellationToken);
         await EnsureRoleAssignmentAsync(departmentHead.Id, ManagementRole.DepartmentHead, null, department.Id, cancellationToken);
         await EnsureStaffAsync(firstCourse.Id, instructor.Id, CourseStaffKind.Responsible, admin.Id, cancellationToken);
         await EnsureStaffAsync(secondCourse.Id, adminInstructor.Id, CourseStaffKind.Responsible, admin.Id, cancellationToken);
@@ -90,10 +93,24 @@ public sealed class DevelopmentSeeder(
         dbContext.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = userId, Role = role, FacultyId = facultyId, DepartmentId = departmentId });
     }
 
+    private async Task RemoveDeanAssignmentAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var assignments = await dbContext.RoleAssignments
+            .Where(item => item.UserId == userId && item.Role == ManagementRole.Dean)
+            .ToListAsync(cancellationToken);
+        dbContext.RoleAssignments.RemoveRange(assignments);
+    }
+
     private async Task EnsureStaffAsync(Guid courseId, Guid userId, CourseStaffKind kind, Guid assignedByUserId, CancellationToken cancellationToken)
     {
         if (await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == userId, cancellationToken)) return;
         dbContext.CourseStaff.Add(new CourseStaff { CourseId = courseId, UserId = userId, Kind = kind, AssignedByUserId = assignedByUserId, CreatedAt = DateTime.UtcNow });
+    }
+
+    private string GetSystemAdminPassword()
+    {
+        var password = configuration["Seed:SystemAdminPassword"];
+        return string.IsNullOrWhiteSpace(password) ? GetRequiredPassword("Seed:AdminPassword") : password;
     }
 
     private string GetRequiredPassword(string key)

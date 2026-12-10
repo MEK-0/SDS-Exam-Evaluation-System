@@ -17,12 +17,13 @@ public static class RoleResolver
             .Distinct()
             .ToListAsync(cancellationToken);
         var isStaff = await dbContext.CourseStaff.AsNoTracking().AnyAsync(item => item.UserId == userId, cancellationToken);
-        return Build(managementRoles.Contains(ManagementRole.Dean), managementRoles.Contains(ManagementRole.DepartmentHead), isStaff);
+        return Build(managementRoles.Contains(ManagementRole.Dean), managementRoles.Contains(ManagementRole.DepartmentHead), isStaff, managementRoles.Contains(ManagementRole.SystemAdmin));
     }
 
-    public static IReadOnlyList<string> Build(bool isDean, bool isDepartmentHead, bool isStaff)
+    public static IReadOnlyList<string> Build(bool isDean, bool isDepartmentHead, bool isStaff, bool isSystemAdmin = false)
     {
         var roles = new List<string>();
+        if (isSystemAdmin) roles.Add(RoleNames.SystemAdmin);
         if (isDean) roles.Add(RoleNames.Dean);
         if (isDepartmentHead) roles.Add(RoleNames.DepartmentHead);
         if (isStaff) roles.Add(RoleNames.Instructor);

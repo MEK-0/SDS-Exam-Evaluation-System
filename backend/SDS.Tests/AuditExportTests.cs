@@ -79,26 +79,31 @@ public sealed class AuditExportTests
     [InlineData(AccessRole.Assistant)]
     [InlineData(AccessRole.NonStaffInstructor)]
     [InlineData(AccessRole.NoRole)]
-    public async Task R_AuditPdf_2_NonManagementUserIsDeniedAndNothingIsLogged(AccessRole role)
+    public async Task R_AuditPdf_2_NonManagementUserExportsOnlyOwnScopeAndExportIsLoggedAsOwn(AccessRole role)
     {
         await using var host = await AuditScenarioHost.CreateAsync();
         await SeedAsync(host);
         var before = await host.Context.AuditEntries.CountAsync();
         host.As(role);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.Service<IAuditQueryService>().ExportAsync(new AuditEntryQuery(), ReportFormat.Pdf, default));
+        var file = await host.Service<IAuditQueryService>().ExportAsync(new AuditEntryQuery(), ReportFormat.Pdf, default);
 
-        Assert.Equal(before, await host.Context.AuditEntries.CountAsync());
+        Assert.NotEmpty(file.Content);
+        Assert.Equal(before + 1, await host.Context.AuditEntries.CountAsync());
+        var exported = await host.Context.AuditEntries.SingleAsync(item => item.Action == AuditActions.AuditLogExported);
+        Assert.Equal(host.Fixture.UserId(role), exported.ActorUserId);
+        Assert.Contains("Kayıt=0/0", exported.NewValue);
     }
 
     [Fact]
-    public void R_AuditPdf_2_ExportEndpointIsGetAndRequiresManagementRole()
+    public void R_AuditPdf_2_ExportEndpointIsGetAndOpenToAuthenticatedUsers()
     {
         var method = typeof(AuditController).GetMethod(nameof(AuditController.Export))!;
         var authorize = typeof(AuditController).GetCustomAttributes<AuthorizeAttribute>().Single();
 
         Assert.Equal("export", method.GetCustomAttributes<HttpGetAttribute>().Single().Template);
-        Assert.Equal(RoleNames.Management, authorize.Roles);
+        Assert.Null(authorize.Roles);
+        Assert.Empty(method.GetCustomAttributes<AuthorizeAttribute>());
         Assert.Empty(method.GetCustomAttributes<AllowAnonymousAttribute>());
     }
 

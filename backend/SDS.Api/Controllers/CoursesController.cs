@@ -21,12 +21,12 @@ public sealed class CoursesController(ICourseService courseService) : Controller
 
     [HttpPost("courses")]
     [AuditedMutation]
-    [Authorize(Roles = RoleNames.Management)]
+    [Authorize(Roles = RoleNames.DepartmentHead)]
     public async Task<ActionResult<ApiResponse<CourseResponse>>> CreateCourse(CreateCourseRequest request, CancellationToken cancellationToken) => Ok(ApiResponse<CourseResponse>.Ok(await courseService.CreateCourseAsync(request, cancellationToken)));
 
     [HttpPost("courses/open-term")]
     [AuditedMutation]
-    [Authorize(Roles = RoleNames.Management)]
+    [Authorize(Roles = RoleNames.DepartmentHead)]
     public async Task<ActionResult<ApiResponse<OpenTermCoursesResponse>>> OpenTermCourses(OpenTermCoursesRequest request, CancellationToken cancellationToken)
     {
         var response = await courseService.OpenTermCoursesAsync(request, cancellationToken);
@@ -42,7 +42,7 @@ public sealed class CoursesController(ICourseService courseService) : Controller
 
     [HttpPut("courses/{id:guid}")]
     [AuditedMutation]
-    [Authorize(Roles = RoleNames.Management)]
+    [Authorize(Roles = RoleNames.DepartmentHead)]
     public async Task<ActionResult<ApiResponse<CourseResponse>>> UpdateCourse(Guid id, UpdateCourseRequest request, CancellationToken cancellationToken)
     {
         var response = await courseService.UpdateCourseAsync(id, request, cancellationToken);
@@ -51,7 +51,7 @@ public sealed class CoursesController(ICourseService courseService) : Controller
 
     [HttpPost("courses/{id:guid}/instructors")]
     [AuditedMutation]
-    [Authorize(Roles = RoleNames.Management)]
+    [Authorize(Roles = RoleNames.DepartmentHead)]
     public async Task<ActionResult<ApiResponse<object>>> AssignInstructor(Guid id, AssignInstructorRequest request, CancellationToken cancellationToken) => await courseService.AssignInstructorAsync(id, request, cancellationToken) ? Ok(ApiResponse<object>.Ok(new { }, "Eğitmen atandı.")) : NotFound(ApiResponse<object>.Fail("Ders veya eğitmen bulunamadı."));
 
     [HttpGet("courses/{courseId:guid}/staff")]

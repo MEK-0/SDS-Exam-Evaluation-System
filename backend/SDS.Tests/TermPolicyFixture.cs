@@ -25,11 +25,12 @@ internal sealed class TermPolicyFixture : IAsyncDisposable
     private readonly Guid templateVersionId;
     private readonly FixedUser dean;
 
-    private TermPolicyFixture(SqliteConnection connection, SdsDbContext context, FixedUser dean, Guid facultyId, Guid departmentId, Guid courseId, Guid termId, Guid templateVersionId)
+    private TermPolicyFixture(SqliteConnection connection, SdsDbContext context, FixedUser dean, FixedUser head, Guid facultyId, Guid departmentId, Guid courseId, Guid termId, Guid templateVersionId)
     {
         DepartmentId = departmentId;
         this.connection = connection;
         this.dean = dean;
+        Head = head;
         this.templateVersionId = templateVersionId;
         Context = context;
         FacultyId = facultyId;
@@ -38,6 +39,7 @@ internal sealed class TermPolicyFixture : IAsyncDisposable
     }
 
     public SdsDbContext Context { get; }
+    public FixedUser Head { get; }
     public Guid FacultyId { get; }
     public Guid DepartmentId { get; }
     public Guid UserId => dean.Get().Id!.Value;
@@ -67,8 +69,11 @@ internal sealed class TermPolicyFixture : IAsyncDisposable
         context.AddRange(user, year, course);
         context.CourseStaff.Add(new CourseStaff { CourseId = course.Id, UserId = user.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow });
         TestInstitution.AddDean(context, user, department);
+        var headUser = new User { Id = Guid.NewGuid(), Username = "baskan-" + Guid.NewGuid(), DisplayName = "Bölüm Başkanı", CreatedAt = DateTime.UtcNow };
+        context.Add(headUser);
+        context.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = headUser.Id, Role = ManagementRole.DepartmentHead, DepartmentId = department.Id });
         await context.SaveChangesAsync();
-        return new TermPolicyFixture(connection, context, new FixedUser(user.Id, UserRole.AdminInstructor), department.FacultyId, department.Id, course.Id, term.Id, versionId);
+        return new TermPolicyFixture(connection, context, new FixedUser(user.Id, UserRole.AdminInstructor), new FixedUser(headUser.Id, UserRole.Admin), department.FacultyId, department.Id, course.Id, term.Id, versionId);
     }
 
     public async Task<Term> AddTermAsync(string yearName, TermSeason season, TermStatus status = TermStatus.Open)

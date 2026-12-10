@@ -20,7 +20,8 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
 
     public async Task<AuditEntryPageResponse> GetAsync(AuditEntryQuery query, CancellationToken cancellationToken)
     {
-        var (entries, _) = await FilterAsync(query, cancellationToken);
+        var (entries, scope) = await FilterAsync(query, cancellationToken);
+        var canManage = scope.DeanFacultyIds.Count > 0 || scope.HeadDepartmentIds.Count > 0;
         var total = await entries.CountAsync(cancellationToken);
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
@@ -46,7 +47,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
             var entry = row.Entry;
             var course = entry.CourseId.HasValue && courses.TryGetValue(entry.CourseId.Value, out var found) ? found : null;
             var reversedBy = reversals.TryGetValue(entry.Id, out var reversalId) ? reversalId : (Guid?)null;
-            var canUndo = reversedBy is null && IsUndoable(entry);
+            var canUndo = canManage && reversedBy is null && IsUndoable(entry);
             return new AuditEntryResponse(entry.Id, entry.CreatedAt, entry.ActorUserId, row.ActorName, entry.Action, entry.TargetType, entry.TargetId, entry.CourseId, course?.Code, course?.Name, entry.OldValue, entry.NewValue, entry.Reason, entry.ReversesEntryId, reversedBy, canUndo);
         }).ToList();
         return new AuditEntryPageResponse(items, page, pageSize, total);
@@ -96,13 +97,12 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
 
     private async Task<(IQueryable<AuditEntry> Entries, ManagementScope Scope)> FilterAsync(AuditEntryQuery query, CancellationToken cancellationToken)
     {
+        var user = currentUser.Get();
+        if (user.Id is null) throw new UnauthorizedAccessException("Denetim kaydını görüntüleme yetkiniz yok.");
         var scope = await accessPolicy.GetManagementScopeAsync(cancellationToken);
-        if (scope.DeanFacultyIds.Count == 0 && scope.HeadDepartmentIds.Count == 0) throw new UnauthorizedAccessException("Denetim kaydını görüntüleme yetkiniz yok.");
-        var faculties = scope.DeanFacultyIds.ToList();
-        var departments = scope.HeadDepartmentIds.ToList();
-        var entries = dbContext.AuditEntries.AsNoTracking().Where(item =>
-            item.FacultyId != null && faculties.Contains(item.FacultyId.Value)
-            || item.CourseId != null && dbContext.Courses.Any(course => course.Id == item.CourseId && departments.Contains(course.DepartmentId)));
+        var entries = user.IsSystemAdmin
+            ? SystemAdminEntries()
+            : await ScopedEntriesAsync(user.Id.Value, scope, cancellationToken);
         if (query.From.HasValue) entries = entries.Where(item => item.CreatedAt >= query.From.Value);
         if (query.To.HasValue) entries = entries.Where(item => item.CreatedAt <= query.To.Value);
         if (!string.IsNullOrWhiteSpace(query.Action)) entries = entries.Where(item => item.Action == query.Action);
@@ -110,6 +110,28 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         if (!string.IsNullOrWhiteSpace(query.TargetType)) entries = entries.Where(item => item.TargetType == query.TargetType);
         if (query.CourseId.HasValue) entries = entries.Where(item => item.CourseId == query.CourseId);
         return (entries, scope);
+    }
+
+    private IQueryable<AuditEntry> SystemAdminEntries()
+    {
+        var actions = AuditActions.SystemAdminVisible.ToList();
+        return dbContext.AuditEntries.AsNoTracking().Where(item => actions.Contains(item.Action));
+    }
+
+    private async Task<IQueryable<AuditEntry>> ScopedEntriesAsync(Guid userId, ManagementScope scope, CancellationToken cancellationToken)
+    {
+        var faculties = scope.DeanFacultyIds.ToList();
+        var departments = scope.HeadDepartmentIds.ToList();
+        var responsibleCourseIds = await dbContext.CourseStaff.AsNoTracking()
+            .Where(item => item.UserId == userId && item.Kind == CourseStaffKind.Responsible)
+            .Select(item => item.CourseId)
+            .ToListAsync(cancellationToken);
+        return dbContext.AuditEntries.AsNoTracking().Where(item =>
+            item.ActorUserId == userId
+            || item.FacultyId != null && faculties.Contains(item.FacultyId.Value)
+            || item.CourseId != null && dbContext.Courses.Any(course => course.Id == item.CourseId && departments.Contains(course.DepartmentId))
+            || item.CourseId != null && responsibleCourseIds.Contains(item.CourseId.Value)
+                && dbContext.CourseStaff.Any(staff => staff.CourseId == item.CourseId && staff.Kind == CourseStaffKind.Assistant && staff.UserId == item.ActorUserId));
     }
 
     private async Task<Dictionary<Guid, CourseLabel>> LoadCoursesAsync(IEnumerable<Guid?> courseIds, CancellationToken cancellationToken)
@@ -148,6 +170,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
     private async Task<Guid?> ResolveExportFacultyAsync(ManagementScope scope, CancellationToken cancellationToken)
     {
         if (scope.DeanFacultyIds.Count > 0) return scope.DeanFacultyIds.First();
+        if (scope.HeadDepartmentIds.Count == 0) return null;
         var departmentId = scope.HeadDepartmentIds.First();
         return await dbContext.Departments.AsNoTracking().Where(item => item.Id == departmentId).Select(item => (Guid?)item.FacultyId).SingleOrDefaultAsync(cancellationToken);
     }
@@ -160,7 +183,7 @@ public sealed class AuditQueryService(SdsDbContext dbContext, ICurrentUser curre
         if (entry?.CourseId is null) return null;
         var scope = await accessPolicy.GetManagementScopeAsync(cancellationToken);
         if (scope.DeanFacultyIds.Count == 0 && scope.HeadDepartmentIds.Count == 0) throw new UnauthorizedAccessException("Denetim kaydını geri alma yetkiniz yok.");
-        if (!await accessPolicy.CanManageCourseStaffAsync(entry.CourseId.Value, cancellationToken)) return null;
+        if (!await accessPolicy.CanReadCourseAsync(entry.CourseId.Value, cancellationToken)) return null;
         if (string.IsNullOrWhiteSpace(request.Reason)) throw new ArgumentException("Geri alma için gerekçe girilmelidir.");
         var reason = request.Reason.Trim();
         if (reason.Length > 1000) throw new ArgumentException("Gerekçe en fazla 1000 karakter olabilir.");

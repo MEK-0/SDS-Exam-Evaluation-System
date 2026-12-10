@@ -1,4 +1,4 @@
-// Dekanlık ve bölüm başkanı için denetim kaydını salt okunur listeler ve üç işlem türünü geri alır.
+// Kullanıcıya kapsamına göre denetim kaydını salt okunur listeler; yönetim ayrıca üç işlem türünü geri alır.
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SDS.Application.Audit;
@@ -9,7 +9,8 @@ using SDS.Application.Security;
 namespace SDS.Api.Controllers;
 
 [ApiController]
-[Authorize(Roles = RoleNames.Management)]
+[AllowSystemAdmin]
+[Authorize]
 [Route("api/admin/audit-entries")]
 public sealed class AuditController(IAuditQueryService auditQueryService) : ControllerBase
 {
@@ -28,6 +29,7 @@ public sealed class AuditController(IAuditQueryService auditQueryService) : Cont
     }
 
     [HttpPost("{id:guid}/undo")]
+    [Authorize(Roles = RoleNames.Management)]
     [AuditedMutation]
     public async Task<ActionResult<ApiResponse<AuditEntryResponse>>> Undo(Guid id, UndoAuditEntryRequest request, CancellationToken cancellationToken)
     {

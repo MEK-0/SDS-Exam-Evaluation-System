@@ -97,6 +97,25 @@ public static class AuditActions
     public const string TermCommentarySaved = "TermCommentarySaved";
     public const string DepartmentEvaluationExported = "DepartmentEvaluationExported";
     public const string CourseTermEvaluationExported = "CourseTermEvaluationExported";
+    public const string SystemAdminGranted = "SystemAdminGranted";
+    public const string PasswordResetBySystem = "PasswordResetBySystem";
+    public const string AiSettingsTested = "AiSettingsTested";
+
+    public static readonly IReadOnlySet<string> SystemAdminVisible = new HashSet<string>
+    {
+        UserCreated,
+        UserUpdated,
+        DeanGranted,
+        DeanRevoked,
+        DepartmentHeadAssigned,
+        DepartmentHeadRemoved,
+        SystemAdminGranted,
+        PasswordChanged,
+        PasswordResetApproved,
+        PasswordResetRejected,
+        PasswordResetBySystem,
+        AiSettingsTested
+    };
 
     public static readonly IReadOnlySet<string> Undoable = new HashSet<string>
     {

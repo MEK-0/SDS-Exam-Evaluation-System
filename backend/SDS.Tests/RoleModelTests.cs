@@ -181,11 +181,29 @@ public sealed class RoleModelTests
         Assert.Equal(first, second);
         var users = await setup.Context.Users.Include(item => item.RoleAssignments).Include(item => item.CourseStaffAssignments).ToListAsync();
         Assert.Contains(users, item => item.Username == "admin@sds.local" && item.DepartmentId is null && item.RoleAssignments.Any(role => role.Role == ManagementRole.Dean) && item.CourseStaffAssignments.Count == 0);
-        Assert.Contains(users, item => item.Username == "admin.instructor@sds.local" && item.DepartmentId is not null && item.RoleAssignments.Any(role => role.Role == ManagementRole.Dean) && item.CourseStaffAssignments.Any(staff => staff.Kind == CourseStaffKind.Responsible));
+        Assert.Contains(users, item => item.Username == "admin.instructor@sds.local" && item.DepartmentId is not null && item.RoleAssignments.Count == 0 && item.CourseStaffAssignments.Any(staff => staff.Kind == CourseStaffKind.Responsible));
+        Assert.Contains(users, item => item.Username == "sysadmin@sds.local" && item.DepartmentId is null && item.CourseStaffAssignments.Count == 0 && item.RoleAssignments.Single().Role == ManagementRole.SystemAdmin);
         Assert.Contains(users, item => item.Username == "department.head@sds.local" && item.DepartmentId is not null && item.RoleAssignments.Any(role => role.Role == ManagementRole.DepartmentHead));
         Assert.Contains(users, item => item.Username == "instructor@sds.local" && item.CourseStaffAssignments.Any(staff => staff.Kind == CourseStaffKind.Responsible));
         Assert.Contains(users, item => item.Username == "assistant@sds.local" && item.CourseStaffAssignments.Any(staff => staff.Kind == CourseStaffKind.Assistant));
         Assert.All(users, item => Assert.EndsWith("@sds.local", item.Username));
+    }
+
+    [Fact]
+    public async Task ROL_ReseedRemovesLegacyDeanAssignmentFromAdminInstructor()
+    {
+        await using var setup = await RoleSetup.CreateAsync();
+        var seeder = new DevelopmentSeeder(setup.Context, SeedConfiguration(), new OpticalTemplateSeeder(setup.Context));
+        await seeder.SeedDataAsync(default);
+        var user = await setup.Context.Users.SingleAsync(item => item.Username == "admin.instructor@sds.local");
+        var faculty = await setup.Context.Faculties.SingleAsync();
+        setup.Context.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.Dean, FacultyId = faculty.Id });
+        await setup.Context.SaveChangesAsync();
+
+        await seeder.SeedDataAsync(default);
+
+        Assert.False(await setup.Context.RoleAssignments.AnyAsync(item => item.UserId == user.Id));
+        Assert.True(await setup.Context.CourseStaff.AnyAsync(item => item.UserId == user.Id && item.Kind == CourseStaffKind.Responsible));
     }
 
     private static async Task<int[]> Counts(SdsDbContext context)

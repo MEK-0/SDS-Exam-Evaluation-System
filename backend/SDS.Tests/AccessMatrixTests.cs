@@ -27,6 +27,8 @@ using Microsoft.EntityFrameworkCore;
 using SDS.Application.OpticalTemplates;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
+using SDS.Infrastructure.Ai;
+using Microsoft.Extensions.Configuration;
 using SDS.Infrastructure.Importing;
 using SDS.Infrastructure.Seeding;
 using SDS.Infrastructure.Services;
@@ -36,15 +38,18 @@ namespace SDS.Tests;
 public sealed class AccessMatrixTests
 {
     // Sütun sırası AccessRole sırasıdır: Sorumlu, Yardımcı, Personel olmayan öğretim elemanı, Kendi bölüm başkanı,
-    // Başka bölüm başkanı, Dekanlık (personel değil), Dekanlık + personel, Başka fakülte Dekanlığı, Rolsüz.
+    // Başka bölüm başkanı, Dekanlık (personel değil), Dekanlık + personel, Başka fakülte Dekanlığı, Rolsüz, Sistem Yöneticisi.
     // Y = yetkili (işlem kapıyı geçer), N = yetkisiz (null / 404 deseni veya UnauthorizedAccessException).
-    private const string ReadCourse = "YYNYNYYNN";
-    private const string EditCourse = "YYNNNNYNN";
-    private const string ManageStaff = "YNNYNYYNN";
-    private const string ManagementOnlyScope = "NNNYNYYNN";
-    private const string AnyManagementRole = "NNNYYYYYN";
-    private const string DeanOnlyOwnFaculty = "NNNNNYYNN";
-    private const string AnyDean = "NNNNNYYYN";
+    private const string ReadCourse = "YYNYNYYNNN";
+    private const string EditCourse = "YYNNNNYNNN";
+    private const string ManageStaff = "YNNNNNYNNN";
+    private const string HeadOnlyOwnDepartment = "NNNYNNNNNN";
+    private const string ManagementOnlyScope = "NNNYNYYNNN";
+    private const string AnyManagementRole = "NNNYYYYYNN";
+    private const string DeanOnlyOwnFaculty = "NNNNNYYNNN";
+    private const string AnyDean = "NNNNNYYYNN";
+    private const string SystemAdminOnly = "NNNNNNNNNY";
+    private const string EveryAuthenticatedUser = "YYYYYYYYYY";
 
     private static readonly IReadOnlyList<Probe> Probes =
     [
@@ -64,17 +69,17 @@ public sealed class AccessMatrixTests
         Probe.Of("GradeService", "Yazma", EditCourse, (f, r) => Rig.Grades(f, r).UpdateAsync(f.ExamId, Guid.NewGuid(), new UpdateGradeRequest { AdjustedScore = 50, Reason = "Test gerekçesi" }, default)),
         Probe.Of("LearningOutcomeService", "Okuma", ReadCourse, (f, r) => Rig.Outcomes(f, r).GetCourseOutcomesAsync(f.CourseId, default)),
         Probe.Of("LearningOutcomeService", "Yazma", EditCourse, (f, r) => Rig.Outcomes(f, r).CreateOutcomeAsync(f.CourseId, new CreateLearningOutcomeRequest { Description = "Çıktı" }, default)),
-        Probe.Of("CatalogService", "Okuma", ManagementOnlyScope, (f, r) => Rig.Catalog(f, r).GetDepartmentCoursesAsync(f.OwnDepartmentId, default)),
-        Probe.Of("CatalogService", "Katalog dersi ayrıntısı", ManagementOnlyScope, async (f, r) =>
+        Probe.Of("CatalogService", "Okuma", HeadOnlyOwnDepartment, (f, r) => Rig.Catalog(f, r).GetDepartmentCoursesAsync(f.OwnDepartmentId, default)),
+        Probe.Of("CatalogService", "Katalog dersi ayrıntısı", HeadOnlyOwnDepartment, async (f, r) =>
         {
             var catalogCourseId = await f.Context.Courses.Where(item => item.Id == f.CourseId).Select(item => item.CatalogCourseId).SingleAsync();
             return await Rig.Catalog(f, r).GetCourseAsync(catalogCourseId, default);
         }),
         Probe.Of("CatalogService", "Ders çıktı seti", ReadCourse, (f, r) => Rig.Catalog(f, r).GetOutcomeSetAsync(f.CourseId, default)),
         Probe.Of("CatalogService", "Yazma", ManageStaff, (f, r) => Rig.Catalog(f, r).ChangeOutcomeSetAsync(f.CourseId, new ChangeOutcomeSetRequest { VersionId = Guid.NewGuid(), Confirm = true }, default)),
-        Probe.Of("BolognaImportService", "Canlı önizleme", ManagementOnlyScope, (f, r) => Rig.Bologna(f, r).PreviewFromBolognaAsync(f.OwnDepartmentId, default)),
-        Probe.Of("BolognaImportService", "Dosya önizleme", ManagementOnlyScope, (f, r) => Rig.Bologna(f, r).PreviewFromFileAsync(f.OwnDepartmentId, BolognaFixtures.Open("v1.json"), "v1.json", default)),
-        Probe.Of("BolognaImportService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Bologna(f, r).ApplyAsync(f.OwnDepartmentId, new ApplyBolognaRequest { PreviewId = Guid.NewGuid(), CourseCodes = ["3301151"] }, default)),
+        Probe.Of("BolognaImportService", "Canlı önizleme", HeadOnlyOwnDepartment, (f, r) => Rig.Bologna(f, r).PreviewFromBolognaAsync(f.OwnDepartmentId, default)),
+        Probe.Of("BolognaImportService", "Dosya önizleme", HeadOnlyOwnDepartment, (f, r) => Rig.Bologna(f, r).PreviewFromFileAsync(f.OwnDepartmentId, BolognaFixtures.Open("v1.json"), "v1.json", default)),
+        Probe.Of("BolognaImportService", "Yazma", HeadOnlyOwnDepartment, (f, r) => Rig.Bologna(f, r).ApplyAsync(f.OwnDepartmentId, new ApplyBolognaRequest { PreviewId = Guid.NewGuid(), CourseCodes = ["3301151"] }, default)),
         Probe.Of("OpenEndedService", "Okuma", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetSettingsAsync(f.ExamId, default)),
         Probe.Of("OpenEndedService", "Yazma", EditCourse, (f, r) => Rig.OpenEnded(f, r).SaveSettingsAsync(f.ExamId, new SaveOpenEndedSettingsRequest { QuestionCount = 3, MaximumScore = 100 }, default)),
         Probe.Of("OpenEndedService", "Soru puanı okuma", ReadCourse, (f, r) => Rig.OpenEnded(f, r).GetQuestionScoresAsync(f.ExamId, default)),
@@ -122,7 +127,7 @@ public sealed class AccessMatrixTests
         Probe.Of("CourseFileService", "Dosya indirme", ReadCourse, (f, r) => Rig.CourseFiles(f, r).ExportAsync(f.CourseId, ReportFormat.Pdf, true, default)),
         Probe.Of("OpticalTemplateService", "Yazma", EditCourse, (f, r) => Rig.Templates(f, r).BindToExamAsync(f.ExamId, f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Kopyalama", AnyDean, (f, r) => Rig.Templates(f, r).CopyAsync(f.TemplateId, new CopyOpticalTemplateRequest { Name = "Fakülte kopyası" }, default)),
-        Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),
+        Probe.Of("OpticalTemplateService", "Sürüm geçmişi", "YYYYYYYYYY", (f, r) => Rig.Templates(f, r).GetVersionsAsync(f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Yönetim", AnyDean, (f, r) => Rig.Templates(f, r).SetDefaultAsync(f.TemplateId, default)),
         Probe.Of("OpticalTemplateService", "Sistem varsayılanına dönme", DeanOnlyOwnFaculty, async (f, r) =>
         {
@@ -134,12 +139,12 @@ public sealed class AccessMatrixTests
         }),
         Probe.Of("CourseService", "Okuma", ReadCourse, (f, r) => Rig.Courses(f, r).GetCourseAsync(f.CourseId, default)),
         Probe.Of("CourseService", "Liste", ReadCourse, async (f, r) => (await Rig.Courses(f, r).GetCoursesAsync(default)).Any(item => item.Id == f.CourseId) ? new object() : null),
-        Probe.Of("CourseService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).UpdateCourseAsync(f.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Yeni ad", AcademicYearId = f.AcademicYearId }, default)),
-        Probe.Of("CourseService", "Oluşturma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).CreateCourseAsync(TestCatalog.OpenRequest(f.Context, f.OwnDepartmentId, f.TermId, "YENI" + Guid.NewGuid().ToString("N")[..6]), default)),
-        Probe.Of("CourseService", "Toplu açma", ManagementOnlyScope, (f, r) => Rig.Courses(f, r).OpenTermCoursesAsync(new OpenTermCoursesRequest { DepartmentId = f.OwnDepartmentId, TermId = f.TermId }, default)),
+        Probe.Of("CourseService", "Yazma", HeadOnlyOwnDepartment, (f, r) => Rig.Courses(f, r).UpdateCourseAsync(f.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Yeni ad", AcademicYearId = f.AcademicYearId }, default)),
+        Probe.Of("CourseService", "Oluşturma", HeadOnlyOwnDepartment, (f, r) => Rig.Courses(f, r).CreateCourseAsync(TestCatalog.OpenRequest(f.Context, f.OwnDepartmentId, f.TermId, "YENI" + Guid.NewGuid().ToString("N")[..6]), default)),
+        Probe.Of("CourseService", "Toplu açma", HeadOnlyOwnDepartment, (f, r) => Rig.Courses(f, r).OpenTermCoursesAsync(new OpenTermCoursesRequest { DepartmentId = f.OwnDepartmentId, TermId = f.TermId }, default)),
         Probe.Of("CoordinatorAccountService", "Okuma", ManagementOnlyScope, (f, r) => Rig.Coordinators(f, r).GetMissingAsync(f.OwnDepartmentId, default)),
         Probe.Of("CoordinatorAccountService", "Yazma", ManagementOnlyScope, (f, r) => Rig.Coordinators(f, r).CreateAccountsAsync(f.OwnDepartmentId, new CreateCoordinatorAccountsRequest { Usernames = ["kurgu.ornekoglu@sds.local"] }, default)),
-        Probe.Of("CourseService", "Personel atama", ManagementOnlyScope, async (f, r) => await Rig.Courses(f, r).AssignInstructorAsync(f.CourseId, new AssignInstructorRequest(f.SecondNewcomerId), default) ? new object() : null),
+        Probe.Of("CourseService", "Personel atama", HeadOnlyOwnDepartment, async (f, r) => await Rig.Courses(f, r).AssignInstructorAsync(f.CourseId, new AssignInstructorRequest(f.SecondNewcomerId), default) ? new object() : null),
         Probe.Of("CourseService", "Personel listesi", ReadCourse, (f, r) => Rig.Courses(f, r).GetStaffAsync(f.CourseId, default)),
         Probe.Of("CourseService", "Değerlendirme planı okuma", ReadCourse, (f, r) => Rig.Courses(f, r).GetAssessmentPlanAsync(f.CourseId, default)),
         Probe.Of("CourseService", "Değerlendirme planı yazma", ManageStaff, (f, r) => Rig.Courses(f, r).SaveAssessmentPlanAsync(f.CourseId, new SaveAssessmentPlanRequest { MidtermWeight = 40, FinalWeight = 60, Reason = "Test gerekçesi" }, default)),
@@ -155,8 +160,8 @@ public sealed class AccessMatrixTests
         Probe.Of("AdminService", "Not kuralı sürümleri", AnyDean, (f, r) => Rig.Admin(f, r).GetGradingPolicyVersionsAsync(null, default)),
         Probe.Of("AdminService", "Not kuralı sürümleme", DeanOnlyOwnFaculty, (f, r) => Rig.Admin(f, r).UpdateGradingPolicyAsync(new UpdateGradingPolicyRequest { AaMinimum = 90, BaMinimum = 80, BbMinimum = 75, CbMinimum = 65, CcMinimum = 60, DcMinimum = 50, MidtermWeight = 40, FinalWeight = 60, MakeUpWeight = 60, FacultyId = f.OwnFacultyId, Reason = "Test gerekçesi" }, default)),
         Probe.Of("AdminService", "Yönetim", AnyManagementRole, (f, r) => Rig.Admin(f, r).GetUsersAsync(null, default)),
-        Probe.Of("AdminService", "Personel atama", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).AssignCourseAsync(f.SecondNewcomerId, f.CourseId, default) ? new object() : null),
-        Probe.Of("AuditQueryService", "Okuma", AnyManagementRole, (f, r) => Rig.AuditQuery(f, r).GetAsync(new AuditEntryQuery(), default)),
+        Probe.Of("AdminService", "Personel atama", HeadOnlyOwnDepartment, async (f, r) => await Rig.Admin(f, r).AssignCourseAsync(f.SecondNewcomerId, f.CourseId, default) ? new object() : null),
+        Probe.Of("AuditQueryService", "Okuma", EveryAuthenticatedUser, (f, r) => Rig.AuditQuery(f, r).GetAsync(new AuditEntryQuery(), default)),
         Probe.Of("AuditQueryService", "Geri alma", ManagementOnlyScope, async (f, r) =>
         {
             var entry = new AuditEntry { Id = Guid.NewGuid(), Action = AuditActions.GradeAdjusted, TargetType = "GradeAdjustment", TargetId = Guid.NewGuid(), CourseId = f.CourseId, FacultyId = f.OwnFacultyId, CreatedAt = DateTime.UtcNow };
@@ -164,7 +169,13 @@ public sealed class AccessMatrixTests
             await f.Context.SaveChangesAsync();
             return await Rig.AuditQuery(f, r).UndoAsync(entry.Id, new UndoAuditEntryRequest { Reason = "Test gerekçesi" }, default);
         }),
-        Probe.Of("AdminService", "Personel kaldırma", ManagementOnlyScope, async (f, r) => await Rig.Admin(f, r).RemoveCourseAsync(f.NewcomerId, f.CourseId, default) ? new object() : null)
+        Probe.Of("SystemAdminService", "Kullanıcı listesi", SystemAdminOnly, (f, r) => Rig.SystemAdmin(f, r).GetUsersAsync(default)),
+        Probe.Of("SystemAdminService", "Teknik ayarlar", SystemAdminOnly, (f, r) => Rig.SystemAdmin(f, r).GetTechnicalSettingsAsync(default)),
+        Probe.Of("SystemAdminService", "Bağlantı testi", SystemAdminOnly, (f, r) => Rig.SystemAdmin(f, r).TestAiConnectionAsync(default)),
+        Probe.Of("SystemAdminService", "Hesap oluşturma", SystemAdminOnly, (f, r) => Rig.SystemAdmin(f, r).CreateAccountAsync(new SDS.Application.SystemAdministration.CreateSystemAccountRequest { FirstName = "Yeni", LastName = "Dekan", Username = Guid.NewGuid().ToString("N")[..8] + "@sds.local", Role = SDS.Application.SystemAdministration.SystemAccountRole.Dean, FacultyId = f.OwnFacultyId }, default)),
+        Probe.Of("SystemAdminService", "Dekan ataması", SystemAdminOnly, async (f, r) => await Rig.SystemAdmin(f, r).AssignDeanAsync(new SDS.Application.SystemAdministration.AssignDeanRequest { UserId = f.NewcomerId, FacultyId = f.OwnFacultyId }, default) ? new object() : null),
+        Probe.Of("SystemAdminService", "Şifre sıfırlama", SystemAdminOnly, (f, r) => Rig.SystemAdmin(f, r).ResetPasswordAsync(f.HeadBId, default)),
+        Probe.Of("AdminService", "Personel kaldırma", HeadOnlyOwnDepartment, async (f, r) => await Rig.Admin(f, r).RemoveCourseAsync(f.NewcomerId, f.CourseId, default) ? new object() : null)
     ];
 
     private static Task<Guid> CatalogCourseIdAsync(AccessFixture fixture)
@@ -213,7 +224,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(30, controlled.Count);
+        Assert.Equal(31, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -308,6 +319,8 @@ public sealed class AccessMatrixTests
         public static OrganizationService Organization(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static AuditQueryService AuditQuery(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
+
+        public static SystemAdminService SystemAdmin(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)), new FakeAiClient(), GeminiSettings.From(new ConfigurationBuilder().Build()));
 
         public static AdminService Admin(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));
     }

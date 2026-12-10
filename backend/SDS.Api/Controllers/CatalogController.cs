@@ -13,7 +13,7 @@ namespace SDS.Api.Controllers;
 public sealed class CatalogController(ICatalogService catalogService) : ControllerBase
 {
     [HttpGet("catalog/departments/{departmentId:guid}/courses")]
-    [Authorize(Roles = RoleNames.Management)]
+    [Authorize(Roles = RoleNames.DepartmentHead)]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<CatalogCourseResponse>>>> GetDepartmentCourses(Guid departmentId, CancellationToken cancellationToken)
     {
         var response = await catalogService.GetDepartmentCoursesAsync(departmentId, cancellationToken);
@@ -23,7 +23,7 @@ public sealed class CatalogController(ICatalogService catalogService) : Controll
     }
 
     [HttpGet("catalog/courses/{catalogCourseId:guid}")]
-    [Authorize(Roles = RoleNames.Management)]
+    [Authorize(Roles = RoleNames.DepartmentHead)]
     public async Task<ActionResult<ApiResponse<CatalogCourseDetailResponse>>> GetCatalogCourse(Guid catalogCourseId, CancellationToken cancellationToken)
     {
         var response = await catalogService.GetCourseAsync(catalogCourseId, cancellationToken);

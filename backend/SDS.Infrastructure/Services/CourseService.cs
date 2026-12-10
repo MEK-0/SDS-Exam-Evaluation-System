@@ -18,7 +18,8 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
         var query = dbContext.Courses.AsNoTracking().Include(item => item.AcademicYear).Include(item => item.Department).Include(item => item.Term).Include(item => item.Staff).Include(item => item.Exams).Where(item => readableCourseIds.Contains(item.Id));
         var courses = await query.OrderBy(item => item.Code).ToListAsync(cancellationToken);
         var evaluable = await GetEvaluableCourseIdsAsync(courses, cancellationToken);
-        return courses.Select(item => InfrastructureServiceSupport.ToResponse(item, evaluable.Contains(item.Id))).ToList();
+        var permissions = await accessPolicy.GetCoursePermissionsAsync(courses.Select(item => item.Id).ToList(), cancellationToken);
+        return courses.Select(item => WithPermissions(InfrastructureServiceSupport.ToResponse(item, evaluable.Contains(item.Id)), permissions)).ToList();
     }
 
     public async Task<CourseResponse?> GetCourseAsync(Guid courseId, CancellationToken cancellationToken)
@@ -78,7 +79,14 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
     private async Task<CourseResponse> ToResponseAsync(Course course, CancellationToken cancellationToken)
     {
         var evaluable = await GetEvaluableCourseIdsAsync([course], cancellationToken);
-        return InfrastructureServiceSupport.ToResponse(course, evaluable.Contains(course.Id));
+        var permissions = await accessPolicy.GetCoursePermissionsAsync([course.Id], cancellationToken);
+        return WithPermissions(InfrastructureServiceSupport.ToResponse(course, evaluable.Contains(course.Id)), permissions);
+    }
+
+    private static CourseResponse WithPermissions(CourseResponse response, IReadOnlyDictionary<Guid, CoursePermissions> permissions)
+    {
+        var granted = permissions.TryGetValue(response.Id, out var found) ? found : CoursePermissions.None;
+        return response with { CanEdit = granted.CanEdit, CanManageStaff = granted.CanManageStaff, CanManageResponsibles = granted.CanManageResponsibles };
     }
 
     private async Task<Term> RequireOpenTermAsync(Guid termId, CancellationToken cancellationToken)
@@ -96,6 +104,7 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
         if (requestedUserId is null) return await CourseOpener.FindCoordinatorAsync(dbContext, catalogCourse, cancellationToken);
         var exists = await dbContext.Users.AnyAsync(item => item.Id == requestedUserId.Value && item.IsActive, cancellationToken);
         if (!exists) throw new ArgumentException("Sorumlu öğretim elemanı bulunamadı veya pasif.");
+        await SystemAdminExclusion.EnsureNotSystemAdminAsync(dbContext, requestedUserId.Value, cancellationToken);
         return requestedUserId;
     }
 
@@ -193,6 +202,7 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
         if (!await accessPolicy.CanManageCourseStaffAsync(courseId, cancellationToken)) return false;
         if (!await dbContext.Users.AnyAsync(item => item.Id == request.UserId && item.IsActive, cancellationToken)) return false;
         if (await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == request.UserId, cancellationToken)) throw new InvalidOperationException("Bu kullanıcı zaten dersin personeli.");
+        await SystemAdminExclusion.EnsureNotSystemAdminAsync(dbContext, request.UserId, cancellationToken);
         dbContext.CourseStaff.Add(new CourseStaff { CourseId = courseId, UserId = request.UserId, Kind = CourseStaffKind.Assistant, AssignedByUserId = currentUser.Get().Id, CreatedAt = DateTime.UtcNow });
         await auditLog.WriteAsync(AuditActions.AssistantAssigned, "Course", courseId, null, $"UserId={request.UserId}", null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -215,6 +225,7 @@ public sealed partial class CourseService(SdsDbContext dbContext, ICurrentUser c
     {
         if (!await accessPolicy.CanManageCourseResponsiblesAsync(courseId, cancellationToken)) return false;
         if (!await dbContext.Courses.AnyAsync(item => item.Id == courseId, cancellationToken) || !await dbContext.Users.AnyAsync(item => item.Id == request.UserId, cancellationToken)) return false;
+        await SystemAdminExclusion.EnsureNotSystemAdminAsync(dbContext, request.UserId, cancellationToken);
         if (!await dbContext.CourseStaff.AnyAsync(item => item.CourseId == courseId && item.UserId == request.UserId, cancellationToken))
         {
             dbContext.CourseStaff.Add(new CourseStaff { CourseId = courseId, UserId = request.UserId, Kind = CourseStaffKind.Responsible, AssignedByUserId = currentUser.Get().Id, CreatedAt = DateTime.UtcNow });

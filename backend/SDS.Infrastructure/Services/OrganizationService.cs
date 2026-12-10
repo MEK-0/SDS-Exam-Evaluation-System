@@ -162,6 +162,7 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
         var user = await dbContext.Users.AsNoTracking().SingleOrDefaultAsync(item => item.Id == request.UserId && item.IsActive, cancellationToken);
         if (user is null) return null;
         if (await dbContext.RoleAssignments.AnyAsync(item => item.UserId == user.Id && item.Role == ManagementRole.DepartmentHead && item.DepartmentId == departmentId, cancellationToken)) throw new InvalidOperationException("Bu kullanıcı zaten bölümün başkanı.");
+        await SystemAdminExclusion.EnsureNotSystemAdminAsync(dbContext, user.Id, cancellationToken);
         var assignment = new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.DepartmentHead, DepartmentId = departmentId };
         dbContext.RoleAssignments.Add(assignment);
         await auditLog.WriteAsync(AuditActions.DepartmentHeadAssigned, "Department", departmentId, null, $"UserId={user.Id}", null, cancellationToken);
@@ -188,6 +189,7 @@ public sealed class OrganizationService(SdsDbContext dbContext, ICurrentUser cur
         var user = await dbContext.Users.AsNoTracking().SingleOrDefaultAsync(item => item.Id == request.UserId && item.IsActive, cancellationToken);
         if (user is null) return null;
         if (await dbContext.RoleAssignments.AnyAsync(item => item.UserId == user.Id && item.Role == ManagementRole.Dean && item.FacultyId == facultyId, cancellationToken)) throw new InvalidOperationException("Bu kullanıcı zaten fakültenin Dekanlık yetkisine sahip.");
+        await SystemAdminExclusion.EnsureNotSystemAdminAsync(dbContext, user.Id, cancellationToken);
         var assignment = new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.Dean, FacultyId = facultyId };
         dbContext.RoleAssignments.Add(assignment);
         await auditLog.WriteAsync(AuditActions.DeanGranted, "Faculty", facultyId, null, $"UserId={user.Id}", null, cancellationToken);

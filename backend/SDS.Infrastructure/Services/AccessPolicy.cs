@@ -30,22 +30,18 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var userId = await GetActiveUserIdAsync(cancellationToken);
         if (userId is null) return false;
-        var scope = await GetCourseScopeAsync(courseId, cancellationToken);
-        if (scope is null) return false;
+        if (await GetCourseScopeAsync(courseId, cancellationToken) is null) return false;
         var isResponsible = await dbContext.CourseStaff
             .AsNoTracking()
             .AnyAsync(item => item.CourseId == courseId && item.UserId == userId.Value && item.Kind == CourseStaffKind.Responsible, cancellationToken);
-        if (isResponsible) return true;
-        return await HasManagementOverAsync(userId.Value, scope.DepartmentId, scope.FacultyId, cancellationToken);
+        return isResponsible;
     }
 
     public async Task<bool> CanCreateCourseAsync(Guid departmentId, CancellationToken cancellationToken)
     {
         var userId = await GetActiveUserIdAsync(cancellationToken);
         if (userId is null) return false;
-        var facultyId = await GetFacultyIdAsync(departmentId, cancellationToken);
-        if (facultyId is null) return false;
-        return await HasManagementOverAsync(userId.Value, departmentId, facultyId.Value, cancellationToken);
+        return await IsHeadOfAsync(userId.Value, departmentId, cancellationToken);
     }
 
     public async Task<bool> CanManageDepartmentAsync(Guid departmentId, CancellationToken cancellationToken)
@@ -80,7 +76,7 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
         if (userId is null) return false;
         var scope = await GetCourseScopeAsync(courseId, cancellationToken);
         if (scope is null) return false;
-        return await HasManagementOverAsync(userId.Value, scope.DepartmentId, scope.FacultyId, cancellationToken);
+        return await IsHeadOfAsync(userId.Value, scope.DepartmentId, cancellationToken);
     }
 
     public async Task<bool> CanAddUserToDepartmentAsync(Guid departmentId, CancellationToken cancellationToken)
@@ -90,6 +86,42 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
         var facultyId = await GetFacultyIdAsync(departmentId, cancellationToken);
         if (facultyId is null) return false;
         return await HasManagementOverAsync(userId.Value, departmentId, facultyId.Value, cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, CoursePermissions>> GetCoursePermissionsAsync(IReadOnlyCollection<Guid> courseIds, CancellationToken cancellationToken)
+    {
+        var result = courseIds.Distinct().ToDictionary(id => id, _ => CoursePermissions.None);
+        var userId = await GetActiveUserIdAsync(cancellationToken);
+        if (userId is null || result.Count == 0) return result;
+        var ids = result.Keys.ToList();
+        var staff = await dbContext.CourseStaff
+            .AsNoTracking()
+            .Where(item => item.UserId == userId.Value && ids.Contains(item.CourseId))
+            .Select(item => new { item.CourseId, item.Kind })
+            .ToListAsync(cancellationToken);
+        var headDepartments = (await GetManagementScopeAsync(cancellationToken)).HeadDepartmentIds.ToList();
+        var departments = await dbContext.Courses
+            .AsNoTracking()
+            .Where(item => ids.Contains(item.Id))
+            .Select(item => new { item.Id, item.DepartmentId })
+            .ToListAsync(cancellationToken);
+        foreach (var course in departments)
+        {
+            var row = staff.FirstOrDefault(item => item.CourseId == course.Id);
+            result[course.Id] = new CoursePermissions(
+                row is not null,
+                row?.Kind == CourseStaffKind.Responsible,
+                headDepartments.Contains(course.DepartmentId));
+        }
+
+        return result;
+    }
+
+    public async Task<bool> IsSystemAdminAsync(CancellationToken cancellationToken)
+    {
+        var userId = await GetActiveUserIdAsync(cancellationToken);
+        if (userId is null) return false;
+        return await dbContext.RoleAssignments.AsNoTracking().AnyAsync(item => item.UserId == userId.Value && item.Role == ManagementRole.SystemAdmin, cancellationToken);
     }
 
     public async Task<bool> HasDeanScopeAsync(CancellationToken cancellationToken)
@@ -134,7 +166,7 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
     {
         var userId = await GetActiveUserIdAsync(cancellationToken);
         if (userId is null) return false;
-        return await dbContext.RoleAssignments.AsNoTracking().AnyAsync(item => item.UserId == userId.Value, cancellationToken);
+        return await dbContext.RoleAssignments.AsNoTracking().AnyAsync(item => item.UserId == userId.Value && item.Role != ManagementRole.SystemAdmin, cancellationToken);
     }
 
     public async Task<IReadOnlyCollection<Guid>?> GetReadableCourseIdsAsync(CancellationToken cancellationToken)
@@ -236,6 +268,13 @@ public sealed class AccessPolicy(SdsDbContext dbContext, ICurrentUser currentUse
     private async Task<bool> IsStaffAsync(Guid userId, Guid courseId, CancellationToken cancellationToken)
     {
         return await dbContext.CourseStaff.AsNoTracking().AnyAsync(item => item.CourseId == courseId && item.UserId == userId, cancellationToken);
+    }
+
+    private async Task<bool> IsHeadOfAsync(Guid userId, Guid departmentId, CancellationToken cancellationToken)
+    {
+        return await dbContext.RoleAssignments
+            .AsNoTracking()
+            .AnyAsync(item => item.UserId == userId && item.Role == ManagementRole.DepartmentHead && item.DepartmentId == departmentId, cancellationToken);
     }
 
     private async Task<bool> IsDeanOfAsync(Guid userId, Guid facultyId, CancellationToken cancellationToken)

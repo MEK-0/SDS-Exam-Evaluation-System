@@ -8,7 +8,7 @@ using SDS.Application.Security;
 namespace SDS.Api.Controllers;
 
 [ApiController]
-[Authorize(Roles = RoleNames.Management)]
+[Authorize(Roles = RoleNames.DepartmentHead)]
 [Route("api/bologna")]
 public sealed class BolognaController(IBolognaImportService importService) : ControllerBase
 {

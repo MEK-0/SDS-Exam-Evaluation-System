@@ -95,17 +95,27 @@ public sealed class AssessmentPlanServiceTests
         Assert.Equal(0, await fixture.Context.CourseAssessmentPlanVersions.CountAsync());
     }
 
-    [Theory]
-    [InlineData(AccessRole.Responsible)]
-    [InlineData(AccessRole.OwnDepartmentHead)]
-    [InlineData(AccessRole.DeanWithoutStaff)]
-    public async Task K42_ResponsibleAndManagementCanChangePlan(AccessRole role)
+    [Fact]
+    public async Task K42_ResponsibleCanChangePlan()
     {
         await using var fixture = await AccessFixture.CreateAsync();
 
-        var response = await CoursesAs(fixture, role).SaveAssessmentPlanAsync(fixture.CourseId, Plan(final: 100), default);
+        var response = await CoursesAs(fixture, AccessRole.Responsible).SaveAssessmentPlanAsync(fixture.CourseId, Plan(final: 100), default);
 
         Assert.Equal(1, response!.VersionNo);
+    }
+
+    [Theory]
+    [InlineData(AccessRole.OwnDepartmentHead)]
+    [InlineData(AccessRole.DeanWithoutStaff)]
+    [InlineData(AccessRole.SystemAdmin)]
+    public async Task ROL_ManagementCannotChangePlanAndSeesItReadOnly(AccessRole role)
+    {
+        await using var fixture = await AccessFixture.CreateAsync();
+
+        Assert.Null(await CoursesAs(fixture, role).SaveAssessmentPlanAsync(fixture.CourseId, Plan(final: 100), default));
+        if (role != AccessRole.SystemAdmin) Assert.False((await CoursesAs(fixture, role).GetAssessmentPlanAsync(fixture.CourseId, default))!.CanEdit);
+        Assert.Equal(0, await fixture.Context.CourseAssessmentPlanVersions.CountAsync());
     }
 
     [Fact]

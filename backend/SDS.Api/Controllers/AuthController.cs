@@ -9,6 +9,7 @@ using SDS.Application.Admin;
 namespace SDS.Api.Controllers;
 
 [ApiController]
+[AllowSystemAdmin]
 [Route("api/auth")]
 public sealed class AuthController(IAuthService authService, IAdminService adminService, ICurrentUser currentUser) : ControllerBase
 {

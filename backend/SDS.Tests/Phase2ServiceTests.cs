@@ -75,10 +75,10 @@ public sealed class Phase2ServiceTests
         var (department, term) = TestInstitution.Add(context, year);
         var existing = new Course { Id = Guid.NewGuid(), Code = "BM201", Name = "Veri Yapıları", AcademicYearId = year.Id, DepartmentId = department.Id, TermId = term.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow }.WithCatalog();
         context.Courses.Add(existing);
-        var dean = AddUser(context, "dekan", "Instructor123!", UserRole.Admin);
-        TestInstitution.AddDean(context, dean, department);
+        var head = AddUser(context, "baskan", "Instructor123!", UserRole.Admin);
+        context.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = head.Id, Role = ManagementRole.DepartmentHead, DepartmentId = department.Id });
         await context.SaveChangesAsync();
-        var admin = new TestCurrentUser(dean.Id, UserRole.Admin);
+        var admin = new TestCurrentUser(head.Id, UserRole.Admin);
         var service = new CourseService(context, admin, new AccessPolicy(context, admin), new AuditLog(context, admin));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = existing.CatalogCourseId, TermId = term.Id }, default));
     }

@@ -24,7 +24,8 @@ public enum AccessRole
     DeanWithoutStaff,
     DeanWhoIsStaff,
     ForeignDean,
-    NoRole
+    NoRole,
+    SystemAdmin
 }
 
 internal sealed class StaleClaimUser(Guid id, IReadOnlyCollection<string> claims) : ICurrentUser
@@ -134,6 +135,7 @@ internal sealed class AccessFixture : IAsyncDisposable
         var deanStaff = await AddRoleUserAsync(AccessRole.DeanWhoIsStaff, own.Id, [RoleNames.Dean, RoleNames.Instructor]);
         var foreignDean = await AddRoleUserAsync(AccessRole.ForeignDean, null, [RoleNames.Dean]);
         await AddRoleUserAsync(AccessRole.NoRole, null, []);
+        var systemAdmin = await AddRoleUserAsync(AccessRole.SystemAdmin, null, [RoleNames.SystemAdmin]);
         Context.CourseStaff.AddRange(
             new CourseStaff { CourseId = CourseId, UserId = responsible.Id, Kind = CourseStaffKind.Responsible, CreatedAt = DateTime.UtcNow },
             new CourseStaff { CourseId = CourseId, UserId = assistant.Id, Kind = CourseStaffKind.Assistant, CreatedAt = DateTime.UtcNow },
@@ -144,7 +146,8 @@ internal sealed class AccessFixture : IAsyncDisposable
             new RoleAssignment { Id = Guid.NewGuid(), UserId = otherHead.Id, Role = ManagementRole.DepartmentHead, DepartmentId = other.Id },
             new RoleAssignment { Id = Guid.NewGuid(), UserId = dean.Id, Role = ManagementRole.Dean, FacultyId = own.FacultyId },
             new RoleAssignment { Id = Guid.NewGuid(), UserId = deanStaff.Id, Role = ManagementRole.Dean, FacultyId = own.FacultyId },
-            new RoleAssignment { Id = Guid.NewGuid(), UserId = foreignDean.Id, Role = ManagementRole.Dean, FacultyId = foreign.FacultyId });
+            new RoleAssignment { Id = Guid.NewGuid(), UserId = foreignDean.Id, Role = ManagementRole.Dean, FacultyId = foreign.FacultyId },
+            new RoleAssignment { Id = Guid.NewGuid(), UserId = systemAdmin.Id, Role = ManagementRole.SystemAdmin });
         NewcomerId = (await AddUserAsync("yeni1", own.Id)).Id;
         SecondNewcomerId = (await AddUserAsync("yeni2", own.Id)).Id;
         Context.CourseStaff.Add(new CourseStaff { CourseId = CourseId, UserId = NewcomerId, Kind = CourseStaffKind.Assistant, CreatedAt = DateTime.UtcNow });

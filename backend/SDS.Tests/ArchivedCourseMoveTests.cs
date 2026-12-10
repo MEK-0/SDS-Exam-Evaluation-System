@@ -43,7 +43,7 @@ public sealed class ArchivedCourseMoveTests
 
     private static CourseService Courses(TermPolicyFixture setup)
     {
-        return new CourseService(setup.Context, setup.Dean, new AccessPolicy(setup.Context, setup.Dean), new AuditLog(setup.Context, setup.Dean));
+        return new CourseService(setup.Context, setup.Head, new AccessPolicy(setup.Context, setup.Head), new AuditLog(setup.Context, setup.Head));
     }
 
     private static UpdateCourseRequest Request(string name, Guid academicYearId)

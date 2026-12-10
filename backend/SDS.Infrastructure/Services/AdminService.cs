@@ -109,6 +109,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
 
         if (requestedManagement && !isManagement)
         {
+            await SystemAdminExclusion.EnsureNotSystemAdminAsync(dbContext, user.Id, cancellationToken);
             dbContext.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.Dean, FacultyId = defaultFaculty.Id });
             await auditLog.WriteAsync(AuditActions.DeanGranted, "Faculty", defaultFaculty.Id, null, $"UserId={user.Id}", null, cancellationToken);
         }
@@ -154,6 +155,7 @@ public sealed class AdminService(SdsDbContext dbContext, ICurrentUser currentUse
         if (user is null) return false;
         if (!await dbContext.Courses.AnyAsync(item => item.Id == courseId, cancellationToken)) return false;
         if (!await accessPolicy.CanManageCourseResponsiblesAsync(courseId, cancellationToken)) return false;
+        await SystemAdminExclusion.EnsureNotSystemAdminAsync(dbContext, userId, cancellationToken);
         if (!await dbContext.CourseStaff.AnyAsync(item => item.UserId == userId && item.CourseId == courseId, cancellationToken))
         {
             dbContext.CourseStaff.Add(new CourseStaff { UserId = userId, CourseId = courseId, Kind = CourseStaffKind.Responsible, AssignedByUserId = currentUser.Get().Id, CreatedAt = DateTime.UtcNow });
