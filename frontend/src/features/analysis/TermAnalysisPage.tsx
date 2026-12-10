@@ -11,6 +11,7 @@ import { formatWeight } from '../courses/assessmentPlan';
 import { formatNumber, formatPercent } from './formatNumber';
 import { FrozenTermNotice } from './FrozenTermNotice';
 import { ReportDownloads } from './ReportDownloads';
+import { TermCommentaryCard } from './TermCommentaryCard';
 import { CourseReportLinks } from '../reports/CourseReportLinks';
 import { buildGroupColumns, buildTermColumns, componentAverages, formatScore } from './termReportColumns';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
@@ -159,6 +160,7 @@ export function TermAnalysisPage() {
           )}
         </div>
       </Card>
+      <TermCommentaryCard courseId={courseId} />
       <div className="flex justify-start"><Button variant="ghost" onClick={() => navigate(`/course/${courseId}`)}>Geri</Button></div>
     </div>
   );

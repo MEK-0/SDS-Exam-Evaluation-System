@@ -762,3 +762,11 @@ export interface ExamCommentaryState {
   saved: ExamCommentary | null;
 }
 export interface CommentaryDraft { draftId: string; model: string; text: string; suggestions: CommentarySuggestion[]; }
+export interface TermCommentaryState {
+  canEdit: boolean;
+  isFrozen: boolean;
+  aiConfigured: boolean;
+  aiModel: string | null;
+  aiMessage: string | null;
+  saved: ExamCommentary | null;
+}

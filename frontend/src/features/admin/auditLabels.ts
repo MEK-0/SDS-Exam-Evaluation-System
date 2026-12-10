@@ -42,6 +42,8 @@ export const ACTION_LABELS: Record<string, string> = {
   AiSuggestionAccepted: 'Yapay zekâ ÖÇ önerisi kabul edildi',
   AiCommentaryGenerated: 'Yapay zekâ sınav değerlendirmesi taslağı üretildi',
   ExamCommentarySaved: 'Sınav değerlendirmesi kaydedildi',
+  AiTermCommentaryGenerated: 'Yapay zekâ dönem değerlendirmesi taslağı üretildi',
+  TermCommentarySaved: 'Dönem değerlendirmesi kaydedildi',
   QuestionPaperUploaded: 'Sınav kağıdı yüklendi',
   QuestionPaperApproved: 'Sınav kağıdı soruları onaylandı',
   FilesImported: 'Dosyalar içe aktarıldı',
