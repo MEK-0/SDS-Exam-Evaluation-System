@@ -16,5 +16,6 @@ public sealed class RoleAssignment
 public enum ManagementRole
 {
     Dean,
-    DepartmentHead
+    DepartmentHead,
+    SystemAdmin
 }

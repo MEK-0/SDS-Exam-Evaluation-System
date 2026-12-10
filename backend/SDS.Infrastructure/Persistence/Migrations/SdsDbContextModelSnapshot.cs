@@ -1717,9 +1717,15 @@ namespace SDS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("FacultyId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_RoleAssignments_UserId_SystemAdmin")
+                        .HasFilter("\"Role\" = 'SystemAdmin'");
 
-                    b.ToTable("RoleAssignments");
+                    b.ToTable("RoleAssignments", t =>
+                        {
+                            t.HasCheckConstraint("CK_RoleAssignments_SystemAdminUnscoped", "\"Role\" <> 'SystemAdmin' OR (\"FacultyId\" IS NULL AND \"DepartmentId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("SDS.Domain.Entities.StudentMatch", b =>
