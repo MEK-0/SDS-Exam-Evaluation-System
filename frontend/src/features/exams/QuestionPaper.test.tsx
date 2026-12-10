@@ -6,8 +6,9 @@ import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as examApi from '../../services/examApi';
+import * as outcomeApi from '../../services/outcomeSuggestionApi';
 import * as paperApi from '../../services/questionPaperApi';
-import type { AnswerKey, Exam, QuestionPaper, QuestionPaperApproval, QuestionPaperPreview } from '../../types/api';
+import type { AnswerKey, Exam, QuestionPaper, QuestionPaperAiParse, QuestionPaperApproval, QuestionPaperPreview } from '../../types/api';
 import { actionLabel } from '../admin/auditLabels';
 import { AnswerKeyPage } from './AnswerKeyPage';
 import { QuestionPaperSection } from './QuestionPaperSection';
@@ -25,6 +26,12 @@ vi.mock('../../services/questionPaperApi', () => ({
   downloadQuestionPaper: vi.fn(),
   getQuestionPaperPreview: vi.fn(),
   approveQuestionPaper: vi.fn(),
+  aiParseQuestionPaper: vi.fn(),
+}));
+vi.mock('../../services/outcomeSuggestionApi', () => ({
+  getOutcomeSuggestionStatus: vi.fn(),
+  requestOutcomeSuggestions: vi.fn(),
+  reportAcceptedSuggestions: vi.fn(),
 }));
 
 const paper: QuestionPaper = { id: 'p1', versionNo: 1, fileName: 'sorular.docx', format: 'Docx', sizeBytes: 2048, isParseable: true, parseError: null, uploadedAt: '2026-01-01T00:00:00Z', uploadedByName: 'Öğretim Üyesi' };
@@ -39,12 +46,34 @@ const preview: QuestionPaperPreview = {
   },
 };
 
+const aiParse: QuestionPaperAiParse = {
+  model: 'gemini-test',
+  parsedAt: '2026-01-02T00:00:00Z',
+  result: {
+    parsed: true,
+    error: null,
+    warnings: ['Puanların toplamı 100 değil (50).'],
+    questions: [{
+      number: 1,
+      text: 'Yapay zekâ sorusu',
+      options: [{ label: 'A', text: 'Bir' }, { label: 'B', text: 'İki' }],
+      answer: null,
+      points: 50,
+      page: 2,
+      notes: [],
+      unreadable: [{ field: 'answer', reason: 'Kâğıtta işaretli doğru cevap bulunamadı.' }],
+    }],
+  },
+};
+
 const approval: QuestionPaperApproval = {
   id: 'a1',
   questionPaperId: 'p1',
   versionNo: 1,
   approvedAt: '2026-01-01T00:00:00Z',
   approvedByName: 'Öğretim Üyesi',
+  source: 'Rule',
+  aiModel: null,
   questions: [
     { number: 1, text: null, options: [], answer: 'C', points: 70 },
     { number: 2, text: null, options: [], answer: null, points: 30 },
@@ -108,6 +137,8 @@ beforeEach(() => {
   vi.mocked(paperApi.getQuestionPaperPreview).mockResolvedValue(preview);
   vi.mocked(paperApi.uploadQuestionPaper).mockResolvedValue(preview);
   vi.mocked(paperApi.approveQuestionPaper).mockResolvedValue(approval);
+  vi.mocked(outcomeApi.getOutcomeSuggestionStatus).mockResolvedValue({ isConfigured: true, model: 'gemini-test', hasQuestionPaper: true, message: null });
+  vi.mocked(paperApi.aiParseQuestionPaper).mockResolvedValue(aiParse);
   vi.mocked(examApi.getAnswerKey).mockResolvedValue(answerKey);
   vi.mocked(examApi.getAnswerKeyVersions).mockResolvedValue([]);
   vi.mocked(examApi.getOpticalRecords).mockResolvedValue([]);
@@ -216,5 +247,84 @@ describe('Sınav kağıdı', () => {
     await user.click(await screen.findByRole('button', { name: 'Kitapçık A için sınav kağıdından doldur' }));
     expect(await screen.findByText(/Onaylanmış sınav kağıdı yok/)).toBeInTheDocument();
     expect(pressed(bookletSection('A'))).toEqual(['A', 'A']);
+  });
+});
+
+describe('Yapay zekâ ile ayrıştırma', () => {
+  async function openReview() {
+    const user = await openSection();
+    await user.click(await screen.findByRole('button', { name: 'Sürüm 1 sonuçlarını incele' }));
+    await screen.findByLabelText('Soru 1 cevabı');
+    return user;
+  }
+
+  it('K34_AiButtonIsEnabledAndSourceStartsAsRuleBased', async () => {
+    await openReview();
+    expect(screen.getByRole('button', { name: 'Yapay Zekâ ile Ayrıştır' })).toBeEnabled();
+    expect(screen.getByText('Kaynak: Kural tabanlı ayrıştırma')).toBeInTheDocument();
+  });
+
+  it('K34_AiButtonIsDisabledWithMessageWhenAiIsOff', async () => {
+    vi.mocked(outcomeApi.getOutcomeSuggestionStatus).mockResolvedValue({ isConfigured: false, model: null, hasQuestionPaper: true, message: 'Yapay zekâ yapılandırılmamış.' });
+    await openReview();
+    expect(await screen.findByText('Yapay zekâ yapılandırılmamış.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yapay Zekâ ile Ayrıştır' })).toBeDisabled();
+    expect(screen.getByLabelText('Soru 1 cevabı')).toBeEnabled();
+  });
+
+  it('K34_AiButtonIsDisabledWhenExamIsReadOnly', async () => {
+    setExam('Completed');
+    await openReview();
+    expect(screen.getByRole('button', { name: 'Yapay Zekâ ile Ayrıştır' })).toBeDisabled();
+  });
+
+  it('K34_AiResultShowsSourceLabelPageAndRedUnreadableAndSavesNothing', async () => {
+    const user = await openReview();
+    await user.click(screen.getByRole('button', { name: 'Yapay Zekâ ile Ayrıştır' }));
+    expect(await screen.findByText('Kaynak: Yapay zekâ ile ayrıştırıldı (model: gemini-test)')).toBeInTheDocument();
+    const unreadable = screen.getByText('okunamadı: Kâğıtta işaretli doğru cevap bulunamadı.');
+    expect(unreadable).toHaveClass('text-red-700');
+    expect(screen.getByLabelText('Soru 1 cevabı')).toHaveValue('');
+    expect(screen.getByLabelText('Soru 1 cevabı')).toHaveClass('border-red-300');
+    expect(screen.getByText('Sayfa 2')).toBeInTheDocument();
+    expect(screen.getByText('Puanların toplamı 100 değil (50).')).toBeInTheDocument();
+    expect(paperApi.aiParseQuestionPaper).toHaveBeenCalledWith('e1', 'p1');
+    expect(paperApi.approveQuestionPaper).not.toHaveBeenCalled();
+    expect(examApi.updateAnswerKey).not.toHaveBeenCalled();
+  });
+
+  it('K34_UserCorrectsAiResultAndApprovalSendsCorrectedQuestions', async () => {
+    const user = await openReview();
+    await user.click(screen.getByRole('button', { name: 'Yapay Zekâ ile Ayrıştır' }));
+    await user.selectOptions(await screen.findByLabelText('Soru 1 cevabı'), 'B');
+    expect(paperApi.approveQuestionPaper).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(paperApi.approveQuestionPaper).toHaveBeenCalledWith('e1', 'p1', [
+      { number: 1, text: 'Yapay zekâ sorusu', options: [{ label: 'A', text: 'Bir' }, { label: 'B', text: 'İki' }], answer: 'B', points: 50 },
+    ]));
+    expect(examApi.updateAnswerKey).not.toHaveBeenCalled();
+  });
+
+  it('K34_AiErrorShowsMessageAndKeepsRuleResultAndManualEditing', async () => {
+    vi.mocked(paperApi.aiParseQuestionPaper).mockRejectedValue(new Error('Yapay zekâ kullanım kotası doldu.'));
+    const user = await openReview();
+    await user.click(screen.getByRole('button', { name: 'Yapay Zekâ ile Ayrıştır' }));
+    expect(await screen.findByText('Yapay zekâ kullanım kotası doldu.')).toBeInTheDocument();
+    expect(screen.getByText('Kaynak: Kural tabanlı ayrıştırma')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Soru 1 cevabı'), 'C');
+    expect(screen.getByLabelText('Soru 1 cevabı')).toHaveValue('C');
+    expect(screen.getByRole('button', { name: 'Onayla' })).toBeEnabled();
+  });
+
+  it('K34_UnparseablePaperOffersAiReviewAndShowsApprovalSource', async () => {
+    vi.mocked(paperApi.getQuestionPapers).mockResolvedValue({ papers: [{ ...paper, isParseable: false, parseError: 'Metin çıkarılamadı.' }], approval: { ...approval, questionPaperId: 'p1', source: 'Ai', aiModel: 'gemini-test' } });
+    vi.mocked(paperApi.getQuestionPaperPreview).mockResolvedValue({ paper, result: { parsed: false, error: 'Metin çıkarılamadı.', questions: [], warnings: [] } });
+    const user = await openSection();
+    expect(await screen.findByText(/Kaynak: Yapay zekâ \(model: gemini-test\)/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Sürüm 1 yapay zekâ ile incele' }));
+    const button = await screen.findByRole('button', { name: 'Yapay Zekâ ile Ayrıştır' });
+    expect(button).toBeEnabled();
+    await user.click(button);
+    expect(await screen.findByText('Kaynak: Yapay zekâ ile ayrıştırıldı (model: gemini-test)')).toBeInTheDocument();
   });
 });

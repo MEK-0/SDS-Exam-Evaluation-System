@@ -12,7 +12,7 @@ import { useTermLock } from '../../hooks/useTermLock';
 import type { QuestionPaper } from '../../types/api';
 import { downloadBlob } from './downloadBlob';
 import { QuestionPaperReview } from './QuestionPaperReview';
-import { describeFileError } from './questionPaperState';
+import { describeFileError, describeSource } from './questionPaperState';
 
 export function QuestionPaperSection({ examId, bordered = true }: { examId: string; bordered?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -101,7 +101,7 @@ function QuestionPaperPanel({ examId }: { examId: string }) {
       </div>
       {(fileError || uploadError) && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{fileError ?? uploadError}</p>}
       {downloadMutation.isError && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">Sınav kağıdı indirilemedi. Yeniden deneyin.</p>}
-      {approval && <p className="rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700">Onaylı sorular: {approval.versionNo}. sürüm, {approval.questions.length} soru ({approval.approvedByName}, {formatDate(approval.approvedAt)}). Cevap Anahtarı adımında kitapçığa aktarabilirsiniz.</p>}
+      {approval && <p className="rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700">Onaylı sorular: {approval.versionNo}. sürüm, {approval.questions.length} soru ({approval.approvedByName}, {formatDate(approval.approvedAt)}). Kaynak: {describeSource(approval.source, approval.aiModel)}. Cevap Anahtarı adımında kitapçığa aktarabilirsiniz.</p>}
       {papers.length === 0 && <EmptyState title="Sınav kağıdı yok" description="Bu sınav için henüz sınav kağıdı yüklenmedi." />}
       {papers.length > 0 && (
         <ul className="grid gap-3">
@@ -117,7 +117,13 @@ function QuestionPaperPanel({ examId }: { examId: string }) {
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
-                {paper.isParseable && <Button variant="secondary" onClick={() => setReviewedId(paper.id)} aria-label={`Sürüm ${paper.versionNo} sonuçlarını incele`}>Sonuçları İncele</Button>}
+                <Button
+                  variant="secondary"
+                  onClick={() => setReviewedId(paper.id)}
+                  aria-label={paper.isParseable ? `Sürüm ${paper.versionNo} sonuçlarını incele` : `Sürüm ${paper.versionNo} yapay zekâ ile incele`}
+                >
+                  {paper.isParseable ? 'Sonuçları İncele' : 'Yapay Zekâ ile İncele'}
+                </Button>
                 <Button variant="ghost" onClick={() => download(paper)} disabled={downloadMutation.isPending} aria-label={`Sürüm ${paper.versionNo} indir`}>
                   <Download size={16} />
                   İndir
@@ -127,7 +133,7 @@ function QuestionPaperPanel({ examId }: { examId: string }) {
           ))}
         </ul>
       )}
-      {reviewed?.isParseable && (
+      {reviewed && (
         <QuestionPaperReview
           key={reviewed.id}
           examId={examId}
