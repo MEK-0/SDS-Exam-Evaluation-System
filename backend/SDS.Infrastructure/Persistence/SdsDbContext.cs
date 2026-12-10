@@ -49,6 +49,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<QuestionPaperVersion> QuestionPaperVersions => Set<QuestionPaperVersion>();
     public DbSet<QuestionPaperApproval> QuestionPaperApprovals => Set<QuestionPaperApproval>();
     public DbSet<ExamCommentary> ExamCommentaries => Set<ExamCommentary>();
+    public DbSet<TermCommentary> TermCommentaries => Set<TermCommentary>();
     public DbSet<CourseAssessmentPlanVersion> CourseAssessmentPlanVersions => Set<CourseAssessmentPlanVersion>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -490,6 +491,16 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.Source).HasConversion<string>().HasMaxLength(16).IsRequired();
             entity.Property(item => item.ModelName).HasMaxLength(100);
             entity.HasOne(item => item.Exam).WithMany().HasForeignKey(item => item.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<TermCommentary>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => item.CourseId).IsUnique();
+            entity.Property(item => item.Text).HasMaxLength(8000).IsRequired();
+            entity.Property(item => item.SuggestionsJson).IsRequired();
+            entity.Property(item => item.Source).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(item => item.ModelName).HasMaxLength(100);
+            entity.HasOne(item => item.Course).WithMany().HasForeignKey(item => item.CourseId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<TermResult>(entity =>
         {
