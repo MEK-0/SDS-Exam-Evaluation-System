@@ -104,14 +104,14 @@ internal sealed class CourseReportReader(SdsDbContext dbContext, AnalysisService
             .ToList();
     }
 
-    public static SamplePapersResponse BuildSamplePapers(CourseHeading course, ExamReading reading)
+    public static SamplePapersResponse BuildSamplePapers(CourseHeading course, ExamReading reading, int perGroup = SamplePaperSelector.DefaultPerGroup)
     {
         var students = reading.Overview.Students.ToDictionary(item => item.StudentId);
         var candidates = reading.Overview.Students
             .Where(item => item.Status == "Değerlendirildi" && item.Score.HasValue)
             .Select(item => new SampleCandidate(item.StudentId, item.StudentNumber, item.Score!.Value))
             .ToList();
-        var papers = SamplePaperSelector.Select(candidates)
+        var papers = SamplePaperSelector.Select(candidates, perGroup)
             .Select(selection =>
             {
                 var candidate = selection.Candidate;
@@ -138,7 +138,11 @@ internal sealed class CourseReportReader(SdsDbContext dbContext, AnalysisService
             ExamTypeCodes.GetDisplayName(reading.ExamType),
             reading.ExamDate,
             papers,
-            message);
+            message,
+            perGroup,
+            candidates.Count > 0 && SamplePaperSelector.IsShort(candidates.Count, perGroup)
+                ? SamplePaperSelector.ShortageMessage(candidates.Count, perGroup)
+                : null);
     }
 
     public async Task<IReadOnlyList<StudentIdentity>> ReadIdentitiesAsync(IReadOnlyCollection<Guid> courseIds, CancellationToken cancellationToken)

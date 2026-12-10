@@ -239,6 +239,7 @@ export interface ReportDownloadParams {
   studentNumber?: string;
   termId?: string;
   anonymous?: boolean;
+  perGroup?: number;
 }
 export interface DownloadedReport { blob: Blob; fileName: string; }
 export interface AnalysisResponse { summary: AnalysisSummary; general: AnalysisGeneral; students: AnalysisStudent[]; selectedStudent: AnalysisStudentDetail | null; scoreDistribution: ScoreDistribution[]; questions: QuestionAnalysis[]; choices: ChoiceDistribution[]; learningOutcomes: LearningOutcomeAnalysis[]; letterDistribution?: LetterCount[] | null; scoreRanges?: ScoreRange[] | null; openEndedDistributions?: OpenEndedDistribution[] | null; }
@@ -663,6 +664,8 @@ export interface SamplePapers {
   examDate: string | null;
   papers: SamplePaper[];
   message: string | null;
+  perGroup: number;
+  warning: string | null;
 }
 export interface CourseSummaryLine {
   courseId: string;

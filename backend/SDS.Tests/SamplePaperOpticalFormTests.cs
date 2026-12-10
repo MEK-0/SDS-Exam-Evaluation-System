@@ -73,7 +73,7 @@ public sealed class SamplePaperOpticalFormTests
     {
         await using var fixture = await PrepareAsync();
 
-        var file = (await Service(fixture).ExportSampleOpticalFormsAsync(fixture.ExamId, false, default))!;
+        var file = (await Service(fixture).ExportSampleOpticalFormsAsync(fixture.ExamId, false, SamplePaperSelector.DefaultPerGroup, default))!;
 
         using var document = PdfDocument.Open(file.Content);
         Assert.Equal(3, document.NumberOfPages);
@@ -90,7 +90,7 @@ public sealed class SamplePaperOpticalFormTests
     {
         await using var fixture = await PrepareAsync();
 
-        var file = (await Service(fixture).ExportSampleOpticalFormsAsync(fixture.ExamId, true, default))!;
+        var file = (await Service(fixture).ExportSampleOpticalFormsAsync(fixture.ExamId, true, SamplePaperSelector.DefaultPerGroup, default))!;
 
         using var document = PdfDocument.Open(file.Content);
         var text = string.Join(" ", document.GetPages().SelectMany(page => page.GetWords()).Select(item => item.Text));
@@ -106,12 +106,12 @@ public sealed class SamplePaperOpticalFormTests
         await using var fixture = await PrepareAsync();
         var outsider = new CourseReportService(fixture.Context, new AccessPolicy(fixture.Context, fixture.Outsider));
 
-        Assert.Null(await outsider.ExportSampleOpticalFormsAsync(fixture.ExamId, true, default));
+        Assert.Null(await outsider.ExportSampleOpticalFormsAsync(fixture.ExamId, true, SamplePaperSelector.DefaultPerGroup, default));
         var exam = await fixture.Context.Exams.SingleAsync(item => item.Id == fixture.ExamId);
         exam.EvaluationType = EvaluationType.OpenEnded;
         await fixture.Context.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(fixture).ExportSampleOpticalFormsAsync(fixture.ExamId, true, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(fixture).ExportSampleOpticalFormsAsync(fixture.ExamId, true, SamplePaperSelector.DefaultPerGroup, default));
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class SamplePaperOpticalFormTests
 
     private static async Task<IReadOnlyList<OpticalFormContent>> BuildAsync(ScoringFixture fixture, bool anonymous)
     {
-        var samples = (await Service(fixture).GetSamplePapersAsync(fixture.ExamId, default))!;
+        var samples = (await Service(fixture).GetSamplePapersAsync(fixture.ExamId, SamplePaperSelector.DefaultPerGroup, default))!;
         return SamplePaperOpticalFormBuilder.Build(samples, Course, anonymous, false);
     }
 

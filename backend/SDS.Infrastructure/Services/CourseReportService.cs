@@ -115,8 +115,9 @@ public sealed class CourseReportService(SdsDbContext dbContext, IAccessPolicy ac
         return ToFile(model, format, course.CourseCode, "ogrenme-ciktisi-raporu");
     }
 
-    public async Task<SamplePapersResponse?> GetSamplePapersAsync(Guid examId, CancellationToken cancellationToken)
+    public async Task<SamplePapersResponse?> GetSamplePapersAsync(Guid examId, int perGroup, CancellationToken cancellationToken)
     {
+        SamplePaperSelector.EnsureValid(perGroup);
         var courseId = await dbContext.Exams.AsNoTracking()
             .Where(item => item.Id == examId)
             .Select(item => (Guid?)item.CourseId)
@@ -125,12 +126,12 @@ public sealed class CourseReportService(SdsDbContext dbContext, IAccessPolicy ac
         await ReportVisibility.EnsureVisibleAsync(dbContext, accessPolicy, courseId.Value, cancellationToken);
         var course = await Reader.ReadHeadingAsync(courseId.Value, cancellationToken);
         var reading = await Analysis.ReadWithoutAccessCheckAsync(examId, cancellationToken);
-        return CourseReportReader.BuildSamplePapers(course, reading);
+        return CourseReportReader.BuildSamplePapers(course, reading, perGroup);
     }
 
-    public async Task<ReportFile?> ExportSamplePapersAsync(Guid examId, ReportFormat format, bool anonymous, CancellationToken cancellationToken)
+    public async Task<ReportFile?> ExportSamplePapersAsync(Guid examId, ReportFormat format, bool anonymous, int perGroup, CancellationToken cancellationToken)
     {
-        var samples = await GetSamplePapersAsync(examId, cancellationToken);
+        var samples = await GetSamplePapersAsync(examId, perGroup, cancellationToken);
         if (samples is null) return null;
         var course = await ReportCourseReader.ReadAsync(dbContext, samples.CourseId, cancellationToken);
         var model = SamplePaperDocumentBuilder.Build(new SamplePaperDocumentInput(course, ReportCourseReader.Today(), samples, anonymous));
@@ -138,9 +139,9 @@ public sealed class CourseReportService(SdsDbContext dbContext, IAccessPolicy ac
         return ToFile(model, format, course.CourseCode, samples.ExamTypeName, "ornek-kagitlar");
     }
 
-    public async Task<ReportFile?> ExportSampleOpticalFormsAsync(Guid examId, bool anonymous, CancellationToken cancellationToken)
+    public async Task<ReportFile?> ExportSampleOpticalFormsAsync(Guid examId, bool anonymous, int perGroup, CancellationToken cancellationToken)
     {
-        var samples = await GetSamplePapersAsync(examId, cancellationToken);
+        var samples = await GetSamplePapersAsync(examId, perGroup, cancellationToken);
         if (samples is null) return null;
         var evaluationType = await dbContext.Exams.AsNoTracking()
             .Where(item => item.Id == examId)

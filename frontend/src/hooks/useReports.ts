@@ -30,10 +30,11 @@ export function useOutcomeReport(courseId: string) {
   });
 }
 
-export function useSamplePapers(examId: string) {
+export function useSamplePapers(examId: string, perGroup: number) {
   return useQuery({
-    queryKey: ['exams', examId, 'sample-papers'],
-    queryFn: () => reportApi.getSamplePapers(examId),
+    queryKey: ['exams', examId, 'sample-papers', perGroup],
+    queryFn: () => reportApi.getSamplePapers(examId, perGroup),
+    placeholderData: previous => previous,
     enabled: Boolean(examId),
     retry: false,
   });
