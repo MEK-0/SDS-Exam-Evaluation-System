@@ -139,6 +139,17 @@ internal static class AuditScenarios
             await host.CompleteScoredExamAsync();
             await host.ActAsync(() => host.Controller<ExamCommentaryController>().Save(host.Fixture.ExamId, new SaveCommentaryRequest { Text = "Sınav hedeflenen düzeyde geçti." }, default));
         },
+        ["TermCommentaryController.Draft"] = async host =>
+        {
+            await host.CompleteTermAsync();
+            ((FakeAiClient)host.Service<IAiClient>()).Respond = _ => "{\"summary\":\"Dönem değerlendirmesi.\",\"strengths\":[],\"weaknesses\":[],\"suggestions\":[]}";
+            await host.ActAsync(() => host.Controller<TermCommentaryController>().Draft(host.Fixture.CourseId, default));
+        },
+        ["TermCommentaryController.Save"] = async host =>
+        {
+            await host.CompleteTermAsync();
+            await host.ActAsync(() => host.Controller<TermCommentaryController>().Save(host.Fixture.CourseId, new SaveCommentaryRequest { Text = "Dönem hedeflenen düzeyde geçti." }, default));
+        },
         ["OutcomeSuggestionsController.Accepted"] = host => host.ActAsync(() => host.Controller<OutcomeSuggestionsController>().Accepted(host.Fixture.ExamId, new AcceptedSuggestionsRequest { AcceptedCount = 2, ChangedCount = 1 }, default)),
         ["QuestionPapersController.Approve"] = async host =>
         {

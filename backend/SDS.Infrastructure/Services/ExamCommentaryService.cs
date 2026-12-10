@@ -88,7 +88,7 @@ public sealed class ExamCommentaryService(
         return new CommentaryDraftResponse(draftId, aiClient.ModelName, text, suggestions);
     }
 
-    public async Task<ExamCommentaryResponse?> SaveAsync(Guid examId, SaveCommentaryRequest request, CancellationToken cancellationToken)
+    public async Task<CommentaryResponse?> SaveAsync(Guid examId, SaveCommentaryRequest request, CancellationToken cancellationToken)
     {
         var exam = await GetEditableExamAsync(examId, cancellationToken);
         if (exam is null) return null;
@@ -153,10 +153,10 @@ public sealed class ExamCommentaryService(
         return texts;
     }
 
-    private async Task<ExamCommentaryResponse> ToResponseAsync(ExamCommentary item, CancellationToken cancellationToken)
+    private async Task<CommentaryResponse> ToResponseAsync(ExamCommentary item, CancellationToken cancellationToken)
     {
         var names = await CommentaryWorkflow.LoadNamesAsync(dbContext, [item.CreatedByUserId, item.ApprovedByUserId], cancellationToken);
-        return new ExamCommentaryResponse(
+        return new CommentaryResponse(
             item.Text,
             CommentaryWorkflow.ReadSuggestions(item.SuggestionsJson),
             item.Source.ToString(),

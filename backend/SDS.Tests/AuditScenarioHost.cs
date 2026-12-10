@@ -170,9 +170,10 @@ internal sealed class AuditScenarioHost : IAsyncDisposable
         Outcome = new ActOutcome(after - before, interceptor.FindUnauditedWrites());
     }
 
-    public async Task<(Guid StudentOne, Guid StudentTwo, Guid StudentThree)> AddMatchedStudentsAsync()
+    public async Task<(Guid StudentOne, Guid StudentTwo, Guid StudentThree)> AddMatchedStudentsAsync(Guid? targetExamId = null)
     {
-        var import = await Context.ExamImports.SingleAsync(item => item.ExamId == Fixture.ExamId);
+        var examId = targetExamId ?? Fixture.ExamId;
+        var import = await Context.ExamImports.SingleAsync(item => item.ExamId == examId);
         var ids = new List<Guid>();
         var line = 0;
         foreach (var number in new[] { ClassNumberOne, ClassNumberTwo, ClassNumberThree })
@@ -181,10 +182,10 @@ internal sealed class AuditScenarioHost : IAsyncDisposable
             var student = new ImportedStudent { Id = Guid.NewGuid(), ExamImportId = import.Id, StudentNumber = number, FirstName = "Öğrenci", LastName = number, SourceFileName = "sinif.xlsx", RowNumber = line + 1 };
             var record = new OpticalExamRecord { Id = Guid.NewGuid(), ExamImportId = import.Id, StudentNumber = number, StudentName = "ÖĞRENCİ", BookletType = "A", Answers = line == 3 ? "BA" : "AB", IsValid = true, LineNumber = line };
             Context.AddRange(student, record);
-            Context.StudentMatches.Add(new StudentMatch { Id = Guid.NewGuid(), ExamId = Fixture.ExamId, ImportedStudentId = student.Id, OpticalExamRecordId = record.Id, MatchType = StudentMatchType.Exact, Status = StudentMatchStatus.Matched, MatchedAt = DateTime.UtcNow, MatchedByUserId = Fixture.UserId(AccessRole.DeanWhoIsStaff) });
+            Context.StudentMatches.Add(new StudentMatch { Id = Guid.NewGuid(), ExamId = examId, ImportedStudentId = student.Id, OpticalExamRecordId = record.Id, MatchType = StudentMatchType.Exact, Status = StudentMatchStatus.Matched, MatchedAt = DateTime.UtcNow, MatchedByUserId = Fixture.UserId(AccessRole.DeanWhoIsStaff) });
             ids.Add(student.Id);
         }
-        var exam = await Context.Exams.SingleAsync(item => item.Id == Fixture.ExamId);
+        var exam = await Context.Exams.SingleAsync(item => item.Id == examId);
         exam.MatchingCalculated = true;
         exam.MatchingConfirmed = true;
         await Context.SaveChangesAsync();
@@ -201,6 +202,34 @@ internal sealed class AuditScenarioHost : IAsyncDisposable
             LearningOutcomeMappings = new SaveLearningOutcomeMappingsRequest { Mappings = [new LearningOutcomeQuestionMapInput { LearningOutcomeId = outcome!.Id, QuestionNumbers = [1, 2] }] }
         };
         await outcomes.CompleteExamAsync(Fixture.ExamId, request, default);
+    }
+
+    public async Task CompleteTermAsync()
+    {
+        await CompleteScoredExamAsync();
+        var midterm = await Context.Exams.AsNoTracking().SingleAsync(item => item.Id == Fixture.ExamId);
+        var final = new Exam
+        {
+            Id = Guid.NewGuid(),
+            OpticalTemplateVersionId = midterm.OpticalTemplateVersionId,
+            CourseId = midterm.CourseId,
+            ExamType = ExamType.Final,
+            EvaluationType = EvaluationType.MultipleChoice,
+            CreatedAt = DateTime.UtcNow
+        };
+        var import = new ExamImport { Id = Guid.NewGuid(), ExamId = final.Id, OpticalFileName = "optik.txt", ClassListFileName = "sinif.xlsx", CreatedAt = DateTime.UtcNow };
+        Context.AddRange(final, import);
+        await Context.SaveChangesAsync();
+        await AddMatchedStudentsAsync(final.Id);
+        await Service<IAnswerKeyService>().UpdateAsync(final.Id, ScoringFixture.KeyRequest(100, 2, ("A", "AB")), default);
+        await Service<IGradeService>().CalculateAsync(final.Id, default);
+        var outcomes = Service<ILearningOutcomeService>();
+        var current = (await outcomes.GetCourseOutcomesAsync(Fixture.CourseId, default))!.First();
+        var request = new CompleteExamRequest
+        {
+            LearningOutcomeMappings = new SaveLearningOutcomeMappingsRequest { Mappings = [new LearningOutcomeQuestionMapInput { LearningOutcomeId = current.Id, QuestionNumbers = [1, 2] }] }
+        };
+        await outcomes.CompleteExamAsync(final.Id, request, default);
     }
 
     public async Task<(Guid StudentOne, Guid StudentTwo, Guid StudentThree)> AddScoredExamAsync()

@@ -5,7 +5,7 @@ using SDS.Domain.Entities;
 
 namespace SDS.Application.Reports;
 
-public sealed record TermDocumentInput(ReportCourseInfo Course, DateOnly ReportDate, TermAnalysisResponse Term);
+public sealed record TermDocumentInput(ReportCourseInfo Course, DateOnly ReportDate, TermAnalysisResponse Term, CommentaryReport? Commentary = null);
 
 public static class TermDocumentBuilder
 {
@@ -30,9 +30,10 @@ public static class TermDocumentBuilder
         {
             tables.Add(new ReportTable(null, [new ReportColumn("Sabitleme Durumu", 1, 8)], [[ReportCells.Text(term.FreezeNotice)]], HasHeader: false));
         }
-        return new ReportModel(
-            ReportHeaderBuilder.Build(ReportFormTemplate.TermReport, input.Course),
-            [new ReportSection("Dönem Değerlendirme", true, tables)]);
+        var sections = new List<ReportSection> { new("Dönem Değerlendirme", true, tables) };
+        var commentary = TermCommentarySection.Build(input.Commentary);
+        if (commentary is not null) sections.Add(commentary);
+        return new ReportModel(ReportHeaderBuilder.Build(ReportFormTemplate.TermReport, input.Course), sections);
     }
 
     private static ReportTable StudentTable(TermAnalysisResponse term)

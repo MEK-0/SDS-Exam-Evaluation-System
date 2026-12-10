@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using SDS.Api.Controllers;
 using SDS.Api.Models;
 using SDS.Application.ExamCommentary;
+using SDS.Application.AiSuggestions;
 using SDS.Application.AnswerKeys;
 using SDS.Application.AssessmentPlans;
 using SDS.Application.Audit;
@@ -199,6 +200,17 @@ public sealed class ArchiveWriteCoverageTests
         {
             await host.CompleteScoredExamAsync();
             return () => Run(host.Controller<ExamCommentaryController>().Save(host.Fixture.ExamId, new SaveCommentaryRequest { Text = "Sınav hedeflenen düzeyde geçti." }, default));
+        },
+        ["TermCommentaryController.Draft"] = async host =>
+        {
+            await host.CompleteTermAsync();
+            ((FakeAiClient)host.Service<IAiClient>()).Respond = _ => "{\"summary\":\"Dönem değerlendirmesi.\",\"strengths\":[],\"weaknesses\":[],\"suggestions\":[]}";
+            return () => Run(host.Controller<TermCommentaryController>().Draft(host.Fixture.CourseId, default));
+        },
+        ["TermCommentaryController.Save"] = async host =>
+        {
+            await host.CompleteTermAsync();
+            return () => Run(host.Controller<TermCommentaryController>().Save(host.Fixture.CourseId, new SaveCommentaryRequest { Text = "Dönem hedeflenen düzeyde geçti." }, default));
         },
         ["ExamsController.CompleteExam"] = async host =>
         {

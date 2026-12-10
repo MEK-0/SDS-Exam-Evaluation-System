@@ -113,6 +113,9 @@ public sealed class AccessMatrixTests
         Probe.Of("ExamCommentaryService", "Değerlendirme okuma", ReadCourse, (f, r) => Rig.ExamCommentaries(f, r).GetAsync(f.ExamId, default)),
         Probe.Of("ExamCommentaryService", "Değerlendirme taslağı", EditCourse, (f, r) => Rig.ExamCommentaries(f, r).DraftAsync(f.ExamId, default)),
         Probe.Of("ExamCommentaryService", "Değerlendirme kaydı", EditCourse, (f, r) => Rig.ExamCommentaries(f, r).SaveAsync(f.ExamId, new SaveCommentaryRequest { Text = "Metin." }, default)),
+        Probe.Of("TermCommentaryService", "Dönem değerlendirmesi okuma", ReadCourse, (f, r) => Rig.TermCommentaries(f, r).GetAsync(f.CourseId, default)),
+        Probe.Of("TermCommentaryService", "Dönem değerlendirmesi taslağı", EditCourse, (f, r) => Rig.TermCommentaries(f, r).DraftAsync(f.CourseId, default)),
+        Probe.Of("TermCommentaryService", "Dönem değerlendirmesi kaydı", EditCourse, (f, r) => Rig.TermCommentaries(f, r).SaveAsync(f.CourseId, new SaveCommentaryRequest { Text = "Metin." }, default)),
         Probe.Of("ManagementReportService", "Fakülte raporu", DeanOnlyOwnFaculty, (f, r) => Rig.ManagementReports(f, r).ExportFacultyAsync(f.OwnFacultyId, f.TermId, ReportFormat.Xlsx, default)),
         Probe.Of("CourseFileService", "Okuma", ReadCourse, (f, r) => Rig.CourseFiles(f, r).GetEvaluationAsync(f.CourseId, default)),
         Probe.Of("CourseFileService", "Yazma", EditCourse, (f, r) => Rig.CourseFiles(f, r).SaveEvaluationAsync(f.CourseId, new SaveCourseEvaluationRequest { Measures = "Önlem" }, default)),
@@ -210,7 +213,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(29, controlled.Count);
+        Assert.Equal(30, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -295,6 +298,7 @@ public sealed class AccessMatrixTests
         public static ManagementReportService ManagementReports(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r));
         public static OutcomeSuggestionService OutcomeSuggestions(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new FakeAiClient(), new QuestionPaperParser(), new LearningOutcomeService(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r))), new AuditLog(f.Context, f.User(r)));
         public static ExamCommentaryService ExamCommentaries(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), f.User(r), new FakeAiClient(), new AnalysisService(f.Context, f.Policy(r)), new CommentaryDraftStore(), new AuditLog(f.Context, f.User(r)));
+        public static TermCommentaryService TermCommentaries(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), f.User(r), new FakeAiClient(), new TermAnalysisService(f.Context, f.Policy(r)), new TermComparisonService(f.Context, f.Policy(r)), new CommentaryDraftStore(), new AuditLog(f.Context, f.User(r)));
         public static DepartmentEvaluationService DepartmentEvaluations(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)));
 
         public static OpticalTemplateService Templates(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), new AuditLog(f.Context, f.User(r)));

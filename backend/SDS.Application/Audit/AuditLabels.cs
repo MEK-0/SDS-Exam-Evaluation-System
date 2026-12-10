@@ -74,6 +74,8 @@ public static class AuditLabels
         [AuditActions.AiSuggestionAccepted] = "Yapay zekâ ÖÇ önerisi kabul edildi",
         [AuditActions.AiCommentaryGenerated] = "Yapay zekâ sınav değerlendirmesi taslağı üretildi",
         [AuditActions.ExamCommentarySaved] = "Sınav değerlendirmesi kaydedildi",
+        [AuditActions.AiTermCommentaryGenerated] = "Yapay zekâ dönem değerlendirmesi taslağı üretildi",
+        [AuditActions.TermCommentarySaved] = "Dönem değerlendirmesi kaydedildi",
         [AuditActions.DepartmentEvaluationExported] = "Bölüm dönem değerlendirmeleri indirildi",
         [AuditActions.CourseTermEvaluationExported] = "Ders dönem değerlendirmesi indirildi",
     };

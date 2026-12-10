@@ -5,7 +5,7 @@ namespace SDS.Application.ExamCommentary;
 
 public sealed record CommentarySuggestion(IReadOnlyList<int> QuestionNumbers, IReadOnlyList<string> OutcomeCodes, decimal? Rate, string Text);
 
-public sealed record ExamCommentaryResponse(
+public sealed record CommentaryResponse(
     string Text,
     IReadOnlyList<CommentarySuggestion> Suggestions,
     string Source,
@@ -21,7 +21,7 @@ public sealed record ExamCommentaryStateResponse(
     bool AiConfigured,
     string? AiModel,
     string? AiMessage,
-    ExamCommentaryResponse? Saved);
+    CommentaryResponse? Saved);
 
 public sealed record CommentaryDraftResponse(Guid DraftId, string Model, string Text, IReadOnlyList<CommentarySuggestion> Suggestions);
 
@@ -49,7 +49,7 @@ public interface IExamCommentaryService
 
     Task<CommentaryDraftResponse?> DraftAsync(Guid examId, CancellationToken cancellationToken);
 
-    Task<ExamCommentaryResponse?> SaveAsync(Guid examId, SaveCommentaryRequest request, CancellationToken cancellationToken);
+    Task<CommentaryResponse?> SaveAsync(Guid examId, SaveCommentaryRequest request, CancellationToken cancellationToken);
 }
 
 public static class CommentarySources
