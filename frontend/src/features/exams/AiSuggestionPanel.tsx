@@ -121,7 +121,7 @@ function StatusNote({ loading, isError, isConfigured, hasPaper, message, courseI
   if (!hasPaper) {
     return (
       <span className="text-sm text-slate-600">
-        <Link className="font-medium text-brand-700 hover:underline" to={`/course/${courseId}/exam/${examType}/answer-key?examId=${examId}`}>Önce soru kağıdı yükleyin</Link>
+        <Link className="font-medium text-brand-700 hover:underline" to={`/course/${courseId}/exam/${examType}/answer-key?examId=${examId}`}>Önce sınav kağıdı yükleyin</Link>
       </span>
     );
   }

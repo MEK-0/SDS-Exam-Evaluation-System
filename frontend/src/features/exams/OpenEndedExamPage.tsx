@@ -83,12 +83,12 @@ function OpenEndedClassListStep({ examId, onNext }: { examId: string; onNext: ()
         </div>
         {upload.isError && removalCount === null && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{upload.error instanceof Error ? upload.error.message : 'Sınıf listesi yüklenemedi.'}</p>}
         <RemovalNotice preview={upload.data} />
+        <QuestionPaperSection examId={examId} bordered={false} />
         <div className="mt-6 flex flex-wrap justify-end gap-3">
           <Button variant="secondary" onClick={() => submit(false)} disabled={isLocked || !files.length || upload.isPending}>{upload.isPending ? 'Yükleniyor...' : 'Dosyaları Kaydet'}</Button>
           <Button onClick={onNext} disabled={!hasSavedList}>İleri</Button>
         </div>
       </Card>
-      <QuestionPaperSection examId={examId} />
       <ConfirmDialog
         open={removalCount !== null}
         title="Notlu öğrenciler silinecek"

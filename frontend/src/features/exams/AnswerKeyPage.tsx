@@ -171,7 +171,7 @@ export function AnswerKeyPage() {
     const booklet = booklets[bookletIndex];
     if (approval === undefined || !booklet) return;
     if (approval === null) {
-      setFillMessages(['Onaylanmış soru dosyası yok. Dosya Yükleme adımında soru dosyasını yükleyip onaylayın.']);
+      setFillMessages(['Onaylanmış sınav kağıdı yok. Dosya Yükleme adımında sınav kağıdını yükleyip onaylayın.']);
       return;
     }
     setBooklets(current => current.map((item, index) => (index === bookletIndex ? applyPaperAnswers(item, approval.questions) : item)));
@@ -227,8 +227,8 @@ export function AnswerKeyPage() {
         {mixed && openPoints.length === 0 && !completed && <p role="status" className="mt-4 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">Karma sınavda ilerlemek için en az bir açık uçlu soru tanımlayın.</p>}
         {pointsError && <p className="mt-4 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{pointsError}</p>}
         {booklets.length === 0 && <div className="mt-6 rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm text-brand-700">Soru sayısını ve kitapçık sayısını seçip soruları oluşturun.</div>}
-        {approvalMutation.isPending && <LoadingState label="Onaylı soru dosyası alınıyor..." />}
-        {approvalMutation.isError && <p role="alert" className="mt-5 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">Onaylı soru dosyası alınamadı. Cevap anahtarı değiştirilmedi; yeniden deneyin.</p>}
+        {approvalMutation.isPending && <LoadingState label="Onaylı sınav kağıdı alınıyor..." />}
+        {approvalMutation.isError && <p role="alert" className="mt-5 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">Onaylı sınav kağıdı alınamadı. Cevap anahtarı değiştirilmedi; yeniden deneyin.</p>}
         {fillMessages.length > 0 && (
           <div role="status" className="mt-5 grid gap-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
             {fillMessages.map(message => <p key={message}>{message}</p>)}

@@ -21,7 +21,7 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
         var exam = await GetExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
-        InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınava soru dosyası yüklenemez.");
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınav için sınav kağıdı yüklenemez.");
         var bytes = await ReadLimitedAsync(content, cancellationToken);
         var safeName = SafeFileName(fileName);
         var format = QuestionPaperFileInspector.Inspect(bytes, safeName);
@@ -94,11 +94,11 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
         var exam = await GetExamAsync(examId, true, cancellationToken);
         if (exam is null) return null;
         await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
-        InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavın soru dosyası onaylanamaz.");
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavın sınav kağıdı onaylanamaz.");
         var paper = await Summaries(dbContext.QuestionPaperVersions.AsNoTracking().Where(item => item.Id == paperId && item.ExamId == examId))
             .SingleOrDefaultAsync(cancellationToken);
         if (paper is null) return null;
-        if (!paper.IsParseable) throw new InvalidOperationException("Ayrıştırılamayan soru dosyası onaylanamaz.");
+        if (!paper.IsParseable) throw new InvalidOperationException("Ayrıştırılamayan sınav kağıdı onaylanamaz.");
         var questions = ValidateQuestions(request);
         var approval = new QuestionPaperApproval
         {
@@ -161,7 +161,7 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
         while ((read = await content.ReadAsync(chunk, cancellationToken)) > 0)
         {
             buffer.Write(chunk, 0, read);
-            if (buffer.Length > QuestionPaperFileInspector.MaximumFileSize) throw new ArgumentException("Soru dosyası boyutu 10 MB sınırını aşamaz.");
+            if (buffer.Length > QuestionPaperFileInspector.MaximumFileSize) throw new ArgumentException("Sınav kağıdı boyutu 10 MB sınırını aşamaz.");
         }
 
         return buffer.ToArray();

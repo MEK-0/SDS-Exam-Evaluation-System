@@ -91,7 +91,7 @@ function renderWith(element: ReactElement) {
 async function openSection() {
   const user = userEvent.setup();
   renderWith(<QuestionPaperSection examId="e1" />);
-  await user.click(screen.getByRole('button', { name: 'Soru Dosyası (isteğe bağlı)' }));
+  await user.click(screen.getByRole('button', { name: 'Sınav Kağıdı (isteğe bağlı)' }));
   return user;
 }
 
@@ -113,7 +113,7 @@ beforeEach(() => {
   vi.mocked(examApi.getOpticalRecords).mockResolvedValue([]);
 });
 
-describe('Soru dosyası', () => {
+describe('Sınav kağıdı', () => {
   it('KK5_Y3_9_UnreadableFieldsAreMarkedAndLeftEmpty', async () => {
     const user = await openSection();
     await user.click(await screen.findByRole('button', { name: 'Sürüm 1 sonuçlarını incele' }));
@@ -128,7 +128,7 @@ describe('Soru dosyası', () => {
 
   it('KK5_Y3_10_CorrectedValuesAreSavedOnlyOnApproval', async () => {
     const user = await openSection();
-    await user.upload(await screen.findByLabelText('Soru kâğıdı dosyası'), new File(['x'], 'sorular.docx'));
+    await user.upload(await screen.findByLabelText('Sınav kağıdı dosyası'), new File(['x'], 'sorular.docx'));
     await user.selectOptions(await screen.findByLabelText('Soru 1 cevabı'), 'B');
     await user.type(screen.getByLabelText('Soru 1 puanı'), '2,5');
     expect(paperApi.approveQuestionPaper).not.toHaveBeenCalled();
@@ -140,13 +140,13 @@ describe('Soru dosyası', () => {
   });
 
   it('Y3_3_QuestionPaperAuditActionsHaveTurkishLabels', () => {
-    expect(actionLabel('QuestionPaperUploaded')).toBe('Soru dosyası yüklendi');
-    expect(actionLabel('QuestionPaperApproved')).toBe('Soru dosyası soruları onaylandı');
+    expect(actionLabel('QuestionPaperUploaded')).toBe('Sınav kağıdı yüklendi');
+    expect(actionLabel('QuestionPaperApproved')).toBe('Sınav kağıdı soruları onaylandı');
   });
 
   it('Y3_3_RejectsOtherFileTypesAndOversizedFiles', async () => {
     await openSection();
-    const input = await screen.findByLabelText('Soru kâğıdı dosyası');
+    const input = await screen.findByLabelText('Sınav kağıdı dosyası');
     const user = userEvent.setup({ applyAccept: false });
     await user.upload(input, new File(['x'], 'sorular.txt'));
     expect(screen.getByRole('alert')).toHaveTextContent('yalnızca .pdf veya .docx');
@@ -166,7 +166,7 @@ describe('Soru dosyası', () => {
     const user = await openSection();
     await user.click(await screen.findByRole('button', { name: 'Sürüm 1 sonuçlarını incele' }));
     expect(await screen.findByRole('button', { name: 'Onayla' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Soru Dosyası Yükle' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Sınav Kağıdı Yükle' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Sürüm 1 indir' }));
     await waitFor(() => expect(paperApi.downloadQuestionPaper).toHaveBeenCalledWith('e1', 'p1'));
     await waitFor(() => expect(click).toHaveBeenCalled());
@@ -177,7 +177,7 @@ describe('Soru dosyası', () => {
     vi.mocked(paperApi.getQuestionPapers).mockRejectedValueOnce(new Error('ağ')).mockResolvedValue({ papers: [], approval: null });
     const user = await openSection();
     await user.click(await screen.findByRole('button', { name: 'Tekrar Dene' }));
-    expect(await screen.findByText('Soru dosyası yok')).toBeInTheDocument();
+    expect(await screen.findByText('Sınav kağıdı yok')).toBeInTheDocument();
   });
 
   it('KK5_Y8_5_ApprovedAnswersFillOnlyChosenBookletWithoutSaving', async () => {
@@ -185,7 +185,7 @@ describe('Soru dosyası', () => {
     vi.mocked(examApi.updateAnswerKey).mockResolvedValue(answerKey);
     const user = userEvent.setup();
     renderWith(<AnswerKeyPage />);
-    await user.click(await screen.findByRole('button', { name: 'Kitapçık B için soru dosyasından doldur' }));
+    await user.click(await screen.findByRole('button', { name: 'Kitapçık B için sınav kağıdından doldur' }));
     expect(await screen.findByText('Cevabı boş bırakılan sorular: 2.')).toBeInTheDocument();
     expect(pressed(bookletSection('B'))).toEqual(['C']);
     expect(pressed(bookletSection('A'))).toEqual(['A', 'A']);
@@ -205,7 +205,7 @@ describe('Soru dosyası', () => {
     vi.mocked(examApi.getAnswerKey).mockResolvedValue({ ...answerKey, manualQuestions: [{ questionNumber: 3, points: 20 }] });
     const user = userEvent.setup();
     renderWith(<AnswerKeyPage />);
-    await user.click(await screen.findByRole('button', { name: 'Kitapçık A için soru dosyasından doldur' }));
+    await user.click(await screen.findByRole('button', { name: 'Kitapçık A için sınav kağıdından doldur' }));
     expect(await screen.findByText(/yalnız optik bölüm dolduruldu/)).toBeInTheDocument();
     expect(screen.getByLabelText('Soru 3 azami puanı')).toHaveValue('20');
   });
@@ -213,8 +213,8 @@ describe('Soru dosyası', () => {
   it('KK5_Y3_10_WithoutApprovalBookletIsUnchanged', async () => {
     const user = userEvent.setup();
     renderWith(<AnswerKeyPage />);
-    await user.click(await screen.findByRole('button', { name: 'Kitapçık A için soru dosyasından doldur' }));
-    expect(await screen.findByText(/Onaylanmış soru dosyası yok/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Kitapçık A için sınav kağıdından doldur' }));
+    expect(await screen.findByText(/Onaylanmış sınav kağıdı yok/)).toBeInTheDocument();
     expect(pressed(bookletSection('A'))).toEqual(['A', 'A']);
   });
 });

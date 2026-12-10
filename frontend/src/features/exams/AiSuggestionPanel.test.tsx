@@ -93,7 +93,7 @@ describe('AiSuggestionPanel', () => {
   it('IP10_ButtonIsDisabledWithUploadLinkWhenNoQuestionPaper', async () => {
     vi.mocked(api.getOutcomeSuggestionStatus).mockResolvedValue({ ...ready, hasQuestionPaper: false });
     renderPanel();
-    const link = await screen.findByRole('link', { name: 'Önce soru kağıdı yükleyin' });
+    const link = await screen.findByRole('link', { name: 'Önce sınav kağıdı yükleyin' });
     expect(link).toHaveAttribute('href', '/course/c1/exam/midterm/answer-key?examId=e1');
     expect(screen.getByRole('button', { name: 'Yapay Zekâ ile Öner' })).toBeDisabled();
   });
