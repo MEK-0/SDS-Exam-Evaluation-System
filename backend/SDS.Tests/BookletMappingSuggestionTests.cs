@@ -355,6 +355,45 @@ public sealed class BookletMappingSuggestionTests
         Assert.All(page.Warnings!, item => Assert.Contains("cevap anahtarı ile şık eşlemesi uyuşmuyor", item));
     }
 
+    [Fact]
+    public async Task M9_9_SuggestionsOutsideTheKeyQuestionRangeAreDropped()
+    {
+        await using var rig = await Rig.CreateAsync();
+        var reference = Reference();
+        reference.Add(Q(4, "Fazladan dördüncü soru metni burada", "a1", "a2", "a3", "a4", "a5"));
+        var booklet = Shuffled().ToList();
+        booklet.Add(Q(4, "Fazladan dördüncü soru metni burada", "a1", "a2", "a3", "a4", "a5"));
+        await rig.ApproveAsync("A", reference);
+
+        await rig.ApproveAsync("B", booklet);
+
+        Assert.Equal(3, await rig.Fixture.Context.BookletMappingSuggestions.CountAsync());
+        Assert.DoesNotContain(rig.Fixture.Context.BookletMappingSuggestions, item => item.ReferenceQuestionNumber > 3 || item.BookletQuestionNumber > 3);
+    }
+
+    [Fact]
+    public async Task M9_9_SuggestionFailureDoesNotBreakPaperApproval()
+    {
+        await using var fixture = await ScoringFixture.CreateAsync();
+        await fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 2, ("A", "AB"), ("B", "BB")));
+        var papers = new QuestionPaperService(fixture.Context, new AccessPolicy(fixture.Context, fixture.Instructor), fixture.Instructor, new QuestionPaperParser(), new AuditLog(fixture.Context, fixture.Instructor), new ThrowingGenerator());
+        using var stream = new MemoryStream(QuestionPaperFixtures.Read("soru-kagidi.pdf"));
+        var upload = await papers.UploadAsync(fixture.ExamId, stream, "soru-kagidi.pdf", default, "B");
+
+        var approval = await papers.ApproveAsync(fixture.ExamId, upload!.Paper.Id, new ApproveQuestionPaperRequest { Questions = [new ApprovedQuestionInput { Number = 1, Text = "Soru", Answer = "A" }] }, default);
+
+        Assert.Null(approval!.Suggestion);
+        Assert.Single(fixture.Context.QuestionPaperApprovals);
+    }
+
+    private sealed class ThrowingGenerator : IBookletMappingSuggestionGenerator
+    {
+        public Task<IReadOnlyList<BookletSuggestionSummary>> GenerateAsync(Guid examId, string? onlyBookletCode, System.Threading.CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("öneri üretilemedi");
+        }
+    }
+
     private static ApproveBookletSuggestionItem Item(BookletMappingSuggestion suggestion)
     {
         return new ApproveBookletSuggestionItem { BookletCode = "B", ReferenceQuestionNumber = suggestion.ReferenceQuestionNumber, BookletQuestionNumber = suggestion.BookletQuestionNumber, ChoiceMap = suggestion.ChoiceMap };

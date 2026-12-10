@@ -61,7 +61,7 @@ public sealed class BookletMappingSuggestionService(
         var referenceCode = QuestionPaperBooklets.ReferenceCode(booklets.Select(item => item.BookletCode).ToList())
             ?? throw new InvalidOperationException("Kitapçık eşleştirmesi için cevap anahtarı hazırlanmalıdır.");
         var reference = booklets.Single(item => item.BookletCode == referenceCode);
-        var questionCount = await dbContext.ExamAnswerKeys.Where(item => item.ExamId == examId).Select(item => item.QuestionCount).SingleAsync(cancellationToken);
+        var questionCount = await LoadOpticalQuestionCountAsync(exam, cancellationToken);
         var validated = request.Items.Select(item => Validate(item, booklets, referenceCode, questionCount)).ToList();
         if (validated.GroupBy(item => (item.Booklet.Id, item.Item.BookletQuestionNumber)).Any(group => group.Count() > 1)
             || validated.GroupBy(item => (item.Booklet.Id, item.Item.ReferenceQuestionNumber)).Any(group => group.Count() > 1))
@@ -167,6 +167,8 @@ public sealed class BookletMappingSuggestionService(
         var saved = await dbContext.BookletQuestionMappings.AsNoTracking()
             .Where(item => item.ExamId == exam.Id && item.BookletId == booklet.Id)
             .ToListAsync(cancellationToken);
+        var questionCount = await LoadOpticalQuestionCountAsync(exam, cancellationToken);
+        drafts.RemoveAll(draft => draft.ReferenceNumber < 1 || draft.ReferenceNumber > questionCount || draft.BookletNumber < 1 || draft.BookletNumber > questionCount);
         var fresh = drafts
             .Where(draft => !saved.Any(item => item.BookletQuestionNumber == draft.BookletNumber && item.ReferenceQuestionNumber == draft.ReferenceNumber && item.ChoiceMap == draft.ChoiceMap))
             .ToList();
@@ -305,6 +307,14 @@ public sealed class BookletMappingSuggestionService(
         }
 
         return (booklet, item, ChoiceMapping.Normalize(item.ChoiceMap));
+    }
+
+    private async Task<int> LoadOpticalQuestionCountAsync(Exam exam, CancellationToken cancellationToken)
+    {
+        var key = await dbContext.ExamAnswerKeys.AsNoTracking()
+            .Include(item => item.Questions)
+            .SingleOrDefaultAsync(item => item.ExamId == exam.Id, cancellationToken);
+        return key is null ? 0 : MixedExamState.OpticalQuestionCount(exam, key);
     }
 
     private async Task<Exam?> GetEditableExamAsync(Guid examId, CancellationToken cancellationToken)

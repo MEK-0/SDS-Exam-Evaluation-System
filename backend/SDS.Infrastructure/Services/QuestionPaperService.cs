@@ -140,8 +140,15 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
     {
         if (suggestionGenerator is null || bookletCode is null || codes.Count < 2) return null;
         var isReference = bookletCode == QuestionPaperBooklets.ReferenceCode(codes);
-        var summaries = await suggestionGenerator.GenerateAsync(examId, isReference ? null : bookletCode, cancellationToken);
-        return summaries.FirstOrDefault();
+        try
+        {
+            var summaries = await suggestionGenerator.GenerateAsync(examId, isReference ? null : bookletCode, cancellationToken);
+            return summaries.FirstOrDefault();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private static string? ValidateBookletCode(string? bookletCode, IReadOnlyCollection<string> codes)
