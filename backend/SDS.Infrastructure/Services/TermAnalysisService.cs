@@ -4,6 +4,7 @@ using SDS.Application.GradingPolicies;
 using SDS.Application.Reports;
 using SDS.Application.Security;
 using SDS.Application.TermAnalysis;
+using SDS.Domain.Entities;
 using SDS.Infrastructure.Persistence;
 using SDS.Infrastructure.Reports;
 
@@ -33,10 +34,17 @@ public sealed class TermAnalysisService(SdsDbContext dbContext, IAccessPolicy ac
         var response = await GetAsync(courseId, cancellationToken);
         if (response is null) return null;
         var course = await ReportCourseReader.ReadAsync(dbContext, courseId, cancellationToken);
-        var model = TermDocumentBuilder.Build(new TermDocumentInput(course, ReportCourseReader.Today(), response));
+        var commentary = await ReadCommentaryAsync(courseId, cancellationToken);
+        var model = TermDocumentBuilder.Build(new TermDocumentInput(course, ReportCourseReader.Today(), response, commentary));
         return new ReportFile(
             ReportRenderer.Render(model, format),
             ReportFormats.ContentType(format),
             ReportFormats.FileName(format, course.CourseCode, "donem-degerlendirme"));
+    }
+
+    private async Task<CommentaryReport?> ReadCommentaryAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        var saved = await dbContext.TermCommentaries.AsNoTracking().SingleOrDefaultAsync(item => item.CourseId == courseId, cancellationToken);
+        return saved is null ? null : new CommentaryReport(saved.Text, saved.Source != CommentarySource.Manual, saved.ModelName);
     }
 }

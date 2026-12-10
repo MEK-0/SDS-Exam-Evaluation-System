@@ -92,6 +92,7 @@ public static class DependencyInjection
         services.AddScoped<IDepartmentEvaluationService, DepartmentEvaluationService>();
         services.AddScoped<IOutcomeSuggestionService, OutcomeSuggestionService>();
         services.AddScoped<IExamCommentaryService, ExamCommentaryService>();
+        services.AddScoped<ITermCommentaryService, TermCommentaryService>();
         services.AddSingleton<ICommentaryDraftStore, CommentaryDraftStore>();
         services.AddSingleton(GeminiSettings.From(configuration));
         services.AddScoped<IAiClient>(provider =>

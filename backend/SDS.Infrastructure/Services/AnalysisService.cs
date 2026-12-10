@@ -57,10 +57,10 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
             ReportFormats.FileName(format, course.CourseCode, input.Analysis.General.ExamType, "sinav-analiz-raporu"));
     }
 
-    private async Task<ExamCommentaryReport?> ReadCommentaryAsync(Guid examId, CancellationToken cancellationToken)
+    private async Task<CommentaryReport?> ReadCommentaryAsync(Guid examId, CancellationToken cancellationToken)
     {
         var saved = await dbContext.ExamCommentaries.AsNoTracking().SingleOrDefaultAsync(item => item.ExamId == examId, cancellationToken);
-        return saved is null ? null : new ExamCommentaryReport(saved.Text, saved.Source != CommentarySource.Manual, saved.ModelName);
+        return saved is null ? null : new CommentaryReport(saved.Text, saved.Source != CommentarySource.Manual, saved.ModelName);
     }
 
     private async Task<AnalysisData?> LoadAsync(Guid examId, CancellationToken cancellationToken)

@@ -35,11 +35,11 @@ public sealed class ExamCommentaryController(IExamCommentaryService commentarySe
 
     [HttpPut]
     [AuditedMutation]
-    public async Task<ActionResult<ApiResponse<ExamCommentaryResponse>>> Save(Guid examId, SaveCommentaryRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<CommentaryResponse>>> Save(Guid examId, SaveCommentaryRequest request, CancellationToken cancellationToken)
     {
         var response = await commentaryService.SaveAsync(examId, request, cancellationToken);
         return response is null
-            ? NotFound(ApiResponse<ExamCommentaryResponse>.Fail(NotFoundMessage))
-            : Ok(ApiResponse<ExamCommentaryResponse>.Ok(response));
+            ? NotFound(ApiResponse<CommentaryResponse>.Fail(NotFoundMessage))
+            : Ok(ApiResponse<CommentaryResponse>.Ok(response));
     }
 }

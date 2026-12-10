@@ -380,7 +380,7 @@ public sealed class ExamCommentaryTests
 
         Assert.Contains("Değerlendirme Önerileri", SheetNames(after!.Content));
         Assert.Contains("Taslak özet metni.", SheetText(after.Content));
-        Assert.Contains("Bu bölüm yapay zekâ (model: sahte-model) taslağı üzerinden öğretim elemanı tarafından onaylanmıştır.", SheetText(after.Content));
+        Assert.Contains("Yapay zekâ (model: sahte-model) taslağı üzerinden öğretim elemanı tarafından onaylanmıştır.", SheetText(after.Content));
     }
 
     [Fact]
@@ -417,15 +417,42 @@ public sealed class ExamCommentaryTests
     public void B4_SectionIsAbsentWithoutTextAndAiNoteOnlyForAiSources()
     {
         Assert.Null(ExamCommentarySection.Build(null));
-        Assert.Null(ExamCommentarySection.Build(new ExamCommentaryReport("   ", true, "m")));
+        Assert.Null(ExamCommentarySection.Build(new CommentaryReport("   ", true, "m")));
 
-        var ai = ExamCommentarySection.Build(new ExamCommentaryReport("Birinci.\nİkinci.", true, "gemini-2.5-flash"))!;
-        var manual = ExamCommentarySection.Build(new ExamCommentaryReport("Birinci.", false, null))!;
+        var ai = ExamCommentarySection.Build(new CommentaryReport("Birinci.\nİkinci.", true, "gemini-2.5-flash"))!;
+        var manual = ExamCommentarySection.Build(new CommentaryReport("Birinci.", false, null))!;
 
         Assert.Equal(HeavyHeading, ai.Name);
         var rows = ai.Tables.Single().Rows.Select(row => row[0].Text).ToList();
-        Assert.Equal(["Birinci.", "İkinci.", "Bu bölüm yapay zekâ (model: gemini-2.5-flash) taslağı üzerinden öğretim elemanı tarafından onaylanmıştır."], rows);
+        Assert.Equal(["Birinci.", "İkinci.", "Yapay zekâ (model: gemini-2.5-flash) taslağı üzerinden öğretim elemanı tarafından onaylanmıştır."], rows);
         Assert.Equal(["Birinci."], manual.Tables.Single().Rows.Select(row => row[0].Text));
+    }
+
+    [Fact]
+    public void B4_SuggestionLinesAreRenderedAsBulletsInReportSection()
+    {
+        var section = ExamCommentarySection.Build(new CommentaryReport("Özet.\n\nİyileştirme Önerileri:\n• [S1] Birinci.\n- İkinci.\n* Üçüncü.", false, null))!;
+
+        var rows = section.Tables.Single().Rows.Select(row => row[0].Text).ToList();
+
+        Assert.Equal(["Özet.", "İyileştirme Önerileri:", "• [S1] Birinci.", "• İkinci.", "• Üçüncü."], rows);
+    }
+
+    [Fact]
+    public async Task B4_ApprovedAiDraftSuggestionsAreBulletedInPdfWithAiNote()
+    {
+        var setup = await PrepareAsync();
+        await using var fixture = setup.Fixture;
+        setup.Client.Respond = _ => Json("Genel özet.", Item([1], [], null, "Soru ifadesi gözden geçirilmeli."));
+        var service = Service(fixture, setup.Client);
+        var draft = (await service.DraftAsync(fixture.ExamId, default))!;
+        await service.SaveAsync(fixture.ExamId, new SaveCommentaryRequest { Text = draft.Text, DraftId = draft.DraftId }, default);
+
+        var pdf = await fixture.Analysis.ExportAsync(fixture.ExamId, ReportFormat.Pdf, default);
+
+        var text = PdfText(pdf!.Content);
+        Assert.Contains("• [S1", text);
+        Assert.Contains("Yapay zekâ (model: sahte-model) taslağı üzerinden öğretim elemanı tarafından onaylanmıştır.", text);
     }
 
     private static string[] SheetNames(byte[] content)

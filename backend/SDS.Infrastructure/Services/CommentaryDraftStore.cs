@@ -16,11 +16,11 @@ public sealed class CommentaryDraftStore : ICommentaryDraftStore
         return id;
     }
 
-    public CommentaryDraftEntry? Find(Guid draftId, Guid examId, Guid userId)
+    public CommentaryDraftEntry? Find(Guid draftId, Guid scopeId, Guid userId)
     {
         if (!entries.TryGetValue(draftId, out var entry)) return null;
         if (entry.ExpiresAt <= DateTime.UtcNow) return null;
-        return entry.ExamId == examId && entry.UserId == userId ? entry : null;
+        return entry.ScopeId == scopeId && entry.UserId == userId ? entry : null;
     }
 
     private void Purge()

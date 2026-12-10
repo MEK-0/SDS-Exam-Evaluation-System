@@ -110,15 +110,14 @@ internal static class CommentaryFactsBuilder
     }
 }
 
-internal sealed record ReturnedCommentary(string Summary, IReadOnlyList<ReturnedSuggestion> Suggestions);
+internal sealed record ReturnedCommentary(string Summary, IReadOnlyList<ReturnedSuggestion> Suggestions, IReadOnlyList<string>? Strengths = null, IReadOnlyList<string>? Weaknesses = null);
 
 internal sealed record ReturnedSuggestion(IReadOnlyList<int>? QuestionNumbers, IReadOnlyList<string>? OutcomeCodes, decimal? Rate, string? Text);
 
 internal static class CommentaryValidator
 {
     public const int MaximumSuggestions = 5;
-    public const decimal RateTolerance = 1m;
-    private const int MaximumSuggestionLength = 600;
+        private const int MaximumSuggestionLength = 600;
     private static readonly CultureInfo Turkish = new("tr-TR");
 
     public static ReturnedCommentary Read(string json)
@@ -133,7 +132,7 @@ internal static class CommentaryValidator
             {
                 foreach (var item in list.EnumerateArray()) items.Add(ReadSuggestion(item));
             }
-            return new ReturnedCommentary(summary.Trim(), items);
+            return new ReturnedCommentary(summary.Trim(), items, ReadTexts(root, "strengths"), ReadTexts(root, "weaknesses"));
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
         {
@@ -163,16 +162,36 @@ internal static class CommentaryValidator
         return accepted;
     }
 
-    public static string Compose(string summary, IReadOnlyList<CommentarySuggestion> suggestions)
+    public static string Compose(string summary, IReadOnlyList<CommentarySuggestion> suggestions, IReadOnlyList<string>? strengths = null, IReadOnlyList<string>? weaknesses = null)
     {
         var text = new StringBuilder(summary.Trim());
+        AppendList(text, "Güçlü Yönler:", strengths);
+        AppendList(text, "Zayıf Yönler:", weaknesses);
         if (suggestions.Count == 0) return text.ToString();
         text.Append("\n\nİyileştirme Önerileri:");
         for (var index = 0; index < suggestions.Count; index++)
         {
-            text.Append('\n').Append(index + 1).Append(". ").Append(Label(suggestions[index])).Append(suggestions[index].Text);
+            text.Append("\n• ").Append(Label(suggestions[index])).Append(suggestions[index].Text);
         }
         return text.ToString();
+    }
+
+    public static string Limit(string text)
+    {
+        return text.Length <= MaximumSuggestionLength ? text : text[..MaximumSuggestionLength];
+    }
+
+    private static List<string> ReadTexts(JsonElement root, string name)
+    {
+        var texts = new List<string>();
+        if (!root.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array) return texts;
+        foreach (var item in list.EnumerateArray())
+        {
+            var value = item.ValueKind == JsonValueKind.String ? item.GetString()?.Trim() : null;
+            if (!string.IsNullOrEmpty(value)) texts.Add(Limit(value));
+            if (texts.Count == MaximumSuggestions) break;
+        }
+        return texts;
     }
 
     private static ReturnedSuggestion ReadSuggestion(JsonElement item)
@@ -198,7 +217,6 @@ internal static class CommentaryValidator
 
     private static decimal? CheckedRate(decimal? rate, IReadOnlyList<QuestionFact> questions, IReadOnlyList<OutcomeFact> outcomes)
     {
-        if (rate is null) return null;
         var allowed = new List<decimal>();
         foreach (var question in questions)
         {
@@ -211,10 +229,17 @@ internal static class CommentaryValidator
         {
             if (outcome.SuccessRate.HasValue) allowed.Add(outcome.SuccessRate.Value);
         }
-        if (allowed.Any(value => Math.Abs(value - rate.Value) <= RateTolerance)) return rate;
-        if (questions.Count == 1) return questions[0].SuccessRate;
-        if (questions.Count == 0 && outcomes.Count == 1) return outcomes[0].SuccessRate;
-        return null;
+        decimal? fallback = null;
+        if (questions.Count == 1) fallback = questions[0].SuccessRate;
+        else if (questions.Count == 0 && outcomes.Count == 1) fallback = outcomes[0].SuccessRate;
+        return CommentaryWorkflow.CheckedRate(rate, allowed, fallback);
+    }
+
+    private static void AppendList(StringBuilder text, string heading, IReadOnlyList<string>? items)
+    {
+        if (items is null || items.Count == 0) return;
+        text.Append("\n\n").Append(heading);
+        foreach (var item in items) text.Append("\n• ").Append(item);
     }
 
     private static string Label(CommentarySuggestion suggestion)
@@ -223,6 +248,6 @@ internal static class CommentaryValidator
         if (suggestion.QuestionNumbers.Count > 0) parts.Add(string.Join(", ", suggestion.QuestionNumbers.Select(number => $"S{number}")));
         if (suggestion.OutcomeCodes.Count > 0) parts.Add(string.Join(", ", suggestion.OutcomeCodes));
         if (suggestion.Rate.HasValue) parts.Add("%" + suggestion.Rate.Value.ToString("0.##", Turkish));
-        return $"[{string.Join(" · ", parts)}] ";
+        return parts.Count == 0 ? string.Empty : $"[{string.Join(" · ", parts)}] ";
     }
 }

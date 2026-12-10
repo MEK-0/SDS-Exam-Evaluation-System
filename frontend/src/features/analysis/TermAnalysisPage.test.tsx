@@ -10,6 +10,7 @@ import { TermAnalysisPage } from './TermAnalysisPage';
 
 vi.mock('../../services/examApi', () => ({ getTermAnalysis: vi.fn(), downloadTermAnalysisExcel: vi.fn() }));
 vi.mock('./FrozenTermNotice', () => ({ FrozenTermNotice: () => null }));
+vi.mock('./TermCommentaryCard', () => ({ TermCommentaryCard: () => null }));
 vi.mock('recharts', () => ({
   ResponsiveContainer: () => null,
   Bar: () => null,
