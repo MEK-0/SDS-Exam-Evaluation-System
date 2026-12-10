@@ -13,7 +13,7 @@ internal static class ExcelReportRenderer
     public static byte[] Render(ReportModel model)
     {
         using var workbook = new XLWorkbook();
-        foreach (var section in model.Sections) WriteSection(workbook.Worksheets.Add(section.Name), model.Header, section);
+        foreach (var section in model.Sections) WriteSection(workbook.Worksheets.Add(section.SheetName ?? section.Name), model.Header, section);
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();

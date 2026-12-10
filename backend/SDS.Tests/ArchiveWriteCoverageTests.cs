@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SDS.Api.Controllers;
 using SDS.Api.Models;
+using SDS.Application.ExamCommentary;
 using SDS.Application.AnswerKeys;
 using SDS.Application.AssessmentPlans;
 using SDS.Application.Audit;
@@ -39,6 +40,7 @@ public sealed class ArchiveWriteCoverageTests
     {
         ["AuthController.Login"] = "Oturum işlemi",
         ["OutcomeSuggestionsController.Suggest"] = "Yapay zekâ önerisi üretir; eşleştirme ya da not yazmaz",
+        ["ExamCommentaryController.Draft"] = "Yapay zekâ taslağı üretir; hiçbir şey kaydetmez",
         ["OutcomeSuggestionsController.Accepted"] = "Yalnız kabul sayısını denetim kaydına yazar; not yazmaz",
         ["AuthController.ForgotPassword"] = "Şifre işlemi",
         ["AuthController.ChangePassword"] = "Şifre işlemi",
@@ -192,6 +194,11 @@ public sealed class ArchiveWriteCoverageTests
         {
             await host.AddScoredExamAsync();
             return () => Run(host.Controller<ExamsController>().SaveLearningOutcomeMappings(host.Fixture.ExamId, new SaveLearningOutcomeMappingsRequest(), default));
+        },
+        ["ExamCommentaryController.Save"] = async host =>
+        {
+            await host.CompleteScoredExamAsync();
+            return () => Run(host.Controller<ExamCommentaryController>().Save(host.Fixture.ExamId, new SaveCommentaryRequest { Text = "Sınav hedeflenen düzeyde geçti." }, default));
         },
         ["ExamsController.CompleteExam"] = async host =>
         {

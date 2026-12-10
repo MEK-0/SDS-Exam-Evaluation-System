@@ -1,6 +1,7 @@
 // K29 kapsam testi için her controller eyleminin sentetik istek senaryosunu tanımlar.
 using System.IO;
 using Microsoft.AspNetCore.Http;
+using SDS.Application.ExamCommentary;
 using SDS.Application.AiSuggestions;
 using SDS.Application.QuestionPapers;
 using System;
@@ -126,6 +127,17 @@ internal static class AuditScenarios
             var outcome = await host.Service<ILearningOutcomeService>().CreateOutcomeAsync(host.Fixture.CourseId, new CreateLearningOutcomeRequest { Description = "Algoritma çözümler" }, default);
             ((FakeAiClient)host.Service<IAiClient>()).Respond = _ => "{\"questions\":[{\"questionNumber\":1,\"outcomeCodes\":[\"" + outcome!.Code + "\"],\"confidence\":0.7,\"reason\":\"Uygun.\"}]}";
             await host.ActAsync(() => host.Controller<OutcomeSuggestionsController>().Suggest(host.Fixture.ExamId, default));
+        },
+        ["ExamCommentaryController.Draft"] = async host =>
+        {
+            await host.CompleteScoredExamAsync();
+            ((FakeAiClient)host.Service<IAiClient>()).Respond = _ => "{\"summary\":\"Genel değerlendirme.\",\"suggestions\":[]}";
+            await host.ActAsync(() => host.Controller<ExamCommentaryController>().Draft(host.Fixture.ExamId, default));
+        },
+        ["ExamCommentaryController.Save"] = async host =>
+        {
+            await host.CompleteScoredExamAsync();
+            await host.ActAsync(() => host.Controller<ExamCommentaryController>().Save(host.Fixture.ExamId, new SaveCommentaryRequest { Text = "Sınav hedeflenen düzeyde geçti." }, default));
         },
         ["OutcomeSuggestionsController.Accepted"] = host => host.ActAsync(() => host.Controller<OutcomeSuggestionsController>().Accepted(host.Fixture.ExamId, new AcceptedSuggestionsRequest { AcceptedCount = 2, ChangedCount = 1 }, default)),
         ["QuestionPapersController.Approve"] = async host =>

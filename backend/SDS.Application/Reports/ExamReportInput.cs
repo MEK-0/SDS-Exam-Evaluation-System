@@ -13,4 +13,7 @@ public sealed record ExamReportInput(
     int BookletCount,
     DateOnly? ExamDate,
     string? EvaluationNote,
-    DateOnly ReportDate);
+    DateOnly ReportDate,
+    ExamCommentaryReport? Commentary = null);
+
+public sealed record ExamCommentaryReport(string Text, bool AiAssisted, string? Model);

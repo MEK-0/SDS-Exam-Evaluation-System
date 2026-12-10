@@ -29,6 +29,7 @@ using SDS.Application.Organization;
 using SDS.Application.OpticalTemplates;
 using SDS.Application.Audit;
 using SDS.Application.AiSuggestions;
+using SDS.Application.ExamCommentary;
 using SDS.Infrastructure.Ai;
 using SDS.Application.OpticalForms;
 using SDS.Application.Backup;
@@ -90,6 +91,8 @@ public static class DependencyInjection
         services.AddScoped<IManagementReportService, ManagementReportService>();
         services.AddScoped<IDepartmentEvaluationService, DepartmentEvaluationService>();
         services.AddScoped<IOutcomeSuggestionService, OutcomeSuggestionService>();
+        services.AddScoped<IExamCommentaryService, ExamCommentaryService>();
+        services.AddSingleton<ICommentaryDraftStore, CommentaryDraftStore>();
         services.AddSingleton(GeminiSettings.From(configuration));
         services.AddScoped<IAiClient>(provider =>
         {

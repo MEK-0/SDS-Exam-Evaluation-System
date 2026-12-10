@@ -91,6 +91,8 @@ public static class AuditActions
     public const string AuditLogExported = "AuditLogExported";
     public const string AiSuggestionGenerated = "AiSuggestionGenerated";
     public const string AiSuggestionAccepted = "AiSuggestionAccepted";
+    public const string AiCommentaryGenerated = "AiCommentaryGenerated";
+    public const string ExamCommentarySaved = "ExamCommentarySaved";
     public const string DepartmentEvaluationExported = "DepartmentEvaluationExported";
     public const string CourseTermEvaluationExported = "CourseTermEvaluationExported";
 

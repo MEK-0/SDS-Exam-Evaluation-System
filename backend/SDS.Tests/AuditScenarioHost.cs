@@ -19,6 +19,7 @@ using SDS.Application.AiSuggestions;
 using SDS.Application.AnswerKeys;
 using SDS.Application.Bologna;
 using SDS.Application.Grades;
+using SDS.Application.LearningOutcomes;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure;
@@ -188,6 +189,18 @@ internal sealed class AuditScenarioHost : IAsyncDisposable
         exam.MatchingConfirmed = true;
         await Context.SaveChangesAsync();
         return (ids[0], ids[1], ids[2]);
+    }
+
+    public async Task CompleteScoredExamAsync()
+    {
+        await AddScoredExamAsync();
+        var outcomes = Service<ILearningOutcomeService>();
+        var outcome = await outcomes.CreateOutcomeAsync(Fixture.CourseId, new CreateLearningOutcomeRequest { Description = "Temel kavramları uygular" }, default);
+        var request = new CompleteExamRequest
+        {
+            LearningOutcomeMappings = new SaveLearningOutcomeMappingsRequest { Mappings = [new LearningOutcomeQuestionMapInput { LearningOutcomeId = outcome!.Id, QuestionNumbers = [1, 2] }] }
+        };
+        await outcomes.CompleteExamAsync(Fixture.ExamId, request, default);
     }
 
     public async Task<(Guid StudentOne, Guid StudentTwo, Guid StudentThree)> AddScoredExamAsync()
