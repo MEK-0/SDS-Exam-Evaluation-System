@@ -290,6 +290,12 @@ public sealed class ArchiveWriteCoverageTests
             var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
             return () => Run(host.Controller<QuestionPapersController>().Approve(host.Fixture.ExamId, upload!.Paper.Id, new ApproveQuestionPaperRequest { Questions = [new ApprovedQuestionInput { Number = 1, Answer = "A" }] }, default));
         },
+        ["QuestionPapersController.Delete"] = async host =>
+        {
+            using var content = QuestionPaper().OpenReadStream();
+            var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
+            return () => Run(host.Controller<QuestionPapersController>().Delete(host.Fixture.ExamId, upload!.Paper.Id, default));
+        },
         ["OpticalTemplatesController.BindToExam"] = async host =>
         {
             var other = await host.Service<IOpticalTemplateService>().CreateAsync(new SaveOpticalTemplateRequest { Name = "Bağlanacak şablon", StudentNumberStart = 0, StudentNumberLength = 9, BookletTypeStart = 9, BookletTypeLength = 1, AnswersStart = 10, AnswersLength = 25 }, default);

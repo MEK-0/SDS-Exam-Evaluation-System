@@ -25,6 +25,7 @@ vi.mock('../../services/questionPaperApi', () => ({
   downloadQuestionPaper: vi.fn(),
   getQuestionPaperPreview: vi.fn(),
   approveQuestionPaper: vi.fn(),
+  deleteQuestionPaper: vi.fn(),
   aiParseQuestionPaper: vi.fn(),
 }));
 vi.mock('../../services/outcomeSuggestionApi', () => ({
@@ -115,7 +116,6 @@ function renderWith(element: ReactElement) {
 async function openSection() {
   const user = userEvent.setup();
   renderWith(<QuestionPaperSection examId="e1" />);
-  await user.click(screen.getByRole('button', { name: 'Sınav Kağıdı (isteğe bağlı)' }));
   return user;
 }
 
@@ -155,32 +155,100 @@ describe('Kitapçık başına sınav kâğıdı', () => {
     expect(await screen.findByRole('heading', { name: /B kitapçığı – yüklendi, onaylanmadı/ })).toBeInTheDocument();
   });
 
-  it('M9_6_UploadSendsTheSelectedBookletCode', async () => {
+  it('M9_13_EachBookletRowUploadsWithItsOwnBookletCode', async () => {
     const preview: QuestionPaperPreview = { paper: paper('pb', 2, 'B'), result: { parsed: true, error: null, warnings: [], questions: [] } };
     vi.mocked(paperApi.uploadQuestionPaper).mockResolvedValue(preview);
     vi.mocked(paperApi.getQuestionPaperPreview).mockResolvedValue(preview);
     const user = await openSection();
 
-    await user.selectOptions(await screen.findByLabelText('Sınav kağıdı kitapçığı'), 'B');
-    expect(screen.getByRole('button', { name: 'B Kitapçığı Kâğıdı Yükle' })).toBeInTheDocument();
-    await user.upload(screen.getByLabelText('Sınav kağıdı dosyası'), new File(['%PDF'], 'b.pdf', { type: 'application/pdf' }));
+    expect(screen.queryByLabelText('Sınav kağıdı kitapçığı')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'A Kitapçığı Kâğıdı Yükle' })).toBeInTheDocument();
+    await user.upload(screen.getByLabelText('B kitapçığı sınav kağıdı dosyası'), new File(['%PDF'], 'b.pdf', { type: 'application/pdf' }));
 
-    await waitFor(() => expect(paperApi.uploadQuestionPaper).toHaveBeenCalled());
+    await waitFor(() => expect(paperApi.uploadQuestionPaper).toHaveBeenCalledTimes(1));
     const call = vi.mocked(paperApi.uploadQuestionPaper).mock.calls[0];
     expect(call[0]).toBe('e1');
     expect(call[2]).toBe('B');
   });
 
-  it('M9_6_DefaultSelectionIsTheReferenceBooklet', async () => {
+  it('M9_13_ReferenceRowUploadsWithTheReferenceCode', async () => {
     const preview: QuestionPaperPreview = { paper: paper('pa', 1, 'A'), result: { parsed: true, error: null, warnings: [], questions: [] } };
     vi.mocked(paperApi.uploadQuestionPaper).mockResolvedValue(preview);
     vi.mocked(paperApi.getQuestionPaperPreview).mockResolvedValue(preview);
     const user = await openSection();
 
-    expect(await screen.findByLabelText('Sınav kağıdı kitapçığı')).toHaveValue('A');
-    await user.upload(screen.getByLabelText('Sınav kağıdı dosyası'), new File(['%PDF'], 'a.pdf', { type: 'application/pdf' }));
+    await screen.findByRole('button', { name: 'B Kitapçığı Kâğıdı Yükle' });
+    await user.upload(screen.getByLabelText('A kitapçığı sınav kağıdı dosyası'), new File(['%PDF'], 'a.pdf', { type: 'application/pdf' }));
 
     await waitFor(() => expect(vi.mocked(paperApi.uploadQuestionPaper).mock.calls[0][2]).toBe('A'));
+  });
+
+  it('M9_13_SectionIsOpenByDefaultAndHeaderSummarizesBookletStatus', async () => {
+    renderWith(<QuestionPaperSection examId="e1" />);
+
+    expect(await screen.findByRole('button', { name: 'Sınav Kağıdı (isteğe bağlı)' })).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByLabelText('Sınav kağıdı durum özeti')).toHaveTextContent('A: onaylı, B: yüklenmedi');
+    expect(screen.getByRole('button', { name: 'B Kitapçığı Kâğıdı Yükle' })).toBeInTheDocument();
+  });
+
+  it('M9_13_SectionCanStillBeCollapsed', async () => {
+    const user = userEvent.setup();
+    renderWith(<QuestionPaperSection examId="e1" />);
+
+    await user.click(await screen.findByRole('button', { name: 'Sınav Kağıdı (isteğe bağlı)' }));
+
+    expect(screen.queryByRole('button', { name: 'B Kitapçığı Kâğıdı Yükle' })).not.toBeInTheDocument();
+  });
+
+  it('M9_13_SingleBookletExamShowsOneUploadFieldAndNoSummary', async () => {
+    vi.mocked(paperApi.getQuestionPapers).mockResolvedValue({ papers: [], approval: null, booklets: [{ bookletCode: 'A', isReference: true, paperCount: 0, approval: null }] });
+    renderWith(<QuestionPaperSection examId="e1" />);
+
+    expect(await screen.findByRole('button', { name: 'Sınav Kağıdı Yükle' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Sınav kağıdı durum özeti')).not.toBeInTheDocument();
+  });
+
+  it('M9_15_DeleteAsksForConfirmationThenCallsTheApi', async () => {
+    vi.mocked(paperApi.getQuestionPapers).mockResolvedValue(bothApproved);
+    vi.mocked(paperApi.deleteQuestionPaper).mockResolvedValue(undefined);
+    const user = await openSection();
+
+    await user.click(await screen.findByRole('button', { name: 'Sürüm 2 sil' }));
+    expect(paperApi.deleteQuestionPaper).not.toHaveBeenCalled();
+    expect(screen.getByText(/B kitapçığı\) silinecek/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sil' }));
+
+    await waitFor(() => expect(paperApi.deleteQuestionPaper).toHaveBeenCalledWith('e1', 'pb'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Vazgeç' })).not.toBeInTheDocument());
+  });
+
+  it('M9_15_CancellingTheConfirmationDeletesNothing', async () => {
+    vi.mocked(paperApi.getQuestionPapers).mockResolvedValue(bothApproved);
+    const user = await openSection();
+
+    await user.click(await screen.findByRole('button', { name: 'Sürüm 1 sil' }));
+    await user.click(screen.getByRole('button', { name: 'Vazgeç' }));
+
+    expect(paperApi.deleteQuestionPaper).not.toHaveBeenCalled();
+  });
+
+  it('M9_15_DeleteIsDisabledForCompletedExams', async () => {
+    vi.mocked(examApi.getExam).mockResolvedValue({ id: 'e1', courseId: 'c1', status: 'Completed', evaluationType: 'MultipleChoice' } as Exam);
+    vi.mocked(paperApi.getQuestionPapers).mockResolvedValue(bothApproved);
+    await openSection();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sürüm 1 sil' })).toBeDisabled());
+  });
+
+  it('M9_15_ShowsServerErrorWhenDeleteIsRejected', async () => {
+    vi.mocked(paperApi.getQuestionPapers).mockResolvedValue(bothApproved);
+    vi.mocked(paperApi.deleteQuestionPaper).mockRejectedValue(new Error('Kapalı dönemde bu işlem yapılamaz.'));
+    const user = await openSection();
+
+    await user.click(await screen.findByRole('button', { name: 'Sürüm 1 sil' }));
+    await user.click(screen.getByRole('button', { name: 'Sil' }));
+
+    expect(await screen.findByText('Kapalı dönemde bu işlem yapılamaz.')).toBeInTheDocument();
   });
 
   it('M9_6_SingleBookletExamHasNoSelectorAndKeepsOldLayout', async () => {
@@ -228,14 +296,15 @@ describe('Cevap anahtarı doldurma kitapçığa özel kâğıdı kullanır', () 
     await waitFor(() => expect(pressed(bookletSection('A'))).toEqual(['C', 'C']));
   });
 
-  it('M9_7_BookletWithoutApprovedPaperIsLeftUnchangedAndNamed', async () => {
+  it('M9_14_FillButtonIsDisabledWithReasonWhenThatBookletPaperIsNotApproved', async () => {
     vi.mocked(paperApi.getQuestionPapers).mockResolvedValue(onlyA);
-    const user = userEvent.setup();
     renderWith(<AnswerKeyPage />);
 
-    await user.click(await screen.findByRole('button', { name: 'Kitapçık B için sınav kağıdından doldur' }));
+    const button = await screen.findByRole('button', { name: 'Kitapçık B için sınav kağıdından doldur' });
 
-    expect(await screen.findByText(/Onaylanmış sınav kağıdı yok \(Kitapçık B\)/)).toBeInTheDocument();
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(screen.getByText('B kitapçığının sınav kâğıdı onaylanmamış.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kitapçık A için sınav kağıdından doldur' })).toBeEnabled();
     expect(pressed(bookletSection('B'))).toEqual(['A', 'A']);
   });
 });

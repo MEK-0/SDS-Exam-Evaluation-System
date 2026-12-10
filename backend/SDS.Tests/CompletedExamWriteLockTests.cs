@@ -40,6 +40,7 @@ public sealed class CompletedExamWriteLockTests
         ["ExamsController.UpdateBooklets"] = exams => exams.Setup.AnswerKeys.UpdateAsync(exams.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "CC")), default),
         ["QuestionPapersController.Upload"] = exams => exams.QuestionPapers.UploadAsync(exams.ExamId, new MemoryStream(), "soru.pdf", default),
         ["QuestionPapersController.AiParse"] = exams => exams.QuestionPapersAi.ParseAsync(exams.ExamId, Guid.NewGuid(), default),
+        ["QuestionPapersController.Delete"] = exams => exams.QuestionPapers.DeleteAsync(exams.ExamId, Guid.NewGuid(), default),
         ["QuestionPapersController.Approve"] = exams => exams.QuestionPapers.ApproveAsync(exams.ExamId, Guid.NewGuid(), new ApproveQuestionPaperRequest(), default),
         ["BookletMappingSuggestionsController.Suggest"] = exams => exams.BookletSuggestions.SuggestAsync(exams.ExamId, default),
         ["BookletMappingSuggestionsController.Approve"] = exams => exams.BookletSuggestions.ApproveAsync(exams.ExamId, new ApproveBookletSuggestionsRequest { Items = [new ApproveBookletSuggestionItem { BookletCode = "B", ReferenceQuestionNumber = 1, BookletQuestionNumber = 2 }] }, default),

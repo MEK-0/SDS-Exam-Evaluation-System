@@ -31,6 +31,17 @@ internal static class QuestionPaperBooklets
 
     public static async Task<List<string>> LoadCodesAsync(SdsDbContext dbContext, Guid examId, CancellationToken cancellationToken)
     {
+        var optical = await dbContext.OpticalExamRecords.AsNoTracking()
+            .Where(item => item.ExamImport.ExamId == examId && item.IsValid && item.BookletType != string.Empty)
+            .Select(item => item.BookletType)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var codes = optical.Select(item => item.Trim().ToUpperInvariant()).Where(item => item.Length > 0).Distinct().OrderBy(item => item).ToList();
+        return codes.Count > 0 ? codes : await LoadKeyCodesAsync(dbContext, examId, cancellationToken);
+    }
+
+    public static async Task<List<string>> LoadKeyCodesAsync(SdsDbContext dbContext, Guid examId, CancellationToken cancellationToken)
+    {
         return await dbContext.ExamBooklets.AsNoTracking()
             .Where(item => item.ExamAnswerKey.ExamId == examId)
             .Select(item => item.BookletCode)

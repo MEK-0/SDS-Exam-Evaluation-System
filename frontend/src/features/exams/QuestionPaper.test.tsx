@@ -120,7 +120,6 @@ function renderWith(element: ReactElement) {
 async function openSection() {
   const user = userEvent.setup();
   renderWith(<QuestionPaperSection examId="e1" />);
-  await user.click(screen.getByRole('button', { name: 'Sınav Kağıdı (isteğe bağlı)' }));
   return user;
 }
 

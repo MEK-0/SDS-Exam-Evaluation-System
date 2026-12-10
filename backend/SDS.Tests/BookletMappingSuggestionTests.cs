@@ -182,6 +182,7 @@ public sealed class BookletMappingSuggestionTests
     {
         await using var rig = await Rig.CreateAsync();
         await rig.Fixture.AddStudentAsync("987654321", "B", "AAA");
+        await rig.Fixture.AddStudentAsync("987654322", "A", "AAA");
         await rig.ApproveAsync("A", Reference());
         var booklet = Shuffled().ToList();
         booklet[0] = Q(1, "Tamamen farklı biçimde sorulmuş bir bellek sorusu", "x1", "x2", "x3", "x4", "x5");
@@ -455,6 +456,8 @@ public sealed class BookletMappingSuggestionTests
     {
         await using var rig = await Rig.CreateAsync(withKey: false);
         await rig.Fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 3, ("A", "ABC")));
+        await rig.Fixture.AddStudentAsync("500", "A", "ABC");
+        await rig.Fixture.AddStudentAsync("501", "B", "CAB");
         await rig.AddApprovedPaperAsync(null, Reference());
         await rig.AddApprovedPaperAsync("B", Shuffled());
 
@@ -500,7 +503,7 @@ public sealed class BookletMappingSuggestionTests
         return new ApproveBookletSuggestionItem { BookletCode = "B", ReferenceQuestionNumber = suggestion.ReferenceQuestionNumber, BookletQuestionNumber = suggestion.BookletQuestionNumber, ChoiceMap = suggestion.ChoiceMap };
     }
 
-    private static List<(int Number, string Text, string[] Options)> Reference()
+    internal static List<(int Number, string Text, string[] Options)> Reference()
     {
         return
         [
@@ -510,7 +513,7 @@ public sealed class BookletMappingSuggestionTests
         ];
     }
 
-    private static List<(int Number, string Text, string[] Options)> Shuffled()
+    internal static List<(int Number, string Text, string[] Options)> Shuffled()
     {
         return
         [
@@ -522,7 +525,7 @@ public sealed class BookletMappingSuggestionTests
 
     private static (int Number, string Text, string[] Options) Q(int number, string text, params string[] options) => (number, text, options);
 
-    private sealed class Rig : IAsyncDisposable
+    internal sealed class Rig : IAsyncDisposable
     {
         private Rig(ScoringFixture fixture)
         {

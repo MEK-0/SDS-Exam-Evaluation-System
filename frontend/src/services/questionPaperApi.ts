@@ -20,6 +20,14 @@ export async function uploadQuestionPaper(examId: string, file: File, bookletCod
   return response.data.data;
 }
 
+export async function deleteQuestionPaper(examId: string, paperId: string): Promise<void> {
+  try {
+    await apiClient.delete(`/exams/${examId}/question-papers/${paperId}`);
+  } catch (error) {
+    throw new Error(readServerMessage(error, 'Sınav kağıdı silinemedi.'));
+  }
+}
+
 export async function downloadQuestionPaper(examId: string, paperId: string): Promise<Blob> {
   const response = await apiClient.get<Blob>(`/exams/${examId}/question-papers/${paperId}/download`, { responseType: 'blob' });
   return response.data;

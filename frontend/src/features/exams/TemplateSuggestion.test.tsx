@@ -7,10 +7,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../services/apiError';
 import * as examApi from '../../services/examApi';
 import * as templateApi from '../../services/opticalTemplateApi';
+import * as paperApi from '../../services/questionPaperApi';
 import type { Exam, ImportPreview } from '../../types/api';
 import { NewExamPage } from './NewExamPage';
 
 vi.mock('../../services/examApi', () => ({ getExam: vi.fn(), getImportPreview: vi.fn(), uploadExamFiles: vi.fn(), removeImportFile: vi.fn() }));
+vi.mock('../../services/questionPaperApi', () => ({ getQuestionPapers: vi.fn() }));
 vi.mock('../../services/opticalTemplateApi', () => ({ getOpticalTemplates: vi.fn(), bindExamTemplate: vi.fn() }));
 
 const base: ImportPreview = {
@@ -64,6 +66,7 @@ function order(mock: { mock: { invocationCallOrder: number[] } }, index = 0) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(paperApi.getQuestionPapers).mockResolvedValue({ papers: [], approval: null, booklets: [] });
   vi.mocked(templateApi.getOpticalTemplates).mockResolvedValue([]);
   vi.mocked(templateApi.bindExamTemplate).mockResolvedValue({} as Exam);
   vi.mocked(examApi.getImportPreview).mockRejectedValue(new Error('yok'));

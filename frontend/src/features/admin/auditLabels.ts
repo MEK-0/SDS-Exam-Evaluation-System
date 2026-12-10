@@ -55,6 +55,7 @@ export const ACTION_LABELS: Record<string, string> = {
   TermCommentarySaved: 'Dönem değerlendirmesi kaydedildi',
   QuestionPaperUploaded: 'Sınav kağıdı yüklendi',
   QuestionPaperApproved: 'Sınav kağıdı soruları onaylandı',
+  QuestionPaperDeleted: 'Sınav kağıdı silindi',
   BookletMappingSuggested: 'Kitapçık eşleme önerisi üretildi',
   BookletMappingApproved: 'Kitapçık eşleme önerisi onaylandı',
   BookletMappingRejected: 'Kitapçık eşleme önerisi reddedildi',

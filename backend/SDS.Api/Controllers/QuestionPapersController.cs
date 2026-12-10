@@ -62,6 +62,14 @@ public sealed class QuestionPapersController(IQuestionPaperService questionPaper
             : Ok(ApiResponse<QuestionPaperAiParseResponse>.Ok(response, "Yapay zekâ sonucu hazır. Kontrol edip onaylayın; onaylanmadan cevap anahtarına geçmez."));
     }
 
+    [HttpDelete("exams/{examId:guid}/question-papers/{paperId:guid}")]
+    [AuditedMutation]
+    public async Task<ActionResult<ApiResponse<object>>> Delete(Guid examId, Guid paperId, CancellationToken cancellationToken)
+    {
+        var deleted = await questionPaperService.DeleteAsync(examId, paperId, cancellationToken);
+        return deleted ? Ok(ApiResponse<object>.Ok(new { }, "Sınav kağıdı silindi.")) : NotFound(ApiResponse<object>.Fail(PaperNotFoundMessage));
+    }
+
     [HttpPost("exams/{examId:guid}/question-papers/{paperId:guid}/approval")]
     [AuditedMutation]
     public async Task<ActionResult<ApiResponse<QuestionPaperApprovalResponse>>> Approve(Guid examId, Guid paperId, ApproveQuestionPaperRequest request, CancellationToken cancellationToken)

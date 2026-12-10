@@ -102,6 +102,39 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
         return new QuestionPaperPreviewResponse(ToResponse(ToSummary(paper), names, codes), result);
     }
 
+    public async Task<bool> DeleteAsync(Guid examId, Guid paperId, CancellationToken cancellationToken)
+    {
+        var exam = await GetExamAsync(examId, true, cancellationToken);
+        if (exam is null) return false;
+        await TermWriteGuard.EnsureOpenAsync(dbContext, exam.CourseId, cancellationToken);
+        InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınavın sınav kağıdı silinemez.");
+        var paper = await dbContext.QuestionPaperVersions.AsNoTracking()
+            .Where(item => item.Id == paperId && item.ExamId == examId)
+            .Select(item => new { item.Id, item.VersionNo, item.FileName, item.BookletCode })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (paper is null) return false;
+        var codes = await QuestionPaperBooklets.LoadCodesAsync(dbContext, examId, cancellationToken);
+        var bookletCode = QuestionPaperBooklets.Resolve(paper.BookletCode, codes);
+        var wasApproved = await dbContext.QuestionPaperApprovals.AnyAsync(item => item.QuestionPaperVersionId == paperId, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.QuestionPaperApprovals.Where(item => item.QuestionPaperVersionId == paperId).ExecuteDeleteAsync(cancellationToken);
+        await dbContext.QuestionPaperAiParses.Where(item => item.QuestionPaperVersionId == paperId).ExecuteDeleteAsync(cancellationToken);
+        await dbContext.QuestionPaperVersions.Where(item => item.Id == paperId).ExecuteDeleteAsync(cancellationToken);
+        if (wasApproved) await DeletePendingSuggestionsAsync(examId, bookletCode, codes, cancellationToken);
+        await auditLog.WriteAsync(AuditActions.QuestionPaperDeleted, "Exam", examId, $"VersionNo={paper.VersionNo};File={paper.FileName};Booklet={bookletCode ?? "-"}", null, null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task DeletePendingSuggestionsAsync(Guid examId, string? bookletCode, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    {
+        var isReference = bookletCode is null || bookletCode == QuestionPaperBooklets.ReferenceCode(codes);
+        var query = dbContext.BookletMappingSuggestions.Where(item => item.ExamId == examId);
+        if (!isReference) query = query.Where(item => item.Booklet.BookletCode == bookletCode);
+        await query.ExecuteDeleteAsync(cancellationToken);
+    }
+
     public async Task<QuestionPaperApprovalResponse?> ApproveAsync(Guid examId, Guid paperId, ApproveQuestionPaperRequest request, CancellationToken cancellationToken)
     {
         var exam = await GetExamAsync(examId, true, cancellationToken);
@@ -143,12 +176,21 @@ public sealed class QuestionPaperService(SdsDbContext dbContext, IAccessPolicy a
         try
         {
             var summaries = await suggestionGenerator.GenerateAsync(examId, isReference ? null : bookletCode, cancellationToken);
-            return summaries.FirstOrDefault();
+            return summaries.FirstOrDefault() ?? await BuildDeferredSummaryAsync(examId, bookletCode, codes, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return null;
         }
+    }
+
+    private async Task<BookletSuggestionSummary?> BuildDeferredSummaryAsync(Guid examId, string bookletCode, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    {
+        var keyCodes = await QuestionPaperBooklets.LoadKeyCodesAsync(dbContext, examId, cancellationToken);
+        if (codes.All(keyCodes.Contains)) return null;
+        var approvals = await QuestionPaperBooklets.LoadLatestApprovalsAsync(dbContext, examId, codes, cancellationToken);
+        if (codes.Any(code => !approvals.ContainsKey(code))) return null;
+        return new BookletSuggestionSummary(bookletCode, 0, 0, 0, 0, "Kitapçıkların kâğıtları onaylandı. Cevap anahtarı kaydedilince eşleme önerileri hazırlanacak; Eşleştirme adımında kontrol edip onaylayın.");
     }
 
     private static string? ValidateBookletCode(string? bookletCode, IReadOnlyCollection<string> codes)

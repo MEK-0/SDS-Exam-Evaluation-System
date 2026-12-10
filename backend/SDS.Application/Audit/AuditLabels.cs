@@ -57,6 +57,7 @@ public static class AuditLabels
         ["QuestionPaperApproved"] = "Sınav kağıdı soruları onaylandı",
         [AuditActions.BookletMappingSuggested] = "Kitapçık eşleme önerisi üretildi",
         [AuditActions.BookletMappingApproved] = "Kitapçık eşleme önerisi onaylandı",
+        [AuditActions.QuestionPaperDeleted] = "Sınav kağıdı silindi",
         [AuditActions.BookletMappingRejected] = "Kitapçık eşleme önerisi reddedildi",
         ["FilesImported"] = "Dosyalar içe aktarıldı",
         ["ClassListImported"] = "Sınıf listesi içe aktarıldı",

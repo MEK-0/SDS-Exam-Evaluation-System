@@ -63,5 +63,6 @@ public interface IQuestionPaperService
     Task<QuestionPaperListResponse?> ListAsync(Guid examId, CancellationToken cancellationToken);
     Task<QuestionPaperFile?> DownloadAsync(Guid examId, Guid paperId, CancellationToken cancellationToken);
     Task<QuestionPaperPreviewResponse?> PreviewAsync(Guid examId, Guid paperId, CancellationToken cancellationToken);
+    Task<bool> DeleteAsync(Guid examId, Guid paperId, CancellationToken cancellationToken);
     Task<QuestionPaperApprovalResponse?> ApproveAsync(Guid examId, Guid paperId, ApproveQuestionPaperRequest request, CancellationToken cancellationToken);
 }

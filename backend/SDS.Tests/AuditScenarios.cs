@@ -188,6 +188,12 @@ internal static class AuditScenarios
             var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
             await host.ActAsync(() => host.Controller<QuestionPapersController>().Approve(host.Fixture.ExamId, upload!.Paper.Id, new ApproveQuestionPaperRequest { Questions = [new ApprovedQuestionInput { Number = 1, Answer = "A" }] }, default));
         },
+        ["QuestionPapersController.Delete"] = async host =>
+        {
+            using var content = QuestionPaperFile().OpenReadStream();
+            var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
+            await host.ActAsync(() => host.Controller<QuestionPapersController>().Delete(host.Fixture.ExamId, upload!.Paper.Id, default));
+        },
         ["BookletMappingSuggestionsController.Suggest"] = async host =>
         {
             await ApproveBookletPapersAsync(host);
@@ -429,6 +435,7 @@ internal static class AuditScenarios
     private static async Task ApproveBookletPapersAsync(AuditScenarioHost host)
     {
         await host.AddScoredExamAsync();
+        await host.AddOpticalBookletRecordAsync("B");
         await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB"), ("B", "BA")), default);
         var papers = host.Service<IQuestionPaperService>();
         foreach (var code in new[] { "A", "B" })

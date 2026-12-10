@@ -1,6 +1,6 @@
 // Sınav soru dosyalarını TanStack Query ile sunar.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { aiParseQuestionPaper, approveQuestionPaper, downloadQuestionPaper, getQuestionPaperPreview, getQuestionPapers, uploadQuestionPaper } from '../services/questionPaperApi';
+import { aiParseQuestionPaper, approveQuestionPaper, deleteQuestionPaper, downloadQuestionPaper, getQuestionPaperPreview, getQuestionPapers, uploadQuestionPaper } from '../services/questionPaperApi';
 import type { ApprovedQuestion } from '../types/api';
 
 const listKey = (examId: string) => ['exams', examId, 'question-papers', 'list'];
@@ -35,6 +35,17 @@ export function useApproveQuestionPaper(examId: string, paperId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (questions: ApprovedQuestion[]) => approveQuestionPaper(examId, paperId, questions),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: listKey(examId) }),
+      queryClient.invalidateQueries({ queryKey: ['exams', examId, 'learning-outcomes'] }),
+    ]),
+  });
+}
+
+export function useDeleteQuestionPaper(examId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (paperId: string) => deleteQuestionPaper(examId, paperId),
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: listKey(examId) }),
       queryClient.invalidateQueries({ queryKey: ['exams', examId, 'learning-outcomes'] }),

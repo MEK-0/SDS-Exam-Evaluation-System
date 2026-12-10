@@ -67,6 +67,7 @@ public static class AuditActions
     public const string CancellationRejected = "CancellationSuggestionRejected";
     public const string QuestionPaperUploaded = "QuestionPaperUploaded";
     public const string QuestionPaperApproved = "QuestionPaperApproved";
+    public const string QuestionPaperDeleted = "QuestionPaperDeleted";
     public const string BookletMappingSuggested = "BookletMappingSuggested";
     public const string BookletMappingApproved = "BookletMappingApproved";
     public const string BookletMappingRejected = "BookletMappingRejected";

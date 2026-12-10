@@ -258,15 +258,11 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
     private async Task<string?> BuildSuggestionNoteAsync(Exam exam, CancellationToken cancellationToken)
     {
         if (exam.EvaluationType == EvaluationType.OpenEnded || exam.Status == ExamStatus.Completed) return null;
-        var codes = exam.AnswerKey?.Booklets.Select(item => item.BookletCode).ToList() ?? [];
-        var paperCodes = await dbContext.QuestionPaperVersions.AsNoTracking()
-            .Where(item => item.ExamId == exam.Id && item.BookletCode != null)
-            .Select(item => item.BookletCode!)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-        var undefined = paperCodes.Where(code => !codes.Contains(code)).OrderBy(code => code).ToList();
+        var codes = await QuestionPaperBooklets.LoadCodesAsync(dbContext, exam.Id, cancellationToken);
+        var keyCodes = await QuestionPaperBooklets.LoadKeyCodesAsync(dbContext, exam.Id, cancellationToken);
+        if (codes.Count < 2) return "Sınavda tek kitapçık var; eşleme gerekmez.";
+        var undefined = codes.Where(code => !keyCodes.Contains(code)).OrderBy(code => code).ToList();
         if (undefined.Count > 0) return $"Cevap anahtarında {string.Join(", ", undefined)} kitapçığı tanımlı değil.";
-        if (codes.Count < 2) return "Cevap anahtarında ikinci kitapçık tanımlı değil.";
         var approvals = await QuestionPaperBooklets.LoadLatestApprovalsAsync(dbContext, exam.Id, codes, cancellationToken);
         var referenceCode = QuestionPaperBooklets.ReferenceCode(codes);
         var missing = codes.Where(code => !approvals.ContainsKey(code)).OrderBy(code => code == referenceCode ? 0 : 1).ThenBy(code => code).ToList();
