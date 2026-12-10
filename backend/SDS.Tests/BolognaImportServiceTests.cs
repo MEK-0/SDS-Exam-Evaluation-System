@@ -200,7 +200,8 @@ public sealed class BolognaImportServiceTests
 
     [Theory]
     [InlineData(AccessRole.OwnDepartmentHead, true)]
-    [InlineData(AccessRole.DeanWithoutStaff, true)]
+    [InlineData(AccessRole.DeanWithoutStaff, false)]
+    [InlineData(AccessRole.SystemAdmin, false)]
     [InlineData(AccessRole.Responsible, false)]
     [InlineData(AccessRole.Assistant, false)]
     [InlineData(AccessRole.OtherDepartmentHead, false)]

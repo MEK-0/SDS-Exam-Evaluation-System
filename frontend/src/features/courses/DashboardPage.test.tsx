@@ -17,7 +17,7 @@ vi.mock('../../services/catalogApi', () => ({ getCatalogCourses: vi.fn().mockRes
 vi.mock('../../services/adminApi', () => ({ getManagedUsers: vi.fn().mockResolvedValue([]) }));
 
 function course(id: string, code: string, name: string, yearId: string): Course {
-  return { id, code, name, academicYearId: yearId, academicYear: yearId, instructorCount: 1, examCount: 0, termEvaluationAvailable: false, departmentId: DEPARTMENT_ID, department: 'Bilgisayar', termId: `t-${yearId}`, term: `${yearId} Güz`, termSeason: 'Fall', catalogCourseId: 'cc1', outcomeSetVersionId: null };
+  return { id, code, name, academicYearId: yearId, academicYear: yearId, instructorCount: 1, examCount: 0, termEvaluationAvailable: false, departmentId: DEPARTMENT_ID, department: 'Bilgisayar', termId: `t-${yearId}`, term: `${yearId} Güz`, termSeason: 'Fall', catalogCourseId: 'cc1', outcomeSetVersionId: null, canEdit: true, canManageStaff: true, canManageResponsibles: false };
 }
 
 const organization: Organization = {
@@ -53,8 +53,8 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('Yeni Ders Ekle')).not.toBeInTheDocument();
   });
 
-  it('K21_NewCourseButtonVisibleForManagement', async () => {
-    renderPage(dean({ roles: ['Dean', 'Instructor'] }));
+  it('K21_NewCourseButtonVisibleForDepartmentHead', async () => {
+    renderPage(head({ roles: ['DepartmentHead', 'Instructor'] }));
     await screen.findByText('BIL301');
     expect(screen.getByText('Yeni Ders Ekle')).toBeInTheDocument();
   });
@@ -78,13 +78,10 @@ describe('DashboardPage', () => {
     expect(options).not.toContain('Elektrik');
   });
 
-  it('K21_DeanSeesNewCourseForAllDepartments', async () => {
-    const user = userEvent.setup();
+  it('ROL_DeanDoesNotSeeNewCourseButton', async () => {
     renderPage(dean());
     await screen.findByText('BIL301');
-    await user.click(await screen.findByText('Yeni Ders Ekle'));
-    const options = within(await screen.findByRole('dialog')).getAllByRole('option').map(option => option.textContent);
-    expect(options).toEqual(expect.arrayContaining(['Bilgisayar', 'Elektrik']));
+    expect(screen.queryByText('Yeni Ders Ekle')).not.toBeInTheDocument();
   });
 
   it('K21_YearSelectorIsFollowedByTermSelector', async () => {

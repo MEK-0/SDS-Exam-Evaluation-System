@@ -26,7 +26,7 @@ public sealed class SessionHardeningTests
     {
         await using var fixture = await AccessFixture.CreateAsync();
         var methods = typeof(IAccessPolicy).GetMethods();
-        Assert.Equal(16, methods.Length);
+        Assert.Equal(18, methods.Length);
         var active = await InvokeAllAsync(fixture, AccessRole.DeanWhoIsStaff, methods);
         Assert.Contains(true, active.Select(item => item.Allowed));
         await SetActiveAsync(fixture, AccessRole.DeanWhoIsStaff, false);
@@ -303,7 +303,11 @@ public sealed class SessionHardeningTests
         foreach (var method in methods)
         {
             var arguments = method.GetParameters()
-                .Select(parameter => parameter.ParameterType == typeof(Guid) ? ArgumentFor(fixture, method.Name, role) : (object)default(System.Threading.CancellationToken))
+                .Select(parameter => parameter.ParameterType == typeof(Guid)
+                    ? ArgumentFor(fixture, method.Name, role)
+                    : parameter.ParameterType == typeof(IReadOnlyCollection<Guid>)
+                        ? new List<Guid> { fixture.CourseId }
+                        : (object)default(System.Threading.CancellationToken))
                 .ToArray();
             var task = (Task)method.Invoke(policy, arguments)!;
             await task;
@@ -333,6 +337,7 @@ public sealed class SessionHardeningTests
             bool flag => flag,
             ManagementScope scope => scope.DeanFacultyIds.Count > 0 || scope.HeadDepartmentIds.Count > 0,
             IReadOnlyCollection<Guid> ids => ids.Count > 0,
+            IReadOnlyDictionary<Guid, CoursePermissions> permissions => permissions.Values.Any(item => item.CanEdit || item.CanManageStaff || item.CanManageResponsibles),
             _ => true
         };
     }

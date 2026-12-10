@@ -42,7 +42,7 @@ public sealed class InstitutionTests
         var year = new AcademicYear { Id = Guid.NewGuid(), Name = "2026-2027", IsActive = true };
         setup.Context.AcademicYears.Add(year);
         await setup.Context.SaveChangesAsync();
-        var dean = await setup.AddDeanAsync();
+        var dean = await setup.AddDepartmentHeadAsync();
         var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean), new AuditLog(setup.Context, dean));
 
         var created = await service.CreateCourseAsync(await setup.OpenRequestAsync(year.Id, "BM101", "Programlama"), default);
@@ -68,7 +68,7 @@ public sealed class InstitutionTests
         var second = new AcademicYear { Id = Guid.NewGuid(), Name = "2026-2027", IsActive = true };
         setup.Context.AcademicYears.AddRange(first, second);
         await setup.Context.SaveChangesAsync();
-        var dean = await setup.AddDeanAsync();
+        var dean = await setup.AddDepartmentHeadAsync();
         var service = new CourseService(setup.Context, dean, new AccessPolicy(setup.Context, dean), new AuditLog(setup.Context, dean));
         var created = await service.CreateCourseAsync(await setup.OpenRequestAsync(first.Id, "BM102", "Ders"), default);
 
@@ -93,6 +93,16 @@ public sealed class InstitutionTests
             var department = await InstitutionDefaults.EnsureDefaultDepartmentAsync(Context, default);
             var term = await InstitutionDefaults.EnsureFallTermAsync(Context, academicYearId, default);
             return TestCatalog.OpenRequest(Context, department.Id, term.Id, code, name);
+        }
+
+        public async Task<ICurrentUser> AddDepartmentHeadAsync()
+        {
+            var department = await InstitutionDefaults.EnsureDefaultDepartmentAsync(Context, default);
+            var user = new User { Id = Guid.NewGuid(), Username = "baskan@sds.local", DisplayName = "Bölüm Başkanı", PasswordHash = "x", CreatedAt = DateTime.UtcNow };
+            Context.Users.Add(user);
+            Context.RoleAssignments.Add(new RoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, Role = ManagementRole.DepartmentHead, DepartmentId = department.Id });
+            await Context.SaveChangesAsync();
+            return new FixedUser(user.Id, RoleNames.DepartmentHead);
         }
 
         public async Task<ICurrentUser> AddDeanAsync()

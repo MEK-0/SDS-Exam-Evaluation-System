@@ -16,6 +16,7 @@ using SDS.Application.Organization;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
 using SDS.Infrastructure;
+using SDS.Infrastructure.Ai;
 using SDS.Infrastructure.Persistence;
 using SDS.Infrastructure.Seeding;
 using SDS.Infrastructure.Services;
@@ -29,7 +30,7 @@ public sealed class ProductionBootstrapTests
     private static readonly string Password = "Sds-" + Guid.NewGuid().ToString("N");
 
     [Fact]
-    public async Task K37_FirstAdminIsDeanWithHashedPasswordAuditAndNoPasswordInLog()
+    public async Task K37_FirstAdminIsSystemAdminWithHashedPasswordAuditAndNoPasswordInLog()
     {
         await using var setup = await BootstrapSetup.CreateAsync(Bootstrap("  Ilk.Yonetici@Example.Test ", Password));
 
@@ -41,14 +42,15 @@ public sealed class ProductionBootstrapTests
         Assert.True(user.MustChangePassword);
         Assert.NotEqual(Password, user.PasswordHash);
         Assert.NotEqual(PasswordVerificationResult.Failed, new PasswordHasher<User>().VerifyHashedPassword(user, user.PasswordHash, Password));
-        var faculty = await setup.Context.Faculties.SingleAsync(item => item.Name == InstitutionDefaults.FacultyName);
         var assignment = Assert.Single(await setup.Context.RoleAssignments.AsNoTracking().ToListAsync());
-        Assert.Equal(ManagementRole.Dean, assignment.Role);
-        Assert.Equal(faculty.Id, assignment.FacultyId);
+        Assert.Equal(ManagementRole.SystemAdmin, assignment.Role);
+        Assert.Null(assignment.FacultyId);
+        Assert.Null(assignment.DepartmentId);
         Assert.Equal(user.Id, assignment.UserId);
         var entries = await setup.Context.AuditEntries.AsNoTracking().ToListAsync();
-        Assert.Contains(entries, item => item.Action == AuditActions.UserCreated && item.TargetId == user.Id && item.FacultyId == faculty.Id);
-        Assert.Contains(entries, item => item.Action == AuditActions.DeanGranted && item.TargetId == faculty.Id);
+        Assert.Contains(entries, item => item.Action == AuditActions.UserCreated && item.TargetId == user.Id);
+        Assert.Contains(entries, item => item.Action == AuditActions.SystemAdminGranted && item.TargetId == user.Id);
+        Assert.DoesNotContain(entries, item => item.Action == AuditActions.DeanGranted);
         Assert.DoesNotContain(entries, item => $"{item.OldValue}{item.NewValue}{item.Reason}".Contains(Password, StringComparison.Ordinal));
         Assert.NotEmpty(setup.Log);
         Assert.DoesNotContain(setup.Log, line => line.Contains(Password, StringComparison.Ordinal));
@@ -175,12 +177,16 @@ public sealed class ProductionBootstrapTests
     }
 
     [Fact]
-    public async Task Y6_14_FirstAdminOpensAcademicYearAndTermFromEmptyDatabase()
+    public async Task Y6_14_SystemAdminCreatesDeanWhoOpensAcademicYearAndTermFromEmptyDatabase()
     {
         await using var setup = await BootstrapSetup.CreateAsync(Bootstrap(Username, Password));
         await setup.InitializeAsync();
         var admin = await setup.Context.Users.AsNoTracking().SingleAsync();
-        var currentUser = new FixedUser(admin.Id);
+        var adminUser = new FixedUser(admin.Id);
+        var faculty = await setup.Context.Faculties.SingleAsync(item => item.Name == InstitutionDefaults.FacultyName);
+        var systemService = new SystemAdminService(setup.Context, new AccessPolicy(setup.Context, adminUser), new AuditLog(setup.Context, adminUser), new FakeAiClient(), GeminiSettings.From(new ConfigurationBuilder().Build()));
+        var created = await systemService.CreateAccountAsync(new SDS.Application.SystemAdministration.CreateSystemAccountRequest { FirstName = "Ilk", LastName = "Dekan", Username = "dekan@example.test", Role = SDS.Application.SystemAdministration.SystemAccountRole.Dean, FacultyId = faculty.Id }, default);
+        var currentUser = new FixedUser(created.User.Id);
         var service = new OrganizationService(setup.Context, currentUser, new AccessPolicy(setup.Context, currentUser), new AuditLog(setup.Context, currentUser));
 
         var year = await service.CreateAcademicYearAsync(new CreateAcademicYearRequest { Name = "2026-2027", IsActive = true }, default);

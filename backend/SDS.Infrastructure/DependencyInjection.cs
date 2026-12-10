@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using SDS.Infrastructure.Persistence;
 using SDS.Application.Auth;
 using SDS.Application.Security;
+using SDS.Application.SystemAdministration;
 using SDS.Application.Bologna;
 using SDS.Application.Catalog;
 using SDS.Application.Coordinators;
@@ -104,6 +105,7 @@ public static class DependencyInjection
         });
         services.AddScoped<ICourseFileService, CourseFileService>();
         services.AddScoped<IAdminService, AdminService>();
+        services.AddScoped<ISystemAdminService, SystemAdminService>();
         services.AddScoped<IOpticalTemplateService, OpticalTemplateService>();
         services.AddScoped<OpticalTemplateSeeder>();
         services.AddScoped<IProcessRunner, SystemProcessRunner>();

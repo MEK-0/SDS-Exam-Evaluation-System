@@ -304,7 +304,7 @@ public sealed class ManagementScopeTests
         await using var fixture = await AccessFixture.CreateAsync();
 
         Assert.True(await Courses(fixture, AccessRole.OwnDepartmentHead).AssignInstructorAsync(fixture.CourseId, new AssignInstructorRequest(fixture.SecondNewcomerId), default));
-        Assert.True(await Admin(fixture, AccessRole.DeanWithoutStaff).RemoveCourseAsync(fixture.SecondNewcomerId, fixture.CourseId, default));
+        Assert.True(await Admin(fixture, AccessRole.OwnDepartmentHead).RemoveCourseAsync(fixture.SecondNewcomerId, fixture.CourseId, default));
 
         var actions = await fixture.Context.AuditEntries.OrderBy(item => item.CreatedAt).Select(item => item.Action).ToListAsync();
         Assert.Equal([AuditActions.ResponsibleAssigned, AuditActions.ResponsibleRemoved], actions);

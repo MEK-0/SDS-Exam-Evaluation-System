@@ -13,7 +13,7 @@ using SDS.Infrastructure;
 using SDS.Infrastructure.Seeding;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddControllers(options => options.Filters.Add<SystemAdminBoundaryFilter>()).AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.Configure<ApiBehaviorOptions>(options => options.InvalidModelStateResponseFactory = context => new BadRequestObjectResult(ApiResponse<object>.Fail("İstek doğrulanamadı.", context.ModelState.Values.SelectMany(item => item.Errors).Select(item => item.ErrorMessage).Where(item => !string.IsNullOrWhiteSpace(item)).ToArray())));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();

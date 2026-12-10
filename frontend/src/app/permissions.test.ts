@@ -1,8 +1,8 @@
 /* Yetki yardımcılarının roles[] ve kapsam alanlarından türediğini doğrular. */
 import { describe, expect, it } from 'vitest';
-import { DEPARTMENT_ID, FACULTY_ID, OTHER_DEPARTMENT_ID, dean, head, instructor, makeUser } from '../test/authUsers';
+import { DEPARTMENT_ID, FACULTY_ID, OTHER_DEPARTMENT_ID, dean, head, instructor, makeUser, systemAdmin } from '../test/authUsers';
 import { homePathFor } from './homePath';
-import { canAccessManagement, canCreateCourse, canManageCourseStaff, canManageFaculty, isStaff, roleBadge } from './permissions';
+import { canAccessManagement, canCreateCourse, canManageFaculty, isStaff, navLinksFor, roleBadge } from './permissions';
 
 const ownDepartment = { id: DEPARTMENT_ID, facultyId: FACULTY_ID };
 const otherDepartment = { id: OTHER_DEPARTMENT_ID, facultyId: FACULTY_ID };
@@ -21,8 +21,8 @@ describe('permissions', () => {
   });
 
   it('K27_CourseCreationFollowsManagedScopes', () => {
-    expect(canCreateCourse(dean(), ownDepartment)).toBe(true);
-    expect(canCreateCourse(dean(), otherDepartment)).toBe(true);
+    expect(canCreateCourse(dean(), ownDepartment)).toBe(false);
+    expect(canCreateCourse(dean(), otherDepartment)).toBe(false);
     expect(canCreateCourse(dean(), foreignDepartment)).toBe(false);
     expect(canCreateCourse(head(), ownDepartment)).toBe(true);
     expect(canCreateCourse(head(), otherDepartment)).toBe(false);
@@ -30,16 +30,19 @@ describe('permissions', () => {
   });
 
   it('K27_RoleBadgeTexts', () => {
-    expect(roleBadge(dean())).toBe('Dekanlık');
+    expect(roleBadge(dean())).toBe('Dekan');
     expect(roleBadge(head())).toBe('Bölüm Başkanı');
+    expect(roleBadge(head({ managedDepartmentNames: ['Bilgisayar Mühendisliği'] }))).toBe('Bölüm Başkanı – Bilgisayar Müh.');
+    expect(roleBadge(systemAdmin())).toBe('Sistem Yöneticisi');
     expect(roleBadge(instructor())).toBe('Öğretim Elemanı');
-    expect(roleBadge(dean({ roles: ['Dean', 'Instructor'] }))).toBe('Dekanlık + Öğretim Elemanı');
+    expect(roleBadge(dean({ roles: ['Dean', 'Instructor'] }))).toBe('Dekan + Öğretim Elemanı');
     expect(roleBadge(makeUser())).toBe('Rolsüz');
   });
 
   it('R5_3_ManagementOnlyUserRedirectedToManagementPanel', () => {
     expect(homePathFor(dean())).toBe('/yonetim');
     expect(homePathFor(head())).toBe('/yonetim');
+    expect(homePathFor(systemAdmin())).toBe('/sistem/kullanicilar');
   });
 
   it('R5_3_ManagementUserWhoIsStaffGoesToDashboard', () => {
@@ -47,12 +50,10 @@ describe('permissions', () => {
     expect(homePathFor(instructor())).toBe('/dashboard');
   });
 
-  it('Y2_25_StaffManagementFollowsResponsibleOrScope', () => {
-    const staff = [{ userId: 'u1', kind: 'Responsible' }, { userId: 'u9', kind: 'Assistant' }];
-    const course = { departmentId: DEPARTMENT_ID };
-    expect(canManageCourseStaff(instructor(), course, staff)).toBe(true);
-    expect(canManageCourseStaff(instructor({ id: 'u9' }), course, staff)).toBe(false);
-    expect(canManageCourseStaff(head(), course, [])).toBe(true);
-    expect(canManageCourseStaff(head(), { departmentId: OTHER_DEPARTMENT_ID }, [])).toBe(false);
+  it('ROL_MenuFollowsRole', () => {
+    const labels = (user: Parameters<typeof navLinksFor>[0]) => navLinksFor(user).map(link => link.label);
+    expect(labels(systemAdmin())).toEqual(['Kullanıcılar', 'Teknik Ayarlar', 'Sistem Logları']);
+    expect(labels(dean())).toEqual(['Ders Panosu', 'Soru Bankası', 'Bölüm Değerlendirmesi', 'Kurum Raporları', 'Yönetim Paneli']);
+    expect(labels(instructor())).toEqual(['Derslerim', 'Soru Bankası', 'İşlem Kayıtlarım']);
   });
 });

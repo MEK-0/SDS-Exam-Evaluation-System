@@ -21,4 +21,5 @@ export function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
 
 export const dean = (overrides: Partial<AuthUser> = {}) => makeUser({ roles: ['Dean'], managedFacultyIds: [FACULTY_ID], managedDepartmentIds: [DEPARTMENT_ID, OTHER_DEPARTMENT_ID], ...overrides });
 export const head = (overrides: Partial<AuthUser> = {}) => makeUser({ roles: ['DepartmentHead'], managedDepartmentIds: [DEPARTMENT_ID], ...overrides });
+export const systemAdmin = (overrides: Partial<AuthUser> = {}) => makeUser({ roles: ['SystemAdmin'], departmentId: null, ...overrides });
 export const instructor = (overrides: Partial<AuthUser> = {}) => makeUser({ roles: ['Instructor'], ...overrides });

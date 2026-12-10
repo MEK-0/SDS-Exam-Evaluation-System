@@ -227,7 +227,7 @@ public sealed class TermFreezeTests
     public async Task Y6_12_CourseCannotMoveIntoOrOutOfClosedTerm()
     {
         await using var setup = await TermPolicyFixture.CreateAsync();
-        var courses = new CourseService(setup.Context, setup.Dean, new AccessPolicy(setup.Context, setup.Dean), new AuditLog(setup.Context, setup.Dean));
+        var courses = new CourseService(setup.Context, setup.Head, new AccessPolicy(setup.Context, setup.Head), new AuditLog(setup.Context, setup.Head));
         var closedTarget = await setup.AddTermAsync("2027-2028", TermSeason.Fall, TermStatus.Closed);
         var archivedTarget = await setup.AddTermAsync("2028-2029", TermSeason.Fall, TermStatus.Archived);
         var openTarget = await setup.AddTermAsync("2029-2030", TermSeason.Fall);

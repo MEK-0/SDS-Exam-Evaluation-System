@@ -98,7 +98,7 @@ public sealed class AbsentRestoreAndRemovalAuditTests
         Assert.Equal(entry.OldValue, Assert.Single(page.Items).OldValue);
         var outsider = new FixedUser(Guid.NewGuid(), UserRole.Instructor);
         var forbidden = new AuditQueryService(setup.Context, outsider, new AccessPolicy(setup.Context, outsider), setup.Grades, new AuditLog(setup.Context, outsider));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => forbidden.GetAsync(new AuditEntryQuery(), default));
+        Assert.Empty((await forbidden.GetAsync(new AuditEntryQuery(), default)).Items);
     }
 
     private static OpenEndedService OpenEnded(TermPolicyFixture setup)

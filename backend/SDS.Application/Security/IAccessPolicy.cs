@@ -21,6 +21,10 @@ public interface IAccessPolicy
 
     Task<bool> CanAddUserToDepartmentAsync(Guid departmentId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyDictionary<Guid, CoursePermissions>> GetCoursePermissionsAsync(IReadOnlyCollection<Guid> courseIds, CancellationToken cancellationToken);
+
+    Task<bool> IsSystemAdminAsync(CancellationToken cancellationToken);
+
     Task<bool> HasDeanScopeAsync(CancellationToken cancellationToken);
 
     Task<bool> HasManagementScopeAsync(CancellationToken cancellationToken);
@@ -34,6 +38,11 @@ public interface IAccessPolicy
     Task<bool> CanReadCatalogCourseAsync(Guid catalogCourseId, CancellationToken cancellationToken);
 
     Task<IReadOnlyCollection<Guid>> GetReadableCatalogCourseIdsAsync(CancellationToken cancellationToken);
+}
+
+public sealed record CoursePermissions(bool CanEdit, bool CanManageStaff, bool CanManageResponsibles)
+{
+    public static readonly CoursePermissions None = new(false, false, false);
 }
 
 public sealed record ManagementScope(IReadOnlyCollection<Guid> DeanFacultyIds, IReadOnlyCollection<Guid> HeadDepartmentIds);

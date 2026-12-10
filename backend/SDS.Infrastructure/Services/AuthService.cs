@@ -83,6 +83,11 @@ public sealed class AuthService(SdsDbContext dbContext, IConfiguration configura
         var assignments = await dbContext.RoleAssignments.AsNoTracking().Where(item => item.UserId == user.Id).ToListAsync(cancellationToken);
         var departments = assignments.Where(item => item.Role == ManagementRole.DepartmentHead && item.DepartmentId.HasValue).Select(item => item.DepartmentId!.Value).Distinct().ToList();
         var faculties = assignments.Where(item => item.Role == ManagementRole.Dean && item.FacultyId.HasValue).Select(item => item.FacultyId!.Value).Distinct().ToList();
-        return new UserResponse(user.Id, user.Username, user.DisplayName, RoleNames.DeriveLegacyRole(roles), user.MustChangePassword, roles, user.DepartmentId, departments, faculties);
+        var departmentNames = await dbContext.Departments.AsNoTracking()
+            .Where(item => departments.Contains(item.Id))
+            .OrderBy(item => item.Name)
+            .Select(item => item.Name)
+            .ToListAsync(cancellationToken);
+        return new UserResponse(user.Id, user.Username, user.DisplayName, RoleNames.DeriveLegacyRole(roles), user.MustChangePassword, roles, user.DepartmentId, departments, faculties, departmentNames);
     }
 }

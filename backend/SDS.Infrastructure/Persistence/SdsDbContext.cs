@@ -162,6 +162,13 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
         {
             entity.HasKey(item => item.Id);
             entity.HasIndex(item => item.UserId);
+            entity.HasIndex(item => item.UserId)
+                .IsUnique()
+                .HasFilter("\"Role\" = 'SystemAdmin'")
+                .HasDatabaseName("IX_RoleAssignments_UserId_SystemAdmin");
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_RoleAssignments_SystemAdminUnscoped",
+                "\"Role\" <> 'SystemAdmin' OR (\"FacultyId\" IS NULL AND \"DepartmentId\" IS NULL)"));
             entity.Property(item => item.Role).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.HasOne(item => item.User).WithMany(item => item.RoleAssignments).HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.Faculty).WithMany().HasForeignKey(item => item.FacultyId).OnDelete(DeleteBehavior.Restrict);

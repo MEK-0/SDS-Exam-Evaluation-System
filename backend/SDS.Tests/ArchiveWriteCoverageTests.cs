@@ -75,7 +75,13 @@ public sealed class ArchiveWriteCoverageTests
         ["OrganizationController.AssignDepartmentHead"] = "Yönetim rolü",
         ["OrganizationController.RemoveDepartmentHead"] = "Yönetim rolü",
         ["OrganizationController.GrantDean"] = "Yönetim rolü",
-        ["OrganizationController.RevokeDean"] = "Yönetim rolü"
+        ["OrganizationController.RevokeDean"] = "Yönetim rolü",
+        ["SystemController.CreateAccount"] = "Hesap yönetimi",
+        ["SystemController.ResetPassword"] = "Şifre işlemi",
+        ["SystemController.AssignDean"] = "Yönetim rolü",
+        ["SystemController.RemoveDean"] = "Yönetim rolü",
+        ["SystemController.GrantSystemAdmin"] = "Yönetim rolü",
+        ["SystemController.TestAi"] = "Yalnız dış sağlayıcıya bağlantı testi; akademik veri yazmaz"
     };
 
     private static readonly IReadOnlyDictionary<string, Scenario> TermLocked = new Dictionary<string, Scenario>
@@ -270,6 +276,7 @@ public sealed class ArchiveWriteCoverageTests
             var year = new AcademicYear { Id = Guid.NewGuid(), Name = "2027-2028" };
             host.Context.AcademicYears.Add(year);
             await host.Context.SaveChangesAsync();
+            host.As(AccessRole.OwnDepartmentHead);
             return () => Run(host.Controller<CoursesController>().UpdateCourse(host.Fixture.CourseId, new UpdateCourseRequest { Code = "ERS101", Name = "Taşınan", AcademicYearId = year.Id }, default));
         }
     };

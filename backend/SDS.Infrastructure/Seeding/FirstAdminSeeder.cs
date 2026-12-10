@@ -1,4 +1,4 @@
-// Hiç kullanıcısı olmayan veritabanında yapılandırmadan ilk Dekanlık yöneticisini oluşturur.
+// Hiç kullanıcısı olmayan veritabanında yapılandırmadan ilk Sistem Yöneticisi hesabını oluşturur.
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +21,7 @@ public sealed class FirstAdminSeeder(SdsDbContext dbContext, IConfiguration conf
         if (await dbContext.Users.AnyAsync(cancellationToken)) return;
         var username = ReadUsername();
         var password = ReadPassword();
-        var department = await InstitutionDefaults.EnsureDefaultDepartmentAsync(dbContext, cancellationToken);
+        await InstitutionDefaults.EnsureDefaultDepartmentAsync(dbContext, cancellationToken);
         var user = new User
         {
             Id = Guid.NewGuid(),
@@ -39,12 +39,10 @@ public sealed class FirstAdminSeeder(SdsDbContext dbContext, IConfiguration conf
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
-            Role = ManagementRole.Dean,
-            FacultyId = department.FacultyId
+            Role = ManagementRole.SystemAdmin
         });
-        var context = new AuditContext(FacultyId: department.FacultyId);
-        await auditLog.WriteAsync(AuditActions.UserCreated, "User", user.Id, null, "Role=Dean; Source=Bootstrap", null, cancellationToken, context);
-        await auditLog.WriteAsync(AuditActions.DeanGranted, "Faculty", department.FacultyId, null, $"UserId={user.Id}", null, cancellationToken, context);
+        await auditLog.WriteAsync(AuditActions.UserCreated, "User", user.Id, null, "Role=SystemAdmin; Source=Bootstrap", null, cancellationToken);
+        await auditLog.WriteAsync(AuditActions.SystemAdminGranted, "User", user.Id, null, null, null, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 

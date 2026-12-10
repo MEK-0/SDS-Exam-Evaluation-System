@@ -106,9 +106,10 @@ public sealed class AccessPolicyTests
 
         Assert.True(await ownHead.CanCreateCourseAsync(fixture.OwnDepartmentId, default));
         Assert.False(await ownHead.CanCreateCourseAsync(fixture.OtherDepartmentId, default));
-        Assert.True(await dean.CanCreateCourseAsync(fixture.OwnDepartmentId, default));
-        Assert.True(await dean.CanCreateCourseAsync(fixture.OtherDepartmentId, default));
+        Assert.False(await dean.CanCreateCourseAsync(fixture.OwnDepartmentId, default));
+        Assert.False(await dean.CanCreateCourseAsync(fixture.OtherDepartmentId, default));
         Assert.False(await dean.CanCreateCourseAsync(fixture.ForeignDepartmentId, default));
+        Assert.False(await fixture.Policy(AccessRole.SystemAdmin).CanCreateCourseAsync(fixture.OwnDepartmentId, default));
         Assert.False(await fixture.Policy(AccessRole.Responsible).CanCreateCourseAsync(fixture.OwnDepartmentId, default));
     }
 

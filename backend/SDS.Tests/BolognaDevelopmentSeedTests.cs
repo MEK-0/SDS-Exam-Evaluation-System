@@ -126,7 +126,7 @@ public sealed class BolognaDevelopmentSeedTests
         var department = await setup.Context.Departments.SingleAsync(item => item.Name == "Bilgisayar Mühendisliği");
         Assert.False(await setup.Context.CatalogCourses.AnyAsync(item => item.DepartmentId == department.Id));
         Assert.True(await setup.Context.RoleAssignments.AnyAsync(item => item.DepartmentId == department.Id && item.Role == ManagementRole.DepartmentHead));
-        Assert.Equal(5, await setup.Context.Users.CountAsync());
+        Assert.Equal(6, await setup.Context.Users.CountAsync());
         Assert.False(File.Exists(setup.PasswordPath));
     }
 

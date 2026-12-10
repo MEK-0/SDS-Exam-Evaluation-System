@@ -48,6 +48,17 @@ internal static class AuditCoverage
         return problems;
     }
 
+    private static readonly IReadOnlySet<string> HeadOnlyActions = new HashSet<string>
+    {
+        "BolognaController.PreviewFromBologna",
+        "BolognaController.PreviewFromFile",
+        "BolognaController.Apply",
+        "CoursesController.CreateCourse",
+        "CoursesController.OpenTermCourses",
+        "CoursesController.UpdateCourse",
+        "CoursesController.AssignInstructor"
+    };
+
     public static async Task<IReadOnlyList<string>> RunScenariosAsync(IEnumerable<MethodInfo> actions, IReadOnlyDictionary<string, Func<AuditScenarioHost, Task>> scenarios)
     {
         var problems = new List<string>();
@@ -61,6 +72,7 @@ internal static class AuditCoverage
                 continue;
             }
             await using var host = await AuditScenarioHost.CreateAsync();
+            if (HeadOnlyActions.Contains(key)) host.As(AccessRole.OwnDepartmentHead);
             await scenario(host);
             if (host.Outcome is null) problems.Add($"{key}: senaryo eylemi çağırmadı.");
             else if (audited && host.Outcome.AuditEntriesAdded <= 0) problems.Add($"{key}: [AuditedMutation] işaretli ama denetim kaydı yazmadı.");

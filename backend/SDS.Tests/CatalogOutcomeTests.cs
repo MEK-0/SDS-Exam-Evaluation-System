@@ -136,7 +136,7 @@ public sealed class CatalogOutcomeTests
         var source = await fixture.Context.Courses.AsNoTracking().SingleAsync(item => item.Id == fixture.CourseId);
         var term = await fixture.AddTermAsync("2027-2028", TermSeason.Fall);
         var outcomeCount = await fixture.Context.LearningOutcomes.CountAsync();
-        var courses = new CourseService(fixture.Context, fixture.Dean, new AccessPolicy(fixture.Context, fixture.Dean), new AuditLog(fixture.Context, fixture.Dean));
+        var courses = new CourseService(fixture.Context, fixture.Head, new AccessPolicy(fixture.Context, fixture.Head), new AuditLog(fixture.Context, fixture.Head));
 
         var created = await courses.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = source.CatalogCourseId, TermId = term.Id }, default);
 
@@ -155,8 +155,8 @@ public sealed class CatalogOutcomeTests
         var own = await For(AccessRole.OwnDepartmentHead).GetDepartmentCoursesAsync(fixture.OwnDepartmentId, default);
 
         Assert.Equal("ERS101", Assert.Single(own!).Code);
-        Assert.NotNull(await For(AccessRole.DeanWithoutStaff).GetCourseAsync(catalogCourseId, default));
-        foreach (var role in new[] { AccessRole.OtherDepartmentHead, AccessRole.ForeignDean, AccessRole.Responsible, AccessRole.NoRole })
+        Assert.NotNull(await For(AccessRole.OwnDepartmentHead).GetCourseAsync(catalogCourseId, default));
+        foreach (var role in new[] { AccessRole.DeanWithoutStaff, AccessRole.SystemAdmin, AccessRole.OtherDepartmentHead, AccessRole.ForeignDean, AccessRole.Responsible, AccessRole.NoRole })
         {
             Assert.Null(await For(role).GetDepartmentCoursesAsync(fixture.OwnDepartmentId, default));
             Assert.Null(await For(role).GetCourseAsync(catalogCourseId, default));

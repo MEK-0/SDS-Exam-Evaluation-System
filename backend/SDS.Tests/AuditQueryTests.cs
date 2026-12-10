@@ -60,22 +60,93 @@ public sealed class AuditQueryTests
     [InlineData(AccessRole.Assistant)]
     [InlineData(AccessRole.NonStaffInstructor)]
     [InlineData(AccessRole.NoRole)]
-    public async Task Y2_9_StaffAndRolelessAreDenied(AccessRole role)
+    public async Task Y2_9_StaffAndRolelessSeeNoEntriesOfOthers(AccessRole role)
     {
         await using var host = await AuditScenarioHost.CreateAsync();
         await SeedEntriesAsync(host);
         host.As(role);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.Service<IAuditQueryService>().GetAsync(new AuditEntryQuery(), default));
+        var page = await host.Service<IAuditQueryService>().GetAsync(new AuditEntryQuery(), default);
+
+        Assert.Empty(page.Items);
     }
 
     [Fact]
-    public void Y2_9_AuditEndpointsRequireManagementRole()
+    public void Y2_9_AuditEndpointsRequireAuthenticationAndUndoRequiresManagement()
     {
         var authorize = typeof(AuditController).GetCustomAttributes<AuthorizeAttribute>().Single();
+        var undo = typeof(AuditController).GetMethod(nameof(AuditController.Undo))!;
 
-        Assert.Equal(RoleNames.Management, authorize.Roles);
+        Assert.Null(authorize.Roles);
+        Assert.Equal(RoleNames.Management, undo.GetCustomAttributes<AuthorizeAttribute>().Single().Roles);
+        Assert.Contains(typeof(AuditController).GetCustomAttributes(), item => item is AllowSystemAdminAttribute);
         Assert.DoesNotContain(typeof(AuditController).GetMethods().Where(item => item.DeclaringType == typeof(AuditController)), method => method.GetCustomAttributes<AllowAnonymousAttribute>().Any());
+    }
+
+    [Fact]
+    public async Task ROL_ResponsibleSeesOwnAndOwnAssistantsEntriesOnly()
+    {
+        await using var host = await AuditScenarioHost.CreateAsync();
+        var fixture = host.Fixture;
+        var responsible = fixture.UserId(AccessRole.Responsible);
+        var assistant = fixture.UserId(AccessRole.Assistant);
+        var otherInstructor = fixture.UserId(AccessRole.NonStaffInstructor);
+        var own = Entry("KendiIslemi", "Course", responsible, courseId: fixture.CourseId);
+        var assistantOnOwnCourse = Entry("YardimciIslemi", "Course", assistant, courseId: fixture.CourseId);
+        var otherOnOwnCourse = Entry("BaskaHocaIslemi", "Course", otherInstructor, courseId: fixture.CourseId);
+        var otherOnOtherCourse = Entry("BaskaDers", "Course", otherInstructor, courseId: fixture.OtherCourseId);
+        host.Context.AuditEntries.AddRange(own, assistantOnOwnCourse, otherOnOwnCourse, otherOnOtherCourse);
+        await host.Context.SaveChangesAsync();
+        var query = host.Service<IAuditQueryService>();
+
+        host.As(AccessRole.Responsible);
+        var responsiblePage = await query.GetAsync(new AuditEntryQuery(), default);
+        host.As(AccessRole.Assistant);
+        var assistantPage = await query.GetAsync(new AuditEntryQuery(), default);
+        host.As(AccessRole.NonStaffInstructor);
+        var otherPage = await query.GetAsync(new AuditEntryQuery(), default);
+
+        Assert.Equivalent(new[] { own.Id, assistantOnOwnCourse.Id }, responsiblePage.Items.Select(item => item.Id));
+        Assert.Equal([assistantOnOwnCourse.Id], assistantPage.Items.Select(item => item.Id));
+        Assert.Equivalent(new[] { otherOnOwnCourse.Id, otherOnOtherCourse.Id }, otherPage.Items.Select(item => item.Id));
+        Assert.All(responsiblePage.Items, item => Assert.False(item.CanUndo));
+    }
+
+    [Fact]
+    public async Task ROL_SystemAdminSeesOnlyUserRoleAndSettingsActions()
+    {
+        await using var host = await AuditScenarioHost.CreateAsync();
+        var fixture = host.Fixture;
+        var actor = fixture.UserId(AccessRole.SystemAdmin);
+        var visible = new[] { AuditActions.UserCreated, AuditActions.DeanGranted, AuditActions.PasswordResetBySystem, AuditActions.AiSettingsTested }
+            .Select(action => Entry(action, "User", actor))
+            .ToList();
+        var hidden = Entry(AuditActions.GradeAdjusted, "GradeAdjustment", actor, courseId: fixture.CourseId);
+        host.Context.AuditEntries.AddRange(visible);
+        host.Context.AuditEntries.Add(hidden);
+        await host.Context.SaveChangesAsync();
+        host.As(AccessRole.SystemAdmin);
+
+        var page = await host.Service<IAuditQueryService>().GetAsync(new AuditEntryQuery(), default);
+
+        Assert.Equivalent(visible.Select(item => item.Id), page.Items.Select(item => item.Id));
+        Assert.DoesNotContain(page.Items, item => item.Id == hidden.Id);
+    }
+
+    [Theory]
+    [InlineData(AccessRole.Responsible)]
+    [InlineData(AccessRole.Assistant)]
+    [InlineData(AccessRole.SystemAdmin)]
+    public async Task ROL_NonManagementCannotUndo(AccessRole role)
+    {
+        await using var host = await AuditScenarioHost.CreateAsync();
+        var fixture = host.Fixture;
+        var entry = Entry(AuditActions.GradeAdjusted, "GradeAdjustment", fixture.UserId(role), courseId: fixture.CourseId, facultyId: fixture.OwnFacultyId);
+        host.Context.AuditEntries.Add(entry);
+        await host.Context.SaveChangesAsync();
+        host.As(role);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.Service<IAuditQueryService>().UndoAsync(entry.Id, new UndoAuditEntryRequest { Reason = "Deneme gerekçesi" }, default));
     }
 
     [Fact]

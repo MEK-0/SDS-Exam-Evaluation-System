@@ -23,7 +23,12 @@ function endOfDayIso(date: string): string | undefined {
   return date ? new Date(`${date}T23:59:59.999`).toISOString() : undefined;
 }
 
-export function AuditPage() {
+interface AuditPageProps {
+  title?: string;
+  description?: string;
+}
+
+export function AuditPage({ title = 'Denetim Kaydı', description = 'Kapsamınızdaki işlemleri izleyin; izin verilen işlemleri gerekçeyle geri alın.' }: AuditPageProps = {}) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [action, setAction] = useState('');
@@ -54,8 +59,8 @@ export function AuditPage() {
       <div className="grid gap-4 border-b border-slate-200 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-bold text-ink">Denetim Kaydı</h2>
-            <p className="mt-1 text-sm text-slate-500">Kapsamınızdaki işlemleri izleyin; izin verilen işlemleri gerekçeyle geri alın.</p>
+            <h2 className="font-bold text-ink">{title}</h2>
+            <p className="mt-1 text-sm text-slate-500">{description}</p>
           </div>
           <Button variant="secondary" disabled={exportPdf.isPending} onClick={downloadPdf}>
             {exportPdf.isPending ? 'PDF hazırlanıyor...' : 'PDF İndir'}

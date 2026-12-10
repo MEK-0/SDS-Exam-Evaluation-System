@@ -10,6 +10,7 @@ export interface AuthUser {
   departmentId: string | null;
   managedDepartmentIds: string[];
   managedFacultyIds: string[];
+  managedDepartmentNames?: string[];
   mustChangePassword: boolean;
 }
 export type UserRole = 'Admin' | 'AdminInstructor' | 'Instructor';
@@ -60,7 +61,7 @@ export interface UpdateGradingPolicyInput {
 }
 export interface OpticalSystemSettings { id: string; studentNumberStart: number; studentNumberLength: number; studentNameStart: number | null; studentNameLength: number | null; bookletTypeStart: number; bookletTypeLength: number; examTypeStart: number | null; examTypeLength: number | null; answersStart: number; answersLength: number; encodingName: string; updatedAt: string; }
 export interface LoginResponse { accessToken: string; expiresAt: string; mustChangePassword: boolean; user: AuthUser; }
-export interface Course { id: string; code: string; name: string; academicYearId: string; academicYear: string; instructorCount: number; examCount: number; termEvaluationAvailable: boolean; departmentId: string; department: string; termId: string; term: string; termSeason: TermSeason; catalogCourseId: string; outcomeSetVersionId: string | null; }
+export interface Course { id: string; code: string; name: string; academicYearId: string; academicYear: string; instructorCount: number; examCount: number; termEvaluationAvailable: boolean; departmentId: string; department: string; termId: string; term: string; termSeason: TermSeason; catalogCourseId: string; outcomeSetVersionId: string | null; canEdit: boolean; canManageStaff: boolean; canManageResponsibles: boolean; }
 export type TermSeason = 'Fall' | 'Spring';
 export type TermStatus = 'Open' | 'Closed' | 'Archived';
 export type CourseStaffKind = 'Responsible' | 'Assistant';
@@ -770,3 +771,14 @@ export interface TermCommentaryState {
   aiMessage: string | null;
   saved: ExamCommentary | null;
 }
+
+export type SystemAccountRole = 'Dean' | 'DepartmentHead';
+export interface SystemUser { id: string; username: string; displayName: string; isActive: boolean; mustChangePassword: boolean; roles: string[]; }
+export interface SystemPersonRef { userId: string; displayName: string; }
+export interface SystemDepartment { id: string; name: string; heads: SystemPersonRef[]; }
+export interface SystemFaculty { id: string; name: string; deans: SystemPersonRef[]; departments: SystemDepartment[]; }
+export interface SystemOrganization { faculties: SystemFaculty[]; }
+export interface CreateSystemAccountPayload { firstName: string; lastName: string; username: string; personnelNumber?: string; role: SystemAccountRole; facultyId?: string; departmentId?: string; }
+export interface SystemAccountResult { user: ManagedUser; temporaryPassword: string; }
+export interface TechnicalSettings { provider: string | null; model: string; fallbackModel: string | null; keyConfigured: boolean; }
+export interface AiConnectionTest { success: boolean; model: string; elapsedMilliseconds: number; message: string; }

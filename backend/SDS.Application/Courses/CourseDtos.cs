@@ -42,7 +42,7 @@ public sealed class OpenTermCoursesRequest
 
 public sealed record CourseWithoutResponsible(Guid CourseId, string Code, string Name, string? CoordinatorName);
 public sealed record OpenTermCoursesResponse(int CandidateCount, int OpenedCount, int SkippedCount, IReadOnlyCollection<CourseWithoutResponsible> WithoutResponsible);
-public sealed record CourseResponse(Guid Id, string Code, string Name, Guid AcademicYearId, string AcademicYear, int InstructorCount, int ExamCount, bool TermEvaluationAvailable, Guid DepartmentId, string Department, Guid TermId, string Term, TermSeason TermSeason, Guid CatalogCourseId, Guid? OutcomeSetVersionId);
+public sealed record CourseResponse(Guid Id, string Code, string Name, Guid AcademicYearId, string AcademicYear, int InstructorCount, int ExamCount, bool TermEvaluationAvailable, Guid DepartmentId, string Department, Guid TermId, string Term, TermSeason TermSeason, Guid CatalogCourseId, Guid? OutcomeSetVersionId, bool CanEdit = false, bool CanManageStaff = false, bool CanManageResponsibles = false);
 public sealed record AssignInstructorRequest(Guid UserId);
 public sealed record AddAssistantRequest(Guid UserId);
 public sealed record AssistantCandidateResponse(Guid Id, string DisplayName, string Username, string? DepartmentName);

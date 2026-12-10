@@ -124,11 +124,12 @@ public sealed class CourseOpeningTests
         fixture.Context.Terms.Add(spring);
         var own = TestCatalog.AddCatalogCourse(fixture.Context, fixture.OwnDepartmentId, "ORT101");
         var other = TestCatalog.AddCatalogCourse(fixture.Context, fixture.OtherDepartmentId, "ORT101");
-        var dean = Courses(fixture, AccessRole.DeanWithoutStaff);
+        var head = Courses(fixture, AccessRole.OwnDepartmentHead);
+        var otherHead = Courses(fixture, AccessRole.OtherDepartmentHead);
 
-        await dean.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = own.Id, TermId = fixture.TermId }, default);
-        await dean.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = other.Id, TermId = fixture.TermId }, default);
-        await dean.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = own.Id, TermId = spring.Id }, default);
+        await head.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = own.Id, TermId = fixture.TermId }, default);
+        await otherHead.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = other.Id, TermId = fixture.TermId }, default);
+        await head.CreateCourseAsync(new CreateCourseRequest { CatalogCourseId = own.Id, TermId = spring.Id }, default);
 
         Assert.Equal(3, await fixture.Context.Courses.CountAsync(item => item.Code == "ORT101"));
         var duplicate = new Course { Id = Guid.NewGuid(), Code = "ORT101", Name = "Tekrar", AcademicYearId = fixture.AcademicYearId, DepartmentId = fixture.OwnDepartmentId, TermId = fixture.TermId, CatalogCourseId = own.Id, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };

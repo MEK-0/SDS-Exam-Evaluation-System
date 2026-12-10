@@ -147,6 +147,12 @@ internal sealed class AuditScenarioHost : IAsyncDisposable
 
     public void As(AccessRole role) => user.Inner = Fixture.User(role);
 
+    public Task AsThen(AccessRole role, Func<Task> action)
+    {
+        As(role);
+        return action();
+    }
+
     public void AsAnonymous() => user.Inner = null;
 
     public void AsUser(Guid userId) => user.Inner = new StaleClaimUser(userId, [RoleNames.Instructor]);

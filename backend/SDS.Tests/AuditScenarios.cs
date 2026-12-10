@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using SDS.Application.ExamCommentary;
 using SDS.Application.AiSuggestions;
 using SDS.Application.QuestionPapers;
+using SDS.Application.SystemAdministration;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -57,8 +58,8 @@ internal static class AuditScenarios
         },
         ["AdminController.CreateUser"] = host => host.ActAsync(() => host.Controller<AdminController>().CreateUser(new CreateManagedUserRequest { FirstName = "Yeni", LastName = "Kişi", Username = "yenikisi@sds.local", Role = UserRole.Instructor, DepartmentId = host.Fixture.OwnDepartmentId }, default)),
         ["AdminController.UpdateUser"] = host => host.ActAsync(() => host.Controller<AdminController>().UpdateUser(host.Fixture.NewcomerId, new UpdateManagedUserRequest { FirstName = "Güncel", LastName = "Kişi", Username = "yeni1@sds.local", Role = UserRole.Instructor, DepartmentId = host.Fixture.OwnDepartmentId, IsActive = true }, default)),
-        ["AdminController.AssignCourse"] = host => host.ActAsync(() => host.Controller<AdminController>().AssignCourse(host.Fixture.SecondNewcomerId, host.Fixture.CourseId, default)),
-        ["AdminController.RemoveCourse"] = host => host.ActAsync(() => host.Controller<AdminController>().RemoveCourse(host.Fixture.NewcomerId, host.Fixture.CourseId, default)),
+        ["AdminController.AssignCourse"] = host => host.AsThen(AccessRole.OwnDepartmentHead, () => host.ActAsync(() => host.Controller<AdminController>().AssignCourse(host.Fixture.SecondNewcomerId, host.Fixture.CourseId, default))),
+        ["AdminController.RemoveCourse"] = host => host.AsThen(AccessRole.OwnDepartmentHead, () => host.ActAsync(() => host.Controller<AdminController>().RemoveCourse(host.Fixture.NewcomerId, host.Fixture.CourseId, default))),
         ["AdminController.ApprovePasswordReset"] = async host =>
         {
             var requestId = await AddResetRequestAsync(host);
@@ -339,7 +340,13 @@ internal static class AuditScenarios
         ["OrganizationController.AssignDepartmentHead"] = host => host.ActAsync(() => host.Controller<OrganizationController>().AssignDepartmentHead(host.Fixture.OwnDepartmentId, new AssignRoleRequest { UserId = host.Fixture.NewcomerId }, default)),
         ["OrganizationController.RemoveDepartmentHead"] = host => host.ActAsync(() => host.Controller<OrganizationController>().RemoveDepartmentHead(host.Fixture.OwnDepartmentId, host.Fixture.SecondOwnHeadId, default)),
         ["OrganizationController.GrantDean"] = host => host.ActAsync(() => host.Controller<OrganizationController>().GrantDean(host.Fixture.OwnFacultyId, new AssignRoleRequest { UserId = host.Fixture.NewcomerId }, default)),
-        ["OrganizationController.RevokeDean"] = host => host.ActAsync(() => host.Controller<OrganizationController>().RevokeDean(host.Fixture.OwnFacultyId, host.Fixture.UserId(AccessRole.DeanWithoutStaff), default))
+        ["OrganizationController.RevokeDean"] = host => host.ActAsync(() => host.Controller<OrganizationController>().RevokeDean(host.Fixture.OwnFacultyId, host.Fixture.UserId(AccessRole.DeanWithoutStaff), default)),
+        ["SystemController.CreateAccount"] = host => host.AsThen(AccessRole.SystemAdmin, () => host.ActAsync(() => host.Controller<SystemController>().CreateAccount(new CreateSystemAccountRequest { FirstName = "Yeni", LastName = "Dekan", Username = "yenidekan@sds.local", Role = SystemAccountRole.Dean, FacultyId = host.Fixture.OwnFacultyId }, default))),
+        ["SystemController.ResetPassword"] = host => host.AsThen(AccessRole.SystemAdmin, () => host.ActAsync(() => host.Controller<SystemController>().ResetPassword(host.Fixture.HeadBId, default))),
+        ["SystemController.AssignDean"] = host => host.AsThen(AccessRole.SystemAdmin, () => host.ActAsync(() => host.Controller<SystemController>().AssignDean(new AssignDeanRequest { UserId = host.Fixture.NewcomerId, FacultyId = host.Fixture.OwnFacultyId }, default))),
+        ["SystemController.RemoveDean"] = host => host.AsThen(AccessRole.SystemAdmin, () => host.ActAsync(() => host.Controller<SystemController>().RemoveDean(host.Fixture.UserId(AccessRole.DeanWithoutStaff), host.Fixture.OwnFacultyId, default))),
+        ["SystemController.TestAi"] = host => host.AsThen(AccessRole.SystemAdmin, () => host.ActAsync(() => host.Controller<SystemController>().TestAi(default))),
+        ["SystemController.GrantSystemAdmin"] = host => host.AsThen(AccessRole.SystemAdmin, () => host.ActAsync(() => host.Controller<SystemController>().GrantSystemAdmin(host.Fixture.SecondNewcomerId, default)))
     };
 
     private static async Task AssignTemplateToOwnFacultyAsync(AuditScenarioHost host)

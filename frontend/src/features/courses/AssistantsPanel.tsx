@@ -1,12 +1,10 @@
 // Ders sayfasında Sorumlu ve Yardımcı listesini gösterir; yetkili kullanıcıya Yardımcı ekleme ve kaldırma sunar.
 import { useEffect, useState, type FormEvent } from 'react';
-import { canManageCourseStaff } from '../../app/permissions';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { EmptyState, LoadingState } from '../../components/ui/State';
 import { ASSISTANT_SEARCH_MIN_LENGTH, useAssistantActions, useAssistantCandidates, useCourseStaff } from '../../hooks/useCourses';
-import { authStore } from '../../services/authStore';
 import type { AssistantCandidate, Course } from '../../types/api';
 
 const SEARCH_DELAY_MS = 300;
@@ -17,7 +15,6 @@ function errorMessage(error: unknown): string {
 }
 
 export function AssistantsPanel({ course }: { course: Course }) {
-  const user = authStore.getUser();
   const staff = useCourseStaff(course.id);
   const actions = useAssistantActions(course.id);
   const [searchText, setSearchText] = useState('');
@@ -43,7 +40,7 @@ export function AssistantsPanel({ course }: { course: Course }) {
   }
 
   const members = staff.data ?? [];
-  const canEdit = canManageCourseStaff(user, course, members);
+  const canEdit = course.canManageStaff;
   const tooShort = searchText.trim().length < ASSISTANT_SEARCH_MIN_LENGTH;
   const results = tooShort ? [] : candidates.data ?? [];
 
