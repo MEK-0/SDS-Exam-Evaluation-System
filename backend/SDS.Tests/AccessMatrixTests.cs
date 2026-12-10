@@ -115,6 +115,7 @@ public sealed class AccessMatrixTests
         Probe.Of("QuestionPaperService", "Yazma", EditCourse, (f, r) => Rig.QuestionPapers(f, r).UploadAsync(f.ExamId, new MemoryStream(), "soru.pdf", default)),
         Probe.Of("QuestionPaperService", "İndirme", ReadCourse, async (f, r) => await Rig.QuestionPapers(f, r).DownloadAsync(f.ExamId, await AddQuestionPaperAsync(f), default)),
         Probe.Of("QuestionPaperService", "Önizleme", ReadCourse, async (f, r) => await Rig.QuestionPapers(f, r).PreviewAsync(f.ExamId, await AddQuestionPaperAsync(f), default)),
+        Probe.Of("QuestionPaperAiService", "Yapay zekâ ayrıştırma", EditCourse, async (f, r) => await Rig.QuestionPapersAi(f, r).ParseAsync(f.ExamId, await AddQuestionPaperAsync(f), default)),
         Probe.Of("QuestionPaperService", "Onay", EditCourse, async (f, r) => await Rig.QuestionPapers(f, r).ApproveAsync(f.ExamId, await AddQuestionPaperAsync(f), new ApproveQuestionPaperRequest(), default)),
         Probe.Of("AnalysisService", "Okuma", ContentUntilSubmitted, (f, r) => Rig.Analysis(f, r).GetAsync(f.ExamId, null, default)),
         Probe.Of("TermAnalysisService", "Okuma", ContentUntilSubmitted, (f, r) => Rig.TermAnalysis(f, r).GetAsync(f.CourseId, default)),
@@ -279,7 +280,7 @@ public sealed class AccessMatrixTests
 
         var covered = Probes.Select(item => item.Service).ToHashSet();
 
-        Assert.Equal(32, controlled.Count);
+        Assert.Equal(33, controlled.Count);
         Assert.Empty(controlled.Where(name => !covered.Contains(name)));
     }
 
@@ -346,6 +347,8 @@ public sealed class AccessMatrixTests
         public static CoordinatorAccountService Coordinators(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), new AuditLog(f.Context, f.User(r)), new TemporaryPasswordFile(new CredentialOptions()), new CredentialOptions());
 
         public static OpenEndedService OpenEnded(AccessFixture f, AccessRole r) => new(f.Context, f.User(r), f.Policy(r), Grades(f, r), new AuditLog(f.Context, f.User(r)));
+
+        public static QuestionPaperAiService QuestionPapersAi(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), f.User(r), new FakeAiClient(), new AiQuestionPaperParser(new FakeAiClient()), new AuditLog(f.Context, f.User(r)));
 
         public static QuestionPaperService QuestionPapers(AccessFixture f, AccessRole r) => new(f.Context, f.Policy(r), f.User(r), new QuestionPaperParser(), new AuditLog(f.Context, f.User(r)));
 

@@ -20,7 +20,7 @@ public sealed class GeminiAiClient(HttpClient httpClient, GeminiSettings setting
     public async Task<string> GenerateJsonAsync(AiJsonRequest request, CancellationToken cancellationToken)
     {
         if (!IsConfigured) throw new AiClientException(AiFailure.NotConfigured, AiMessages.NotConfigured);
-        var timeout = request.Attachment is null ? settings.TextTimeout : settings.PdfTimeout;
+        var timeout = request.Attachment is null && request.ExtraAttachments is not { Count: > 0 } ? settings.TextTimeout : settings.PdfTimeout;
         var model = settings.Model;
         var fallbackUsed = false;
         var retriesLeft = settings.Retries;
@@ -94,6 +94,17 @@ public sealed class GeminiAiClient(HttpClient httpClient, GeminiSettings setting
                 {
                     ["mimeType"] = request.Attachment.MimeType,
                     ["data"] = Convert.ToBase64String(request.Attachment.Content)
+                }
+            });
+        }
+        foreach (var extra in request.ExtraAttachments ?? [])
+        {
+            parts.Add(new JsonObject
+            {
+                ["inlineData"] = new JsonObject
+                {
+                    ["mimeType"] = extra.MimeType,
+                    ["data"] = Convert.ToBase64String(extra.Content)
                 }
             });
         }

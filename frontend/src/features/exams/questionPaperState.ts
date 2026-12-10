@@ -1,5 +1,5 @@
 // Soru dosyası önizlemesinin düzenlenebilir durumunu, onay gövdesini ve cevap anahtarına aktarımı hesaplar.
-import type { ApprovedQuestion, ParsedPaperQuestion, QuestionPaperApproval } from '../../types/api';
+import type { ApprovedQuestion, ParsedPaperQuestion, QuestionPaperApproval, QuestionPaperParseSource } from '../../types/api';
 import { answerOptions, type BookletState } from './answerKeyState';
 
 export const maximumPaperSize = 10 * 1024 * 1024;
@@ -15,6 +15,12 @@ export interface PaperQuestionDraft {
   options: PaperOptionDraft[];
   answer: string;
   points: string;
+}
+
+export function describeSource(source: QuestionPaperParseSource, aiModel: string | null): string {
+  if (source === 'Ai') return `Yapay zekâ (model: ${aiModel ?? '-'})`;
+  if (source === 'ManuallyEdited') return aiModel ? `Elle düzeltilmiş (yapay zekâ taslağı, model: ${aiModel})` : 'Elle düzeltilmiş';
+  return 'Kural tabanlı ayrıştırma';
 }
 
 export function describeFileError(file: File): string | null {

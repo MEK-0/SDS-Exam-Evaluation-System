@@ -50,6 +50,7 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
     public DbSet<CourseReportTransition> CourseReportTransitions => Set<CourseReportTransition>();
     public DbSet<QuestionPaperVersion> QuestionPaperVersions => Set<QuestionPaperVersion>();
     public DbSet<QuestionPaperApproval> QuestionPaperApprovals => Set<QuestionPaperApproval>();
+    public DbSet<QuestionPaperAiParse> QuestionPaperAiParses => Set<QuestionPaperAiParse>();
     public DbSet<ExamCommentary> ExamCommentaries => Set<ExamCommentary>();
     public DbSet<TermCommentary> TermCommentaries => Set<TermCommentary>();
     public DbSet<CourseAssessmentPlanVersion> CourseAssessmentPlanVersions => Set<CourseAssessmentPlanVersion>();
@@ -489,6 +490,16 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.HasKey(item => item.Id);
             entity.HasIndex(item => new { item.QuestionPaperVersionId, item.ApprovedAt });
             entity.Property(item => item.QuestionsJson).IsRequired();
+            entity.Property(item => item.Source).HasConversion<string>().HasMaxLength(24).HasDefaultValue(QuestionPaperParseSource.Rule).IsRequired();
+            entity.Property(item => item.AiModel).HasMaxLength(100);
+            entity.HasOne(item => item.QuestionPaperVersion).WithMany().HasForeignKey(item => item.QuestionPaperVersionId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<QuestionPaperAiParse>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => item.QuestionPaperVersionId).IsUnique();
+            entity.Property(item => item.ResultJson).IsRequired();
+            entity.Property(item => item.Model).HasMaxLength(100).IsRequired();
             entity.HasOne(item => item.QuestionPaperVersion).WithMany().HasForeignKey(item => item.QuestionPaperVersionId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<ExamCommentary>(entity =>

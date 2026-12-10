@@ -19,6 +19,7 @@ using SDS.Application.OpenEnded;
 using SDS.Application.QuestionPapers;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
+using SDS.Infrastructure.Ai;
 using SDS.Infrastructure.Importing;
 using SDS.Infrastructure.Services;
 using Xunit;
@@ -37,6 +38,7 @@ public sealed class CompletedExamWriteLockTests
         ["ExamsController.UpdateAnswerKey"] = exams => exams.Setup.AnswerKeys.UpdateAsync(exams.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "BB")), default),
         ["ExamsController.UpdateBooklets"] = exams => exams.Setup.AnswerKeys.UpdateAsync(exams.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "CC")), default),
         ["QuestionPapersController.Upload"] = exams => exams.QuestionPapers.UploadAsync(exams.ExamId, new MemoryStream(), "soru.pdf", default),
+        ["QuestionPapersController.AiParse"] = exams => exams.QuestionPapersAi.ParseAsync(exams.ExamId, Guid.NewGuid(), default),
         ["QuestionPapersController.Approve"] = exams => exams.QuestionPapers.ApproveAsync(exams.ExamId, Guid.NewGuid(), new ApproveQuestionPaperRequest(), default),
         ["ExamsController.RunMatching"] = exams => exams.Matching.RunAsync(exams.ExamId, default),
         ["ExamsController.CreateManualMatch"] = exams => exams.Matching.CreateManualAsync(exams.ExamId, new ManualMatchRequest { ImportedStudentId = exams.UnmatchedStudentId, OpticalExamRecordId = exams.FreeRecordId }, default),
@@ -263,6 +265,7 @@ public sealed class CompletedExamWriteLockTests
         public StudentDataImportService Imports => new(Setup.Context, Access, new OpticalFileParser(), new ClassListParser(), Audit);
         public StudentMatchingService Matching => new(Setup.Context, Setup.Dean, Access, Audit);
         public QuestionPaperService QuestionPapers => new(Setup.Context, Access, Setup.Dean, new QuestionPaperParser(), Audit);
+        public QuestionPaperAiService QuestionPapersAi => new(Setup.Context, Access, Setup.Dean, new FakeAiClient(), new AiQuestionPaperParser(new FakeAiClient()), Audit);
         public CancellationSuggestionService Suggestions => new(Setup.Context, Setup.Dean, Access, Setup.Grades, Audit);
         public OpenEndedService OpenEnded => new(Setup.Context, Setup.Dean, Access, Setup.Grades, Audit);
         public OpticalTemplateService Templates => new(Setup.Context, Setup.Dean, Access, Audit);

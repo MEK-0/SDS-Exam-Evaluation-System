@@ -47,6 +47,7 @@ export const ACTION_LABELS: Record<string, string> = {
   CancellationSuggestionApproved: 'Soru iptal önerisi onaylandı',
   CancellationSuggestionRejected: 'Soru iptal önerisi reddedildi',
   AiSuggestionGenerated: 'Yapay zekâ ÖÇ önerisi üretildi',
+  AiQuestionPaperParsed: 'Sınav kağıdı yapay zekâ ile ayrıştırıldı',
   AiSuggestionAccepted: 'Yapay zekâ ÖÇ önerisi kabul edildi',
   AiCommentaryGenerated: 'Yapay zekâ sınav değerlendirmesi taslağı üretildi',
   ExamCommentarySaved: 'Sınav değerlendirmesi kaydedildi',

@@ -256,6 +256,12 @@ public sealed class ArchiveWriteCoverageTests
             return () => Run(host.Controller<AuditController>().Undo(entryId, new UndoAuditEntryRequest { Reason = Reason }, default));
         },
         ["QuestionPapersController.Upload"] = host => Ready(() => Run(host.Controller<QuestionPapersController>().Upload(host.Fixture.ExamId, QuestionPaper(), default))),
+        ["QuestionPapersController.AiParse"] = async host =>
+        {
+            using var content = QuestionPaper().OpenReadStream();
+            var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
+            return () => Run(host.Controller<QuestionPapersController>().AiParse(host.Fixture.ExamId, upload!.Paper.Id, default));
+        },
         ["QuestionPapersController.Approve"] = async host =>
         {
             using var content = QuestionPaper().OpenReadStream();

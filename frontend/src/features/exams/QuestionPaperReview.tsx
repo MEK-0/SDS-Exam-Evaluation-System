@@ -3,8 +3,9 @@ import { CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { LoadingState } from '../../components/ui/State';
-import { useApproveQuestionPaper, useQuestionPaperPreview } from '../../hooks/useQuestionPapers';
-import type { ApprovedQuestion, ParsedPaperQuestion, QuestionPaper, QuestionPaperParseResult } from '../../types/api';
+import { useOutcomeSuggestionStatus } from '../../hooks/useOutcomeSuggestions';
+import { useAiParseQuestionPaper, useApproveQuestionPaper, useQuestionPaperPreview } from '../../hooks/useQuestionPapers';
+import type { ApprovedQuestion, ParsedPaperQuestion, QuestionPaper, QuestionPaperAiParse, QuestionPaperParseResult } from '../../types/api';
 import { answerOptions } from './answerKeyState';
 import { describeDraftError, toApprovedQuestions, toDrafts, type PaperQuestionDraft } from './questionPaperState';
 
@@ -16,8 +17,20 @@ interface ReviewProps {
   onClose: () => void;
 }
 
+interface AiControl {
+  configured: boolean;
+  statusMessage: string | null;
+  emphasized: boolean;
+  pending: boolean;
+  error: string | null;
+  onParse: () => void;
+}
+
 export function QuestionPaperReview(props: ReviewProps) {
   const previewQuery = useQuestionPaperPreview(props.examId, props.paper.id);
+  const statusQuery = useOutcomeSuggestionStatus(props.examId);
+  const aiMutation = useAiParseQuestionPaper(props.examId, props.paper.id);
+  const [ai, setAi] = useState<QuestionPaperAiParse | null>(null);
 
   if (previewQuery.isLoading) return <LoadingState label="Ayrıştırma sonucu yükleniyor..." />;
   if (previewQuery.isError || !previewQuery.data) {
@@ -29,10 +42,30 @@ export function QuestionPaperReview(props: ReviewProps) {
     );
   }
 
-  return <ReviewEditor {...props} result={previewQuery.data.result} />;
+  const ruleResult = previewQuery.data.result;
+  const status = statusQuery.data;
+  const control: AiControl = {
+    configured: status?.isConfigured === true,
+    statusMessage: statusQuery.isError ? 'Yapay zekâ durumu alınamadı.' : status && !status.isConfigured ? status.message : null,
+    emphasized: !ruleResult.parsed || ruleResult.questions.some(question => question.unreadable.length > 0),
+    pending: aiMutation.isPending,
+    error: aiMutation.isError ? aiMutation.error.message : null,
+    onParse: () => aiMutation.mutate(undefined, { onSuccess: setAi }),
+  };
+
+  return (
+    <ReviewEditor
+      key={ai ? `ai-${ai.parsedAt}` : 'rule'}
+      {...props}
+      approvedQuestions={ai ? null : props.approvedQuestions}
+      result={ai ? ai.result : ruleResult}
+      ai={ai}
+      control={control}
+    />
+  );
 }
 
-function ReviewEditor({ examId, paper, approvedQuestions, readOnly, onClose, result }: ReviewProps & { result: QuestionPaperParseResult }) {
+function ReviewEditor({ examId, paper, approvedQuestions, readOnly, onClose, result, ai, control }: ReviewProps & { result: QuestionPaperParseResult; ai: QuestionPaperAiParse | null; control: AiControl }) {
   const [drafts, setDrafts] = useState(() => toDrafts(result.questions, approvedQuestions));
   const [startedFromApproval] = useState(approvedQuestions !== null);
   const approveMutation = useApproveQuestionPaper(examId, paper.id);
@@ -48,6 +81,24 @@ function ReviewEditor({ examId, paper, approvedQuestions, readOnly, onClose, res
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold text-ink">Sürüm {paper.versionNo} ayrıştırma önizlemesi</h2>
         <Button variant="ghost" onClick={onClose}>Önizlemeyi Kapat</Button>
+      </div>
+      <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+        <p className="text-sm font-medium text-slate-700">
+          Kaynak: {ai ? `Yapay zekâ ile ayrıştırıldı (model: ${ai.model})` : 'Kural tabanlı ayrıştırma'}
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant={control.emphasized ? 'primary' : 'secondary'}
+            onClick={control.onParse}
+            disabled={readOnly || !control.configured || control.pending}
+          >
+            {control.pending ? 'Yapay zekâ okuyor...' : 'Yapay Zekâ ile Ayrıştır'}
+          </Button>
+          <span className="text-xs text-slate-500">Sonuç siz onaylamadan cevap anahtarına geçmez.</span>
+        </div>
+        {control.statusMessage && <p role="note" className="text-xs text-amber-800">{control.statusMessage}</p>}
+        {control.error && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{control.error}</p>}
       </div>
       {result.error && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{result.error}</p>}
       {result.warnings.length > 0 && (
@@ -92,7 +143,11 @@ function QuestionEditor({ draft, parsed, readOnly, onChange }: { draft: PaperQue
 
   return (
     <fieldset disabled={readOnly} className="grid min-w-0 gap-3 rounded-xl border border-slate-200 p-4">
-      <legend className="px-1 text-sm font-semibold text-ink">{prefix}</legend>
+      <legend className="px-1 text-sm font-semibold text-ink">
+        {prefix}
+        {parsed?.page ? <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">Sayfa {parsed.page}</span> : null}
+      </legend>
+      <Unreadable reason={reasonOf('number')} />
       <Unreadable reason={reasonOf('question')} />
       <Unreadable reason={reasonOf('figure')} />
       <div className="grid gap-1">

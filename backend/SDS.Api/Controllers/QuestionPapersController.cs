@@ -10,7 +10,7 @@ namespace SDS.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api")]
-public sealed class QuestionPapersController(IQuestionPaperService questionPaperService) : ControllerBase
+public sealed class QuestionPapersController(IQuestionPaperService questionPaperService, IQuestionPaperAiService aiService) : ControllerBase
 {
     private const string ExamNotFoundMessage = "Sınav bulunamadı veya erişim yetkiniz yok.";
     private const string PaperNotFoundMessage = "Sınav kağıdı bulunamadı veya erişim yetkiniz yok.";
@@ -50,6 +50,16 @@ public sealed class QuestionPapersController(IQuestionPaperService questionPaper
     {
         var response = await questionPaperService.PreviewAsync(examId, paperId, cancellationToken);
         return response is null ? NotFound(ApiResponse<QuestionPaperPreviewResponse>.Fail(PaperNotFoundMessage)) : Ok(ApiResponse<QuestionPaperPreviewResponse>.Ok(response));
+    }
+
+    [HttpPost("exams/{examId:guid}/question-papers/{paperId:guid}/ai-parse")]
+    [AuditedMutation]
+    public async Task<ActionResult<ApiResponse<QuestionPaperAiParseResponse>>> AiParse(Guid examId, Guid paperId, CancellationToken cancellationToken)
+    {
+        var response = await aiService.ParseAsync(examId, paperId, cancellationToken);
+        return response is null
+            ? NotFound(ApiResponse<QuestionPaperAiParseResponse>.Fail(PaperNotFoundMessage))
+            : Ok(ApiResponse<QuestionPaperAiParseResponse>.Ok(response, "Yapay zekâ sonucu hazır. Kontrol edip onaylayın; onaylanmadan cevap anahtarına geçmez."));
     }
 
     [HttpPost("exams/{examId:guid}/question-papers/{paperId:guid}/approval")]

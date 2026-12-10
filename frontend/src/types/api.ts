@@ -453,6 +453,7 @@ export interface ApprovedQuestion {
 export interface ParsedPaperQuestion extends ApprovedQuestion {
   unreadable: UnreadableField[];
   notes: string[];
+  page?: number | null;
 }
 
 export interface QuestionPaperParseResult {
@@ -474,6 +475,14 @@ export interface QuestionPaper {
   uploadedByName: string;
 }
 
+export type QuestionPaperParseSource = 'Rule' | 'Ai' | 'ManuallyEdited';
+
+export interface QuestionPaperAiParse {
+  model: string;
+  parsedAt: string;
+  result: QuestionPaperParseResult;
+}
+
 export interface QuestionPaperApproval {
   id: string;
   questionPaperId: string;
@@ -481,6 +490,8 @@ export interface QuestionPaperApproval {
   approvedAt: string;
   approvedByName: string;
   questions: ApprovedQuestion[];
+  source: QuestionPaperParseSource;
+  aiModel: string | null;
 }
 
 export interface QuestionPaperList {

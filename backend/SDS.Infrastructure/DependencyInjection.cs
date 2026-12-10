@@ -77,6 +77,8 @@ public static class DependencyInjection
         services.AddScoped<IAnswerKeyService, AnswerKeyService>();
         services.AddScoped<IQuestionPaperParser, QuestionPaperParser>();
         services.AddScoped<IQuestionPaperService, QuestionPaperService>();
+        services.AddScoped<IAiQuestionPaperParser, AiQuestionPaperParser>();
+        services.AddScoped<IQuestionPaperAiService, QuestionPaperAiService>();
         services.AddScoped<ICancellationSuggestionService, CancellationSuggestionService>();
         services.AddScoped<IStudentMatchingService, StudentMatchingService>();
         services.AddScoped<IGradeService, GradeService>();

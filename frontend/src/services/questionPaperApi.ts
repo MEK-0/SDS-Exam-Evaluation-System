@@ -1,6 +1,7 @@
 // Sınav soru dosyası yükleme, listeleme, indirme, ayrıştırma önizlemesi ve onay API çağrılarını sunar.
-import type { ApiResponse, ApprovedQuestion, QuestionPaperApproval, QuestionPaperList, QuestionPaperPreview } from '../types/api';
+import type { ApiResponse, ApprovedQuestion, QuestionPaperAiParse, QuestionPaperApproval, QuestionPaperList, QuestionPaperPreview } from '../types/api';
 import { apiClient } from './apiClient';
+import { readServerMessage } from './apiError';
 
 export async function getQuestionPapers(examId: string): Promise<QuestionPaperList> {
   const response = await apiClient.get<ApiResponse<QuestionPaperList>>(`/exams/${examId}/question-papers`);
@@ -33,4 +34,14 @@ export async function approveQuestionPaper(examId: string, paperId: string, ques
   const response = await apiClient.post<ApiResponse<QuestionPaperApproval>>(`/exams/${examId}/question-papers/${paperId}/approval`, { questions });
   if (!response.data.data) throw new Error(response.data.message ?? 'Sorular onaylanamadı.');
   return response.data.data;
+}
+
+export async function aiParseQuestionPaper(examId: string, paperId: string): Promise<QuestionPaperAiParse> {
+  try {
+    const response = await apiClient.post<ApiResponse<QuestionPaperAiParse>>(`/exams/${examId}/question-papers/${paperId}/ai-parse`);
+    if (!response.data.data) throw new Error(response.data.message ?? 'Yapay zekâ ile ayrıştırılamadı.');
+    return response.data.data;
+  } catch (error) {
+    throw new Error(readServerMessage(error, 'Yapay zekâ ile ayrıştırılamadı.'));
+  }
 }

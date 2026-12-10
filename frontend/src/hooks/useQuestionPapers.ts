@@ -1,6 +1,6 @@
 // Sınav soru dosyalarını TanStack Query ile sunar.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { approveQuestionPaper, downloadQuestionPaper, getQuestionPaperPreview, getQuestionPapers, uploadQuestionPaper } from '../services/questionPaperApi';
+import { aiParseQuestionPaper, approveQuestionPaper, downloadQuestionPaper, getQuestionPaperPreview, getQuestionPapers, uploadQuestionPaper } from '../services/questionPaperApi';
 import type { ApprovedQuestion } from '../types/api';
 
 const listKey = (examId: string) => ['exams', examId, 'question-papers', 'list'];
@@ -51,4 +51,8 @@ export function useLoadQuestionPaperApproval(examId: string) {
       return list.approval;
     },
   });
+}
+
+export function useAiParseQuestionPaper(examId: string, paperId: string) {
+  return useMutation({ mutationFn: () => aiParseQuestionPaper(examId, paperId) });
 }
