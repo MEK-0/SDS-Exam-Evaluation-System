@@ -13,7 +13,7 @@ import { ErrorText } from './ErrorText';
 
 const PAGE_SIZE = 25;
 const UNDO_REASON_MESSAGE = 'Geri alma için gerekçe girilmelidir.';
-const FIELD_CLASS = 'h-11 rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+const FIELD_CLASS = 'h-11 w-full min-w-0 truncate rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
 
 function startOfDayIso(date: string): string | undefined {
   return date ? new Date(`${date}T00:00:00`).toISOString() : undefined;
@@ -68,19 +68,19 @@ export function AuditPage({ title = 'Denetim Kaydı', description = 'Kapsamını
         </div>
         {exportPdf.isError ? <ErrorText error={exportPdf.error} /> : null}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="grid gap-1.5 text-sm font-medium text-slate-700">Başlangıç tarihi
+          <label className="grid min-w-0 gap-1.5 whitespace-nowrap text-sm font-medium text-slate-700">Başlangıç tarihi
             <input type="date" value={from} onChange={event => changeFilter(() => setFrom(event.target.value))} className={FIELD_CLASS} />
           </label>
-          <label className="grid gap-1.5 text-sm font-medium text-slate-700">Bitiş tarihi
+          <label className="grid min-w-0 gap-1.5 whitespace-nowrap text-sm font-medium text-slate-700">Bitiş tarihi
             <input type="date" value={to} onChange={event => changeFilter(() => setTo(event.target.value))} className={FIELD_CLASS} />
           </label>
-          <label className="grid gap-1.5 text-sm font-medium text-slate-700">İşlem
+          <label className="grid min-w-0 gap-1.5 whitespace-nowrap text-sm font-medium text-slate-700">İşlem
             <select value={action} onChange={event => changeFilter(() => setAction(event.target.value))} className={FIELD_CLASS}>
               <option value="">Tümü</option>
               {Object.entries(ACTION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <label className="grid gap-1.5 text-sm font-medium text-slate-700">Hedef türü
+          <label className="grid min-w-0 gap-1.5 whitespace-nowrap text-sm font-medium text-slate-700">Hedef türü
             <select value={targetType} onChange={event => changeFilter(() => setTargetType(event.target.value))} className={FIELD_CLASS}>
               <option value="">Tümü</option>
               {Object.entries(TARGET_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

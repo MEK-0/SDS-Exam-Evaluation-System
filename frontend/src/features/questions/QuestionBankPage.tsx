@@ -47,15 +47,15 @@ export function QuestionBankPage() {
           <Button type="submit"><Search size={16} /> Ara</Button>
           <Button type="button" variant="ghost" onClick={clear}>Temizle</Button>
         </form>
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Select label="Ders" value={filters.catalogCourseId} onChange={event => apply({ catalogCourseId: event.target.value, outcomeId: '' })}>
             <option value="">Tüm dersler</option>
-            {(data?.courses ?? []).map(item => <option key={item.catalogCourseId} value={item.catalogCourseId}>{item.code} — {item.name}</option>)}
+            {(data?.courses ?? []).map(item => <option key={item.catalogCourseId} value={item.catalogCourseId} title={`${item.code} — ${item.name}`}>{item.code} — {item.name}</option>)}
           </Select>
           <Select label="Öğrenme çıktısı" value={filters.outcomeId} onChange={event => apply({ outcomeId: event.target.value })}>
             <option value="">Tüm çıktılar</option>
             {outcomes.map(item => (
-              <option key={item.outcomeId} value={item.outcomeId}>
+              <option key={item.outcomeId} value={item.outcomeId} title={`${courseCodes.get(item.catalogCourseId) ?? ''} ${item.code} (sürüm ${item.versionNo}) — ${item.description}`}>
                 {`${courseCodes.get(item.catalogCourseId) ?? ''} ${item.code} (sürüm ${item.versionNo}) — ${item.description}`}
               </option>
             ))}
