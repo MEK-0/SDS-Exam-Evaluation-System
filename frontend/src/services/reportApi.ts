@@ -35,8 +35,8 @@ export const getStudentReport = (courseId: string, studentNumber: string) =>
 export const getOutcomeReport = (courseId: string) =>
   unwrap<CourseOutcomeReport>(() => apiClient.get(`/courses/${courseId}/reports/outcomes`), 'Öğrenme çıktısı raporu alınamadı.');
 
-export const getSamplePapers = (examId: string) =>
-  unwrap<SamplePapers>(() => apiClient.get(`/exams/${examId}/reports/sample-papers`), 'Örnek kâğıtlar alınamadı.');
+export const getSamplePapers = (examId: string, perGroup: number) =>
+  unwrap<SamplePapers>(() => apiClient.get(`/exams/${examId}/reports/sample-papers`, { params: { perGroup } }), 'Örnek kâğıtlar alınamadı.');
 
 export const getDepartmentReport = (departmentId: string, termId: string) =>
   unwrap<DepartmentReport>(() => apiClient.get(`/reports/departments/${departmentId}`, { params: { termId } }), 'Bölüm raporu alınamadı.');

@@ -81,7 +81,7 @@ public sealed class CourseReportServiceTests
         await using var fixture = await ScoringFixture.CreateAsync();
         var offering = await PrepareAsync(fixture);
 
-        var samples = (await Service(fixture).GetSamplePapersAsync(offering.ExamIds[0], default))!;
+        var samples = (await Service(fixture).GetSamplePapersAsync(offering.ExamIds[0], 1, default))!;
 
         Assert.Equal(["En yüksek", "Ortanca", "En düşük"], samples.Papers.Select(item => item.Level));
         Assert.Equal(["200000001", "200000003", "200000002"], samples.Papers.Select(item => item.StudentNumber));
@@ -120,7 +120,7 @@ public sealed class CourseReportServiceTests
         foreach (var format in Enum.GetValues<ReportFormat>())
         {
             var student = (await service.ExportStudentAsync(offering.CourseId, "200000001", format, true, default))!;
-            var samples = (await service.ExportSamplePapersAsync(offering.ExamIds[0], format, true, default))!;
+            var samples = (await service.ExportSamplePapersAsync(offering.ExamIds[0], format, true, SamplePaperSelector.DefaultPerGroup, default))!;
 
             AssertNoIdentity(student);
             AssertNoIdentity(samples);
@@ -184,8 +184,8 @@ public sealed class CourseReportServiceTests
         Assert.Null(await outsider.GetStudentAsync(offering.CourseId, "200000001", default));
         Assert.Null(await outsider.ExportStudentAsync(offering.CourseId, "200000001", ReportFormat.Pdf, false, default));
         Assert.Null(await outsider.GetOutcomesAsync(offering.CourseId, default));
-        Assert.Null(await outsider.GetSamplePapersAsync(offering.ExamIds[0], default));
-        Assert.Null(await outsider.ExportSamplePapersAsync(offering.ExamIds[0], ReportFormat.Pdf, true, default));
+        Assert.Null(await outsider.GetSamplePapersAsync(offering.ExamIds[0], SamplePaperSelector.DefaultPerGroup, default));
+        Assert.Null(await outsider.ExportSamplePapersAsync(offering.ExamIds[0], ReportFormat.Pdf, true, SamplePaperSelector.DefaultPerGroup, default));
     }
 
     internal static void AssertNoIdentity(ReportFile file)

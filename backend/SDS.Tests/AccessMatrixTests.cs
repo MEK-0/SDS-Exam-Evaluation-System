@@ -137,7 +137,7 @@ public sealed class AccessMatrixTests
         }),
         Probe.Of("CourseReportService", "Okuma", ContentUntilSubmitted, (f, r) => Rig.CourseReports(f, r).GetStudentsAsync(f.CourseId, default)),
         Probe.Of("CourseReportService", "Çıktı raporu indirme", ContentUntilSubmitted, (f, r) => Rig.CourseReports(f, r).ExportOutcomesAsync(f.CourseId, ReportFormat.Pdf, default)),
-        Probe.Of("CourseReportService", "Örnek kâğıt indirme", ContentUntilSubmitted, (f, r) => Rig.CourseReports(f, r).ExportSamplePapersAsync(f.ExamId, ReportFormat.Xlsx, true, default)),
+        Probe.Of("CourseReportService", "Örnek kâğıt indirme", ContentUntilSubmitted, (f, r) => Rig.CourseReports(f, r).ExportSamplePapersAsync(f.ExamId, ReportFormat.Xlsx, true, SamplePaperSelector.DefaultPerGroup, default)),
         Probe.Of("ManagementReportService", "Bölüm raporu", ManagementOnlyScope, (f, r) => Rig.ManagementReports(f, r).ExportDepartmentAsync(f.OwnDepartmentId, f.TermId, ReportFormat.Xlsx, default)),
         Probe.Of("DepartmentEvaluationService", "Bölüm dönem değerlendirmesi", ManagementOnlyScope, (f, r) => Rig.DepartmentEvaluations(f, r).GetAsync(f.OwnDepartmentId, f.TermId, default)),
         Probe.Of("OutcomeSuggestionService", "Öneri durumu", EditCourse, (f, r) => Rig.OutcomeSuggestions(f, r).GetStatusAsync(f.ExamId, default)),

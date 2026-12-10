@@ -124,6 +124,28 @@ public sealed class ReportSubmissionTests
     }
 
     [Fact]
+    public async Task M11_ExamReportInfoReadFollowsReportVisibility()
+    {
+        await using var setup = await CreateAsync();
+        var context = setup.Fixture.Context;
+        ExamReportInfoService Info(ICurrentUser user) => new(context, new AccessPolicy(context, user), new AuditLog(context, user));
+
+        foreach (var manager in new ICurrentUser[] { setup.Head, setup.Dean })
+        {
+            var exception = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Info(manager).GetAsync(setup.FinalExamId, default));
+            Assert.Equal(ReportSubmissionMessages.NotSubmitted, exception.Message);
+        }
+        Assert.NotNull(await Info(setup.Responsible).GetAsync(setup.FinalExamId, default));
+
+        await Submissions(setup, setup.Responsible).SubmitAsync(setup.Fixture.CourseId, default);
+        Assert.NotNull(await Info(setup.Head).GetAsync(setup.FinalExamId, default));
+
+        await Submissions(setup, setup.Head).RequestRevisionAsync(setup.Fixture.CourseId, new RequestReportRevisionRequest { Note = "Yorum eksik" }, default);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Info(setup.Head).GetAsync(setup.FinalExamId, default));
+        Assert.NotNull(await Info(setup.Responsible).GetAsync(setup.FinalExamId, default));
+    }
+
+    [Fact]
     public async Task M11_CourseListAndStatusStayVisibleToManagementInDraft()
     {
         await using var setup = await CreateAsync();

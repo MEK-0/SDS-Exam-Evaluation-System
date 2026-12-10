@@ -190,7 +190,7 @@ public sealed class AssessmentPlanServiceTests
         using var workbook = new XLWorkbook(new MemoryStream(bytes!));
         var sheet = workbook.Worksheet(1);
         var headers = sheet.Row(17).CellsUsed().Select(cell => cell.GetString()).ToList();
-        Assert.Equal(["Öğrenci No", "Ad Soyad", "Final (%80)", "Büt.", "Eff. Sınav", "Kısa Sınav (%20)", "Ağ. Ort.", "Harf"], headers);
+        Assert.Equal(["Öğrenci No", "Ad Soyad", "Final (%80)", "Büt.", "Geçerli Sınav", "Kısa Sınav (%20)", "Ağ. Ort.", "Harf"], headers);
         Assert.Equal(74m, sheet.Cell(18, 7).GetValue<decimal>());
         Assert.Equal(2, ValueBeside(sheet, "Değerlendirilen"));
         Assert.Equal(1, ValueBeside(sheet, "Hiçbir Sınava Girmeyen"));

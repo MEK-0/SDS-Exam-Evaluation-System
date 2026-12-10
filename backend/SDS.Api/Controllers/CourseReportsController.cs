@@ -62,9 +62,9 @@ public sealed class CourseReportsController(ICourseReportService reportService) 
     }
 
     [HttpGet("exams/{examId:guid}/reports/sample-papers")]
-    public async Task<ActionResult<ApiResponse<SamplePapersResponse>>> GetSamplePapers(Guid examId, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<SamplePapersResponse>>> GetSamplePapers(Guid examId, CancellationToken cancellationToken, [FromQuery] string? perGroup = null)
     {
-        var response = await reportService.GetSamplePapersAsync(examId, cancellationToken);
+        var response = await reportService.GetSamplePapersAsync(examId, SamplePaperSelector.ParsePerGroup(perGroup), cancellationToken);
         return response is null
             ? NotFound(ApiResponse<SamplePapersResponse>.Fail(ExamNotFoundMessage))
             : Ok(ApiResponse<SamplePapersResponse>.Ok(response));
@@ -75,16 +75,17 @@ public sealed class CourseReportsController(ICourseReportService reportService) 
         Guid examId,
         CancellationToken cancellationToken,
         [FromQuery] string? format = null,
-        [FromQuery] bool anonymous = true)
+        [FromQuery] bool anonymous = true,
+        [FromQuery] string? perGroup = null)
     {
-        var file = await reportService.ExportSamplePapersAsync(examId, ReportFormats.Parse(format), anonymous, cancellationToken);
+        var file = await reportService.ExportSamplePapersAsync(examId, ReportFormats.Parse(format), anonymous, SamplePaperSelector.ParsePerGroup(perGroup), cancellationToken);
         return ToResult(file, ExamNotFoundMessage);
     }
 
     [HttpGet("exams/{examId:guid}/reports/sample-papers/optical-export")]
-    public async Task<IActionResult> ExportSampleOpticalForms(Guid examId, CancellationToken cancellationToken, [FromQuery] bool anonymous = true)
+    public async Task<IActionResult> ExportSampleOpticalForms(Guid examId, CancellationToken cancellationToken, [FromQuery] bool anonymous = true, [FromQuery] string? perGroup = null)
     {
-        var file = await reportService.ExportSampleOpticalFormsAsync(examId, anonymous, cancellationToken);
+        var file = await reportService.ExportSampleOpticalFormsAsync(examId, anonymous, SamplePaperSelector.ParsePerGroup(perGroup), cancellationToken);
         return ToResult(file, ExamNotFoundMessage);
     }
 

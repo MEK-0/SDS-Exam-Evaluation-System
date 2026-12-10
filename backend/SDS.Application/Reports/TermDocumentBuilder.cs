@@ -50,7 +50,7 @@ public static class TermDocumentBuilder
             {
                 columns.Add((new ReportColumn(title, 1.5), item => ReportCells.Number(item.FinalScore)));
                 columns.Add((new ReportColumn("Büt.", 1.2), item => ReportCells.Number(item.MakeUpScore)));
-                columns.Add((new ReportColumn("Eff. Sınav", 1.4), item => ReportCells.Number(item.EffectiveExamScore)));
+                columns.Add((new ReportColumn("Geçerli Sınav", 1.4), item => ReportCells.Number(item.EffectiveExamScore)));
                 continue;
             }
             var type = component.Component;

@@ -59,7 +59,9 @@ public sealed record SamplePapersResponse(
     string ExamTypeName,
     DateOnly? ExamDate,
     IReadOnlyList<SamplePaper> Papers,
-    string? Message);
+    string? Message,
+    int PerGroup = SamplePaperSelector.DefaultPerGroup,
+    string? Warning = null);
 
 public sealed record SamplePaper(string Level, string StudentNumber, string StudentName, string? BookletCode, decimal Score, IReadOnlyList<SampleAnswer> Answers, decimal? RawScore = null);
 
@@ -77,9 +79,9 @@ public interface ICourseReportService
 
     Task<ReportFile?> ExportOutcomesAsync(Guid courseId, ReportFormat format, CancellationToken cancellationToken);
 
-    Task<SamplePapersResponse?> GetSamplePapersAsync(Guid examId, CancellationToken cancellationToken);
+    Task<SamplePapersResponse?> GetSamplePapersAsync(Guid examId, int perGroup, CancellationToken cancellationToken);
 
-    Task<ReportFile?> ExportSamplePapersAsync(Guid examId, ReportFormat format, bool anonymous, CancellationToken cancellationToken);
+    Task<ReportFile?> ExportSamplePapersAsync(Guid examId, ReportFormat format, bool anonymous, int perGroup, CancellationToken cancellationToken);
 
-    Task<ReportFile?> ExportSampleOpticalFormsAsync(Guid examId, bool anonymous, CancellationToken cancellationToken);
+    Task<ReportFile?> ExportSampleOpticalFormsAsync(Guid examId, bool anonymous, int perGroup, CancellationToken cancellationToken);
 }

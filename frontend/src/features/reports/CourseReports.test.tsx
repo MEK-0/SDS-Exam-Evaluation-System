@@ -1,6 +1,6 @@
 // Öğrenci, öğrenme çıktısı ve örnek kâğıt ekranlarının değerlerini, durumlarını ve indirme seçeneklerini sınar.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -64,6 +64,8 @@ const samples: SamplePapers = {
   examTypeName: 'Vize',
   examDate: null,
   message: null,
+  perGroup: 3,
+  warning: null,
   papers: [{
     level: 'En yüksek', studentNumber: '2001', studentName: 'Ayşe Işık', bookletCode: 'A', score: 90,
     answers: [{ questionNumber: 1, studentAnswer: 'B', correctAnswer: 'B', points: 10, maximumPoints: 10, note: null }],
@@ -154,10 +156,10 @@ describe('SamplePapersPage', () => {
     const checkbox = screen.getByRole('checkbox', { name: 'Kimlik bilgilerini gizle' });
     expect(checkbox).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Word İndir' }));
-    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapers', 'e1', 'docx', { anonymous: true });
+    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapers', 'e1', 'docx', { perGroup: 3, anonymous: true });
     await user.click(checkbox);
     await user.click(screen.getByRole('button', { name: 'Word İndir' }));
-    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapers', 'e1', 'docx', { anonymous: false });
+    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapers', 'e1', 'docx', { perGroup: 3, anonymous: false });
   });
 
   it('IP7_OpticalPdfButtonRequestsOpticalExportWithAnonymousFlag', async () => {
@@ -166,10 +168,10 @@ describe('SamplePapersPage', () => {
     vi.mocked(examApi.getExam).mockResolvedValue({ id: 'e1', evaluationType: 'Mixed' } as Exam);
     renderSamples();
     await user.click(await screen.findByRole('button', { name: 'Optik Görünümlü PDF' }));
-    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapersOptical', 'e1', 'pdf', { anonymous: true });
+    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapersOptical', 'e1', 'pdf', { perGroup: 3, anonymous: true });
     await user.click(screen.getByRole('checkbox', { name: 'Kimlik bilgilerini gizle' }));
     await user.click(screen.getByRole('button', { name: 'Optik Görünümlü PDF' }));
-    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapersOptical', 'e1', 'pdf', { anonymous: false });
+    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapersOptical', 'e1', 'pdf', { perGroup: 3, anonymous: false });
   });
 
   it('IP7_OpticalPdfButtonIsHiddenForOpenEndedExam', async () => {
@@ -179,6 +181,53 @@ describe('SamplePapersPage', () => {
     await screen.findByText(/2001 — Ayşe Işık/);
     await screen.findByRole('button', { name: 'Word İndir' });
     expect(screen.queryByRole('button', { name: 'Optik Görünümlü PDF' })).not.toBeInTheDocument();
+  });
+
+  it('R6_PerGroupSelectorDefaultsToThreeAndRefetchesAndDownloadsWithSameCount', async () => {
+    const user = userEvent.setup();
+    vi.mocked(reportApi.getSamplePapers).mockResolvedValue(samples);
+    vi.mocked(examApi.getExam).mockResolvedValue({ id: 'e1', evaluationType: 'Mixed' } as Exam);
+    renderSamples();
+    const select = await screen.findByRole('combobox', { name: 'Her gruptan öğrenci sayısı' });
+    expect(select).toHaveValue('3');
+    expect(reportApi.getSamplePapers).toHaveBeenLastCalledWith('e1', 3);
+    expect(screen.getAllByRole('option')).toHaveLength(10);
+    await user.selectOptions(select, '5');
+    await waitFor(() => expect(reportApi.getSamplePapers).toHaveBeenLastCalledWith('e1', 5));
+    await user.click(screen.getByRole('button', { name: 'Excel İndir' }));
+    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapers', 'e1', 'xlsx', { perGroup: 5, anonymous: true });
+    await user.click(screen.getByRole('button', { name: 'Optik Görünümlü PDF' }));
+    expect(examApi.downloadReport).toHaveBeenLastCalledWith('samplePapersOptical', 'e1', 'pdf', { perGroup: 5, anonymous: true });
+  });
+
+  it('R6_GroupHeadingsShowStudentCountPerGroup', async () => {
+    const paper = samples.papers[0];
+    vi.mocked(reportApi.getSamplePapers).mockResolvedValue({
+      ...samples,
+      papers: [
+        { ...paper, studentNumber: '2001' },
+        { ...paper, studentNumber: '2002' },
+        { ...paper, level: 'Ortanca', studentNumber: '2003' },
+        { ...paper, level: 'En düşük', studentNumber: '2004' },
+      ],
+    });
+    renderSamples();
+    expect(await screen.findByRole('heading', { name: 'En yüksek (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ortanca (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'En düşük (1)' })).toBeInTheDocument();
+  });
+
+  it('R6_ShortfallWarningIsShownOnlyWhenReturned', async () => {
+    vi.mocked(reportApi.getSamplePapers).mockResolvedValue({ ...samples, warning: 'İstenen öğrenci sayısı karşılanamadı: test.' });
+    renderSamples();
+    expect(await screen.findByRole('alert')).toHaveTextContent('İstenen öğrenci sayısı karşılanamadı');
+  });
+
+  it('R6_NoWarningWhenCountIsMet', async () => {
+    vi.mocked(reportApi.getSamplePapers).mockResolvedValue(samples);
+    renderSamples();
+    await screen.findByText(/2001 — Ayşe Işık/);
+    expect(screen.queryByText(/karşılanamadı/)).not.toBeInTheDocument();
   });
 
   it('Y5_19_NoGradedStudentShowsMessage', async () => {
