@@ -394,6 +394,107 @@ public sealed class BookletMappingSuggestionTests
         }
     }
 
+    [Fact]
+    public async Task M9_12_SavingTheAnswerKeyAfterPapersWereApprovedGeneratesSuggestions()
+    {
+        await using var rig = await Rig.CreateAsync(withKey: false);
+        await rig.AddApprovedPaperAsync(null, Reference());
+        await rig.AddApprovedPaperAsync("B", Shuffled());
+
+        await rig.KeyWithGenerator.UpdateAsync(rig.Fixture.ExamId, ScoringFixture.KeyRequest(100, 3, ("A", "ABC"), ("B", "CAB")), default);
+
+        Assert.Equal(3, await rig.Fixture.Context.BookletMappingSuggestions.CountAsync());
+    }
+
+    [Fact]
+    public async Task M9_12_ResavingTheKeyRegeneratesDeletedSuggestions()
+    {
+        await using var rig = await Rig.CreateAsync();
+        await rig.ApproveAsync("A", Reference());
+        await rig.ApproveAsync("B", Shuffled());
+
+        await rig.KeyWithGenerator.UpdateAsync(rig.Fixture.ExamId, ScoringFixture.KeyRequest(100, 3, ("A", "ABC"), ("B", "CAB")), default);
+
+        Assert.Equal(3, await rig.Fixture.Context.BookletMappingSuggestions.CountAsync());
+    }
+
+    [Fact]
+    public async Task M9_12_OpeningTheMappingStepGeneratesSuggestionsLazilyOnlyOnce()
+    {
+        await using var rig = await Rig.CreateAsync();
+        await rig.AddApprovedPaperAsync(null, Reference());
+        await rig.AddApprovedPaperAsync("B", Shuffled());
+        Assert.Empty(rig.Fixture.Context.BookletMappingSuggestions);
+
+        var first = await rig.Suggestions.GetPageAsync(rig.Fixture.ExamId, default);
+        Assert.Equal(3, first!.Suggestions!.Count);
+
+        await rig.Suggestions.RejectAsync(rig.Fixture.ExamId, new RejectBookletSuggestionsRequest { BookletCode = "B" }, default);
+        var second = await rig.Suggestions.GetPageAsync(rig.Fixture.ExamId, default);
+        Assert.Empty(second!.Suggestions!);
+        Assert.Equal(1, await rig.Fixture.Context.AuditEntries.CountAsync(item => item.Action == AuditActions.BookletMappingSuggested));
+    }
+
+    [Fact]
+    public async Task M9_12_LazyGenerationDoesNotRunWithSavedMappingsOrForOutsiders()
+    {
+        await using var rig = await Rig.CreateAsync();
+        await rig.AddApprovedPaperAsync(null, Reference());
+        await rig.AddApprovedPaperAsync("B", Shuffled());
+
+        Assert.Null(await rig.As(rig.Fixture.Outsider).GetPageAsync(rig.Fixture.ExamId, default));
+        Assert.Empty(rig.Fixture.Context.BookletMappingSuggestions);
+
+        await rig.Fixture.Outcomes.ApplyReverseMappingAsync(rig.Fixture.ExamId, new SDS.Application.LearningOutcomes.ReverseBookletMappingRequest { BookletCode = "B" }, default);
+        var page = await rig.Suggestions.GetPageAsync(rig.Fixture.ExamId, default);
+        Assert.Empty(page!.Suggestions!);
+    }
+
+    [Fact]
+    public async Task M9_12_NoteNamesBookletMissingFromTheAnswerKey()
+    {
+        await using var rig = await Rig.CreateAsync(withKey: false);
+        await rig.Fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 3, ("A", "ABC")));
+        await rig.AddApprovedPaperAsync(null, Reference());
+        await rig.AddApprovedPaperAsync("B", Shuffled());
+
+        var page = await rig.Suggestions.GetPageAsync(rig.Fixture.ExamId, default);
+
+        Assert.Equal("Cevap anahtarında B kitapçığı tanımlı değil.", page!.SuggestionNote);
+    }
+
+    [Fact]
+    public async Task M9_12_NoteNamesBookletWhosePaperIsNotApproved()
+    {
+        await using var rig = await Rig.CreateAsync();
+        await rig.AddApprovedPaperAsync(null, Reference());
+
+        var onlyReference = await rig.Suggestions.GetPageAsync(rig.Fixture.ExamId, default);
+        Assert.Equal("B kitapçığının sınav kâğıdı onaylanmamış.", onlyReference!.SuggestionNote);
+    }
+
+    [Fact]
+    public async Task M9_12_NoteNamesReferenceBookletFirstWhenNothingIsApproved()
+    {
+        await using var rig = await Rig.CreateAsync();
+
+        var page = await rig.Suggestions.GetPageAsync(rig.Fixture.ExamId, default);
+
+        Assert.Equal("A kitapçığının sınav kâğıdı onaylanmamış. B kitapçığının sınav kâğıdı onaylanmamış.", page!.SuggestionNote);
+    }
+
+    [Fact]
+    public async Task M9_12_NoteIsEmptyWhenSuggestionsExist()
+    {
+        await using var rig = await Rig.CreateAsync();
+        await rig.ApproveAsync("A", Reference());
+        await rig.ApproveAsync("B", Shuffled());
+
+        var page = await rig.Suggestions.GetPageAsync(rig.Fixture.ExamId, default);
+
+        Assert.Null(page!.SuggestionNote);
+    }
+
     private static ApproveBookletSuggestionItem Item(BookletMappingSuggestion suggestion)
     {
         return new ApproveBookletSuggestionItem { BookletCode = "B", ReferenceQuestionNumber = suggestion.ReferenceQuestionNumber, BookletQuestionNumber = suggestion.BookletQuestionNumber, ChoiceMap = suggestion.ChoiceMap };
@@ -436,11 +537,23 @@ public sealed class BookletMappingSuggestionTests
         public BookletMappingSuggestionService Suggestions { get; }
         public QuestionPaperService Papers { get; }
 
-        public static async Task<Rig> CreateAsync()
+        public static async Task<Rig> CreateAsync(bool withKey = true)
         {
             var fixture = await ScoringFixture.CreateAsync();
-            await fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 3, ("A", "ABC"), ("B", "CAB")));
+            if (withKey) await fixture.SaveKeyAsync(ScoringFixture.KeyRequest(100, 3, ("A", "ABC"), ("B", "CAB")));
             return new Rig(fixture);
+        }
+
+        public AnswerKeyService KeyWithGenerator => new(Fixture.Context, new AccessPolicy(Fixture.Context, Fixture.Instructor), new AuditLog(Fixture.Context, Fixture.Instructor), Fixture.Instructor, Suggestions);
+
+        public async Task AddApprovedPaperAsync(string? code, IEnumerable<(int Number, string Text, string[] Options)> questions)
+        {
+            var version = new QuestionPaperVersion { Id = Guid.NewGuid(), ExamId = Fixture.ExamId, VersionNo = await Fixture.Context.QuestionPaperVersions.CountAsync() + 1, BookletCode = code, FileName = "k.pdf", Format = QuestionPaperFormat.Pdf, SizeBytes = 1, Content = [1], IsParseable = true, UploadedAt = DateTime.UtcNow };
+            var approved = questions.Select(item => new ApprovedQuestion(item.Number, item.Text, item.Options.Select((text, index) => new ParsedPaperOption(((char)('A' + index)).ToString(), text)).ToList(), "A", null)).ToList();
+            var json = System.Text.Json.JsonSerializer.Serialize(approved, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            Fixture.Context.QuestionPaperVersions.Add(version);
+            Fixture.Context.QuestionPaperApprovals.Add(new QuestionPaperApproval { Id = Guid.NewGuid(), QuestionPaperVersionId = version.Id, QuestionsJson = json, ApprovedAt = DateTime.UtcNow });
+            await Fixture.Context.SaveChangesAsync();
         }
 
         public BookletMappingSuggestionService As(ICurrentUser user) => Build(user);

@@ -10,7 +10,7 @@ using SDS.Infrastructure.Persistence;
 
 namespace SDS.Infrastructure.Services;
 
-public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog, ICurrentUser? currentUser = null) : IAnswerKeyService
+public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy accessPolicy, IAuditLog auditLog, ICurrentUser? currentUser = null, SDS.Application.BookletMapping.IBookletMappingSuggestionGenerator? suggestionGenerator = null) : IAnswerKeyService
 {
     private static readonly JsonSerializerOptions ContentOptions = new() { Converters = { new JsonStringEnumConverter() } };
 
@@ -71,6 +71,7 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         await auditLog.WriteAsync(auditAction, "Exam", examId, previousStatus, answerKey.Status.ToString(), null, cancellationToken, new AuditContext(CourseId: exam.CourseId));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await GenerateBookletSuggestionsAsync(examId, cancellationToken);
         return ToResponse(exam, answerKey, await LoadSuggestionsAsync(examId, cancellationToken), droppedLinks);
     }
 
@@ -103,6 +104,19 @@ public sealed class AnswerKeyService(SdsDbContext dbContext, IAccessPolicy acces
         var mappings = await dbContext.BookletQuestionMappings.AsNoTracking().Where(item => item.ExamId == examId).Select(item => new MappingSnapshot(item.ReferenceBooklet.BookletCode, item.Booklet.BookletCode, item.ReferenceQuestionNumber, item.BookletQuestionNumber, item.ChoiceMap)).ToListAsync(cancellationToken);
         var links = await dbContext.QuestionLearningOutcomes.AsNoTracking().Where(item => item.ExamId == examId).Select(item => new OutcomeLinkSnapshot(item.ExamQuestion.CanonicalQuestionNumber, item.LearningOutcomeId, item.SharePercent)).ToListAsync(cancellationToken);
         return new KeySnapshot(states, mappings, links, opticalCount);
+    }
+
+    private async Task GenerateBookletSuggestionsAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        if (suggestionGenerator is null) return;
+        try
+        {
+            await suggestionGenerator.GenerateAsync(examId, null, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return;
+        }
     }
 
     private IReadOnlyCollection<BookletQuestionMapping> RestoreMappings(Guid examId, ExamAnswerKey key, KeySnapshot snapshot, int questionCount)

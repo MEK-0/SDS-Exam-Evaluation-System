@@ -52,6 +52,17 @@ beforeEach(() => {
 });
 
 describe('BookletSuggestionPanel', () => {
+  it('M9_12_ExplainsWhyThereAreNoSuggestions', () => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <BookletSuggestionPanel examId="e1" page={{ ...page, suggestions: [], suggestionNote: 'B kitapçığının sınav kâğıdı onaylanmamış.' }} onApplied={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole('note')).toHaveTextContent('B kitapçığının sınav kâğıdı onaylanmamış.');
+  });
+
   it('M9_10_ShowsPrefilledSuggestionsWithSourceConfidenceAndChoiceMap', () => {
     renderPanel();
 

@@ -225,7 +225,7 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
         var texts = await LoadQuestionTextsAsync(exam, cancellationToken);
         var warnings = BuildChoiceWarnings(exam, referenceCode, mappings, suggestions);
         var outcomeResponses = BuildOutcomeResponses(exam, outcomeMappings);
-        return new LearningOutcomePageResponse(outcomes.Select(item => ToResponse(item, exam.CourseId)).ToList(), bookletResponses, outcomeResponses, questionCount, exam.EvaluationType != EvaluationType.OpenEnded, exam.Status == ExamStatus.Completed, exam.EvaluationType == EvaluationType.OpenEnded || exam.AnswerKey is null ? 0 : MixedExamState.OpticalQuestionCount(exam, exam.AnswerKey), suggestions.Select(ToSuggestionResponse).ToList(), texts, warnings);
+        return new LearningOutcomePageResponse(outcomes.Select(item => ToResponse(item, exam.CourseId)).ToList(), bookletResponses, outcomeResponses, questionCount, exam.EvaluationType != EvaluationType.OpenEnded, exam.Status == ExamStatus.Completed, exam.EvaluationType == EvaluationType.OpenEnded || exam.AnswerKey is null ? 0 : MixedExamState.OpticalQuestionCount(exam, exam.AnswerKey), suggestions.Select(ToSuggestionResponse).ToList(), texts, warnings, suggestions.Count == 0 ? await BuildSuggestionNoteAsync(exam, cancellationToken) : null);
     }
 
     private static IReadOnlyCollection<BookletQuestionMappingItem> BuildMappingItems(ExamBooklet booklet, IReadOnlyCollection<BookletQuestionMapping> mappings)
@@ -253,6 +253,25 @@ public sealed class LearningOutcomeService(SdsDbContext dbContext, IAccessPolicy
     private static BookletMappingSuggestionResponse ToSuggestionResponse(BookletMappingSuggestion item)
     {
         return new BookletMappingSuggestionResponse(item.Booklet.BookletCode, item.ReferenceBooklet.BookletCode, item.ReferenceQuestionNumber, item.BookletQuestionNumber, item.ChoiceMap, item.Source.ToString(), item.Confidence);
+    }
+
+    private async Task<string?> BuildSuggestionNoteAsync(Exam exam, CancellationToken cancellationToken)
+    {
+        if (exam.EvaluationType == EvaluationType.OpenEnded || exam.Status == ExamStatus.Completed) return null;
+        var codes = exam.AnswerKey?.Booklets.Select(item => item.BookletCode).ToList() ?? [];
+        var paperCodes = await dbContext.QuestionPaperVersions.AsNoTracking()
+            .Where(item => item.ExamId == exam.Id && item.BookletCode != null)
+            .Select(item => item.BookletCode!)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var undefined = paperCodes.Where(code => !codes.Contains(code)).OrderBy(code => code).ToList();
+        if (undefined.Count > 0) return $"Cevap anahtarında {string.Join(", ", undefined)} kitapçığı tanımlı değil.";
+        if (codes.Count < 2) return "Cevap anahtarında ikinci kitapçık tanımlı değil.";
+        var approvals = await QuestionPaperBooklets.LoadLatestApprovalsAsync(dbContext, exam.Id, codes, cancellationToken);
+        var referenceCode = QuestionPaperBooklets.ReferenceCode(codes);
+        var missing = codes.Where(code => !approvals.ContainsKey(code)).OrderBy(code => code == referenceCode ? 0 : 1).ThenBy(code => code).ToList();
+        if (missing.Count == 0) return null;
+        return string.Join(" ", missing.Select(code => $"{code} kitapçığının sınav kâğıdı onaylanmamış."));
     }
 
     private async Task<IReadOnlyCollection<BookletQuestionTextResponse>> LoadQuestionTextsAsync(Exam exam, CancellationToken cancellationToken)

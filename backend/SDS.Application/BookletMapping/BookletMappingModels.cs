@@ -45,6 +45,7 @@ public sealed class RejectBookletSuggestionsRequest
 
 public interface IBookletMappingSuggestionService
 {
+    Task<LearningOutcomePageResponse?> GetPageAsync(Guid examId, CancellationToken cancellationToken);
     Task<LearningOutcomePageResponse?> SuggestAsync(Guid examId, CancellationToken cancellationToken);
     Task<LearningOutcomePageResponse?> ApproveAsync(Guid examId, ApproveBookletSuggestionsRequest request, CancellationToken cancellationToken);
     Task<LearningOutcomePageResponse?> RejectAsync(Guid examId, RejectBookletSuggestionsRequest request, CancellationToken cancellationToken);

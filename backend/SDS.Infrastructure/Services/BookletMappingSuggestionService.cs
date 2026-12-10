@@ -33,6 +33,19 @@ public sealed class BookletMappingSuggestionService(
         {"type":"object","properties":{"pairs":{"type":"array","items":{"type":"object","properties":{"bookletQuestionNumber":{"type":"integer"},"referenceQuestionNumber":{"type":"integer"},"choiceMap":{"type":"string"},"confidence":{"type":"number"}},"required":["bookletQuestionNumber","referenceQuestionNumber","choiceMap","confidence"]}}},"required":["pairs"]}
         """;
 
+    public async Task<LearningOutcomePageResponse?> GetPageAsync(Guid examId, CancellationToken cancellationToken)
+    {
+        var page = await outcomeService.GetExamPageAsync(examId, cancellationToken);
+        if (page is null || !page.IsMultipleChoice || page.IsComplete || page.Suggestions?.Count > 0) return page;
+        var exam = await GetEditableExamAsync(examId, cancellationToken);
+        if (exam is null) return page;
+        var untouched = !await dbContext.BookletQuestionMappings.AnyAsync(item => item.ExamId == examId, cancellationToken)
+            && !await dbContext.AuditEntries.AnyAsync(item => item.Action == AuditActions.BookletMappingSuggested && item.TargetId == examId, cancellationToken);
+        if (!untouched) return page;
+        var summaries = await GenerateAsync(examId, null, cancellationToken);
+        return summaries.Count == 0 ? page : await outcomeService.GetExamPageAsync(examId, cancellationToken);
+    }
+
     public async Task<LearningOutcomePageResponse?> SuggestAsync(Guid examId, CancellationToken cancellationToken)
     {
         var exam = await GetEditableExamAsync(examId, cancellationToken);

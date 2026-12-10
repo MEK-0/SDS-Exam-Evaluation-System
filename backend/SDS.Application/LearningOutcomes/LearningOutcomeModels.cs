@@ -8,7 +8,7 @@ public sealed record BookletQuestionMappingResponse(string ReferenceBookletCode,
 public sealed record BookletQuestionMappingItem(int ReferenceQuestionNumber, int BookletQuestionNumber, string? ChoiceMap = null);
 public sealed record QuestionShareResponse(int QuestionNumber, decimal SharePercent);
 public sealed record LearningOutcomeQuestionMapResponse(Guid LearningOutcomeId, IReadOnlyCollection<int> QuestionNumbers, IReadOnlyCollection<QuestionShareResponse> Shares);
-public sealed record LearningOutcomePageResponse(IReadOnlyCollection<LearningOutcomeResponse> Outcomes, IReadOnlyCollection<BookletQuestionMappingResponse> BookletMappings, IReadOnlyCollection<LearningOutcomeQuestionMapResponse> QuestionMappings, int QuestionCount, bool IsMultipleChoice, bool IsComplete, int OpticalQuestionCount = 0, IReadOnlyCollection<SDS.Application.BookletMapping.BookletMappingSuggestionResponse>? Suggestions = null, IReadOnlyCollection<SDS.Application.BookletMapping.BookletQuestionTextResponse>? QuestionTexts = null, IReadOnlyCollection<string>? Warnings = null);
+public sealed record LearningOutcomePageResponse(IReadOnlyCollection<LearningOutcomeResponse> Outcomes, IReadOnlyCollection<BookletQuestionMappingResponse> BookletMappings, IReadOnlyCollection<LearningOutcomeQuestionMapResponse> QuestionMappings, int QuestionCount, bool IsMultipleChoice, bool IsComplete, int OpticalQuestionCount = 0, IReadOnlyCollection<SDS.Application.BookletMapping.BookletMappingSuggestionResponse>? Suggestions = null, IReadOnlyCollection<SDS.Application.BookletMapping.BookletQuestionTextResponse>? QuestionTexts = null, IReadOnlyCollection<string>? Warnings = null, string? SuggestionNote = null);
 
 public sealed class CreateLearningOutcomeRequest
 {

@@ -57,6 +57,7 @@ export function BookletSuggestionPanel({ examId, page, onApplied }: PanelProps) 
         </div>
       </div>
       {suggestions.length === 0 && <p className="text-sm text-slate-600">Bekleyen öneri yok. İki kitapçığın sınav kâğıdı onaylandığında öneri kendiliğinden hazırlanır; yeniden üretmek için Eşlemeyi Öner düğmesini kullanın.</p>}
+      {suggestions.length === 0 && page.suggestionNote && <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{page.suggestionNote}</p>}
       {suggestions.length > 0 && (
         <p className="text-sm text-slate-600">
           {describeSources(suggestions)} Öneriler kaydedilmiş sayılmaz; onaylayana kadar öneri olarak kalır. Tümünü Onayla önerileri olduğu gibi kaydeder, düzeltmek için satırdaki Düzelt düğmesini kullanın.
