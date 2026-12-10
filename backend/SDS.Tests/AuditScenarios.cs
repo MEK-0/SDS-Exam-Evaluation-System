@@ -15,6 +15,7 @@ using SDS.Api.Controllers;
 using SDS.Api.Models;
 using SDS.Application.Admin;
 using SDS.Application.AnswerKeys;
+using SDS.Application.BookletMapping;
 using SDS.Application.AssessmentPlans;
 using SDS.Application.Audit;
 using SDS.Application.Auth;
@@ -186,6 +187,30 @@ internal static class AuditScenarios
             using var content = QuestionPaperFile().OpenReadStream();
             var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
             await host.ActAsync(() => host.Controller<QuestionPapersController>().Approve(host.Fixture.ExamId, upload!.Paper.Id, new ApproveQuestionPaperRequest { Questions = [new ApprovedQuestionInput { Number = 1, Answer = "A" }] }, default));
+        },
+        ["QuestionPapersController.Delete"] = async host =>
+        {
+            using var content = QuestionPaperFile().OpenReadStream();
+            var upload = await host.Service<IQuestionPaperService>().UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default);
+            await host.ActAsync(() => host.Controller<QuestionPapersController>().Delete(host.Fixture.ExamId, upload!.Paper.Id, default));
+        },
+        ["BookletMappingSuggestionsController.Suggest"] = async host =>
+        {
+            await ApproveBookletPapersAsync(host);
+            await host.ActAsync(() => host.Controller<BookletMappingSuggestionsController>().Suggest(host.Fixture.ExamId, default));
+        },
+        ["BookletMappingSuggestionsController.Approve"] = async host =>
+        {
+            await host.AddScoredExamAsync();
+            await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB"), ("B", "BA")), default);
+            var items = new List<ApproveBookletSuggestionItem> { new() { BookletCode = "B", ReferenceQuestionNumber = 1, BookletQuestionNumber = 2, ChoiceMap = "A>B,B>A,C>C,D>D,E>E" } };
+            await host.ActAsync(() => host.Controller<BookletMappingSuggestionsController>().Approve(host.Fixture.ExamId, new ApproveBookletSuggestionsRequest { Items = items }, default));
+        },
+        ["BookletMappingSuggestionsController.Reject"] = async host =>
+        {
+            await host.AddScoredExamAsync();
+            await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB"), ("B", "BA")), default);
+            await host.ActAsync(() => host.Controller<BookletMappingSuggestionsController>().Reject(host.Fixture.ExamId, new RejectBookletSuggestionsRequest { BookletCode = "B" }, default));
         },
         ["ExamsController.UploadFiles"] = host => host.ActAsync(() => host.Controller<ExamsController>().UploadFiles(host.Fixture.ExamId, new ExamFileUploadRequest
         {
@@ -405,6 +430,27 @@ internal static class AuditScenarios
         host.Context.QuestionCancellationSuggestions.Add(suggestion);
         await host.Context.SaveChangesAsync();
         return suggestion.Id;
+    }
+
+    private static async Task ApproveBookletPapersAsync(AuditScenarioHost host)
+    {
+        await host.AddScoredExamAsync();
+        await host.AddOpticalBookletRecordAsync("B");
+        await host.Service<IAnswerKeyService>().UpdateAsync(host.Fixture.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "AB"), ("B", "BA")), default);
+        var papers = host.Service<IQuestionPaperService>();
+        foreach (var code in new[] { "A", "B" })
+        {
+            using var content = QuestionPaperFile().OpenReadStream();
+            var upload = await papers.UploadAsync(host.Fixture.ExamId, content, "soru-kagidi.pdf", default, code);
+            var question = new ApprovedQuestionInput
+            {
+                Number = 1,
+                Text = "Bir sınıflandırma sorusu",
+                Answer = "A",
+                Options = new[] { "A", "B", "C", "D", "E" }.Select(label => new ApprovedOptionInput { Label = label, Text = "seçenek " + label }).ToList()
+            };
+            await papers.ApproveAsync(host.Fixture.ExamId, upload!.Paper.Id, new ApproveQuestionPaperRequest { Questions = new List<ApprovedQuestionInput> { question } }, default);
+        }
     }
 
     private static IFormFile QuestionPaperFile()

@@ -16,6 +16,7 @@ using SDS.Application.Imports;
 using SDS.Application.LearningOutcomes;
 using SDS.Application.Matching;
 using SDS.Application.OpenEnded;
+using SDS.Application.BookletMapping;
 using SDS.Application.QuestionPapers;
 using SDS.Application.Security;
 using SDS.Domain.Entities;
@@ -39,7 +40,11 @@ public sealed class CompletedExamWriteLockTests
         ["ExamsController.UpdateBooklets"] = exams => exams.Setup.AnswerKeys.UpdateAsync(exams.ExamId, ScoringFixture.KeyRequest(100, 2, ("A", "CC")), default),
         ["QuestionPapersController.Upload"] = exams => exams.QuestionPapers.UploadAsync(exams.ExamId, new MemoryStream(), "soru.pdf", default),
         ["QuestionPapersController.AiParse"] = exams => exams.QuestionPapersAi.ParseAsync(exams.ExamId, Guid.NewGuid(), default),
+        ["QuestionPapersController.Delete"] = exams => exams.QuestionPapers.DeleteAsync(exams.ExamId, Guid.NewGuid(), default),
         ["QuestionPapersController.Approve"] = exams => exams.QuestionPapers.ApproveAsync(exams.ExamId, Guid.NewGuid(), new ApproveQuestionPaperRequest(), default),
+        ["BookletMappingSuggestionsController.Suggest"] = exams => exams.BookletSuggestions.SuggestAsync(exams.ExamId, default),
+        ["BookletMappingSuggestionsController.Approve"] = exams => exams.BookletSuggestions.ApproveAsync(exams.ExamId, new ApproveBookletSuggestionsRequest { Items = [new ApproveBookletSuggestionItem { BookletCode = "B", ReferenceQuestionNumber = 1, BookletQuestionNumber = 2 }] }, default),
+        ["BookletMappingSuggestionsController.Reject"] = exams => exams.BookletSuggestions.RejectAsync(exams.ExamId, new RejectBookletSuggestionsRequest { BookletCode = "B" }, default),
         ["ExamsController.RunMatching"] = exams => exams.Matching.RunAsync(exams.ExamId, default),
         ["ExamsController.CreateManualMatch"] = exams => exams.Matching.CreateManualAsync(exams.ExamId, new ManualMatchRequest { ImportedStudentId = exams.UnmatchedStudentId, OpticalExamRecordId = exams.FreeRecordId }, default),
         ["ExamsController.MarkAbsent"] = exams => exams.Matching.MarkAbsentAsync(exams.ExamId, new MarkAbsentRequest { ImportedStudentId = exams.UnmatchedStudentId }, default),
@@ -266,6 +271,7 @@ public sealed class CompletedExamWriteLockTests
         public StudentMatchingService Matching => new(Setup.Context, Setup.Dean, Access, Audit);
         public QuestionPaperService QuestionPapers => new(Setup.Context, Access, Setup.Dean, new QuestionPaperParser(), Audit);
         public QuestionPaperAiService QuestionPapersAi => new(Setup.Context, Access, Setup.Dean, new FakeAiClient(), new AiQuestionPaperParser(new FakeAiClient()), Audit);
+        public BookletMappingSuggestionService BookletSuggestions => new(Setup.Context, Access, new FakeAiClient(), Setup.Outcomes, Audit);
         public CancellationSuggestionService Suggestions => new(Setup.Context, Setup.Dean, Access, Setup.Grades, Audit);
         public OpenEndedService OpenEnded => new(Setup.Context, Setup.Dean, Access, Setup.Grades, Audit);
         public OpticalTemplateService Templates => new(Setup.Context, Setup.Dean, Access, Audit);

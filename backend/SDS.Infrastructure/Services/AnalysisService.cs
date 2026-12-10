@@ -1,6 +1,7 @@
 // Sınav sonuçlarını gerçek verilerden analiz eder ve sınav raporunu üretir.
 using Microsoft.EntityFrameworkCore;
 using SDS.Application.Analysis;
+using SDS.Application.BookletMapping;
 using SDS.Application.Grades;
 using SDS.Application.GradingPolicies;
 using SDS.Application.Imports;
@@ -366,58 +367,104 @@ public sealed class AnalysisService(SdsDbContext dbContext, IAccessPolicy access
 
     private static IReadOnlyCollection<ChoiceDistributionResponse> BuildChoices(AnalysisData data, IReadOnlyCollection<ExamResult> graded, IReadOnlyDictionary<Guid, StudentMatch> matches)
     {
-        var output = new List<ChoiceDistributionResponse>();
+        if (data.AnswerKey.Booklets.Count == 0) return [];
         var numbers = data.Students.ToDictionary(item => item.Id, item => item.StudentNumber);
-        foreach (var booklet in data.AnswerKey.Booklets)
-            foreach (var question in booklet.Questions.OrderBy(item => item.DisplayQuestionNumber))
+        var referenceCode = BookletMappingResolver.ReferenceBookletCode(data.AnswerKey.Booklets.ToList());
+        var entries = data.AnswerKey.Booklets
+            .SelectMany(booklet => booklet.Questions.Select(question => new ChoiceEntry(
+                booklet,
+                question,
+                BookletMappingResolver.ReferenceNumber(booklet, question, data.Mappings),
+                BookletMappingResolver.ChoiceMap(booklet, question, data.Mappings))))
+            .GroupBy(item => item.ReferenceNumber)
+            .OrderBy(group => group.Key);
+        var output = new List<ChoiceDistributionResponse>();
+        foreach (var group in entries)
+        {
+            var merged = new List<ItemResponseInput>();
+            var breakdown = new List<BookletChoiceBreakdownResponse>();
+            foreach (var entry in group.OrderBy(item => item.Booklet.BookletCode == referenceCode ? 0 : 1).ThenBy(item => item.Booklet.BookletCode))
             {
-                var selected = graded
-                    .Where(result => matches.TryGetValue(result.ImportedStudentId, out var match)
-                        && match.OpticalExamRecord is not null
-                        && match.OpticalExamRecord.BookletType.Equals(booklet.BookletCode, StringComparison.OrdinalIgnoreCase))
-                    .Select(result => new ItemResponseInput(
-                        result.ImportedStudentId,
-                        numbers[result.ImportedStudentId],
-                        TotalScore(result),
-                        0,
-                        0,
-                        false,
-                        false,
-                        AnswerAt(matches[result.ImportedStudentId].OpticalExamRecord!.Answers, question.DisplayQuestionNumber)))
-                    .ToList();
-                var isCancelled = question.Status == ExamQuestionStatus.Cancelled;
-                var groups = isCancelled ? null : ItemAnalysisCalculator.Groups(selected);
-                var accepted = question.AcceptedAnswers.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                var choices = new[] { "A", "B", "C", "D", "E" }
-                    .Select(option =>
-                    {
-                        var count = selected.Count(item => item.Choice == option);
-                        var isCorrect = accepted.Contains(option, StringComparer.OrdinalIgnoreCase);
-                        var upper = groups?.Upper.Count(item => item.Choice == option);
-                        var lower = groups?.Lower.Count(item => item.Choice == option);
-                        var isNonFunctional = !isCancelled && ItemAnalysisCalculator.IsNonFunctional(isCorrect, count, selected.Count);
-                        return new ChoiceResponse(
-                            option,
-                            count,
-                            AnalysisRounding.Percentage(count, selected.Count),
-                            isCorrect,
-                            upper,
-                            lower,
-                            isNonFunctional,
-                            ItemAnalysisCalculator.NeedsReview(isCorrect, upper, lower));
-                    })
-                    .ToList();
-                output.Add(new ChoiceDistributionResponse(
-                    BookletMappingResolver.ReferenceNumber(booklet, question, data.Mappings),
-                    booklet.BookletCode,
-                    choices,
-                    selected.Count(item => string.IsNullOrWhiteSpace(item.Choice)),
-                    selected.Count,
-                    groups?.Upper.Count,
-                    !isCancelled && groups is null ? ItemAnalysisCalculator.InsufficientData : null));
+                var own = SelectedResponses(graded, matches, numbers, entry.Booklet, entry.Question, null);
+                merged.AddRange(SelectedResponses(graded, matches, numbers, entry.Booklet, entry.Question, entry.Map));
+                var ownChoices = ChoiceRows(own, SplitAccepted(entry.Question.AcceptedAnswers), entry.Question.Status == ExamQuestionStatus.Cancelled, out _);
+                breakdown.Add(new BookletChoiceBreakdownResponse(entry.Booklet.BookletCode, entry.Question.DisplayQuestionNumber, ownChoices, own.Count(item => string.IsNullOrWhiteSpace(item.Choice)), own.Count));
             }
+
+            var anchor = group.FirstOrDefault(item => item.Booklet.BookletCode == referenceCode) ?? group.First();
+            var accepted = ChoiceMapping.TranslateAccepted(SplitAccepted(anchor.Question.AcceptedAnswers), anchor.Booklet.BookletCode == referenceCode ? null : anchor.Map);
+            var isCancelled = group.All(item => item.Question.Status == ExamQuestionStatus.Cancelled);
+            var choices = ChoiceRows(merged, accepted, isCancelled, out var groups);
+            output.Add(new ChoiceDistributionResponse(
+                group.Key,
+                referenceCode,
+                choices,
+                merged.Count(item => string.IsNullOrWhiteSpace(item.Choice)),
+                merged.Count,
+                groups?.Upper.Count,
+                !isCancelled && groups is null ? ItemAnalysisCalculator.InsufficientData : null,
+                breakdown));
+        }
+
         return output;
     }
+
+    private static List<ItemResponseInput> SelectedResponses(
+        IReadOnlyCollection<ExamResult> graded,
+        IReadOnlyDictionary<Guid, StudentMatch> matches,
+        IReadOnlyDictionary<Guid, string> numbers,
+        ExamBooklet booklet,
+        BookletQuestion question,
+        IReadOnlyDictionary<char, char>? map)
+    {
+        return graded
+            .Where(result => matches.TryGetValue(result.ImportedStudentId, out var match)
+                && match.OpticalExamRecord is not null
+                && match.OpticalExamRecord.BookletType.Equals(booklet.BookletCode, StringComparison.OrdinalIgnoreCase))
+            .Select(result => new ItemResponseInput(
+                result.ImportedStudentId,
+                numbers[result.ImportedStudentId],
+                TotalScore(result),
+                0,
+                0,
+                false,
+                false,
+                ChoiceMapping.Translate(AnswerAt(matches[result.ImportedStudentId].OpticalExamRecord!.Answers, question.DisplayQuestionNumber), map)))
+            .ToList();
+    }
+
+    private static List<ChoiceResponse> ChoiceRows(IReadOnlyCollection<ItemResponseInput> selected, IReadOnlyCollection<string> accepted, bool isCancelled, out ItemGroups? groups)
+    {
+        groups = isCancelled ? null : ItemAnalysisCalculator.Groups(selected);
+        var upperLower = groups;
+        return ChoiceMapping.Letters
+            .Select(letter => letter.ToString())
+            .Select(option =>
+            {
+                var count = selected.Count(item => item.Choice == option);
+                var isCorrect = accepted.Contains(option, StringComparer.OrdinalIgnoreCase);
+                var upper = upperLower?.Upper.Count(item => item.Choice == option);
+                var lower = upperLower?.Lower.Count(item => item.Choice == option);
+                var isNonFunctional = !isCancelled && ItemAnalysisCalculator.IsNonFunctional(isCorrect, count, selected.Count);
+                return new ChoiceResponse(
+                    option,
+                    count,
+                    AnalysisRounding.Percentage(count, selected.Count),
+                    isCorrect,
+                    upper,
+                    lower,
+                    isNonFunctional,
+                    ItemAnalysisCalculator.NeedsReview(isCorrect, upper, lower));
+            })
+            .ToList();
+    }
+
+    private static string[] SplitAccepted(string accepted)
+    {
+        return accepted.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    private sealed record ChoiceEntry(ExamBooklet Booklet, BookletQuestion Question, int ReferenceNumber, IReadOnlyDictionary<char, char>? Map);
 
     private static AnalysisStudentDetailResponse BuildStudentDetail(AnalysisData data, ImportedStudent student, ExamResult? result, StudentMatch? match)
     {

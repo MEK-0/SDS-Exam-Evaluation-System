@@ -19,11 +19,11 @@ public sealed class QuestionPapersController(IQuestionPaperService questionPaper
     [AuditedMutation]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(11 * 1024 * 1024)]
-    public async Task<ActionResult<ApiResponse<QuestionPaperPreviewResponse>>> Upload(Guid examId, IFormFile? file, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<QuestionPaperPreviewResponse>>> Upload(Guid examId, IFormFile? file, CancellationToken cancellationToken, [FromQuery] string? bookletCode = null)
     {
         if (file is null) throw new ArgumentException("Sınav kağıdı boş bırakılamaz.");
         await using var stream = file.OpenReadStream();
-        var response = await questionPaperService.UploadAsync(examId, stream, file.FileName, cancellationToken);
+        var response = await questionPaperService.UploadAsync(examId, stream, file.FileName, cancellationToken, bookletCode);
         if (response is null) return NotFound(ApiResponse<QuestionPaperPreviewResponse>.Fail(ExamNotFoundMessage));
         var message = response.Result.Parsed ? "Sınav kağıdı yüklendi. Sonuçları kontrol edip onaylayın." : "Sınav kağıdı yüklendi ancak ayrıştırılamadı.";
         return Ok(ApiResponse<QuestionPaperPreviewResponse>.Ok(response, message));
@@ -60,6 +60,14 @@ public sealed class QuestionPapersController(IQuestionPaperService questionPaper
         return response is null
             ? NotFound(ApiResponse<QuestionPaperAiParseResponse>.Fail(PaperNotFoundMessage))
             : Ok(ApiResponse<QuestionPaperAiParseResponse>.Ok(response, "Yapay zekâ sonucu hazır. Kontrol edip onaylayın; onaylanmadan cevap anahtarına geçmez."));
+    }
+
+    [HttpDelete("exams/{examId:guid}/question-papers/{paperId:guid}")]
+    [AuditedMutation]
+    public async Task<ActionResult<ApiResponse<object>>> Delete(Guid examId, Guid paperId, CancellationToken cancellationToken)
+    {
+        var deleted = await questionPaperService.DeleteAsync(examId, paperId, cancellationToken);
+        return deleted ? Ok(ApiResponse<object>.Ok(new { }, "Sınav kağıdı silindi.")) : NotFound(ApiResponse<object>.Fail(PaperNotFoundMessage));
     }
 
     [HttpPost("exams/{examId:guid}/question-papers/{paperId:guid}/approval")]

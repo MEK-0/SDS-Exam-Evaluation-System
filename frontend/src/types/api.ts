@@ -210,11 +210,15 @@ export interface GradesResponse { rows: GradeRow[]; summary: GradeSummary; calcu
 export interface OpenEndedGradeImportResponse { grades: GradesResponse; importedCount: number; issues: string[]; }
 export interface ProjectGradeImportResponse { grades: GradesResponse; importedCount: number; issues: string[]; }
 export interface LearningOutcome { id: string; courseId: string; description: string; displayOrder: number; updatedAt: string; code: string; }
-export interface BookletQuestionMappingItem { referenceQuestionNumber: number; bookletQuestionNumber: number; }
+export interface BookletQuestionMappingItem { referenceQuestionNumber: number; bookletQuestionNumber: number; choiceMap?: string | null; }
+export type BookletSuggestionSource = 'Text' | 'Ai';
+export interface BookletMappingSuggestion { bookletCode: string; referenceBookletCode: string; referenceQuestionNumber: number; bookletQuestionNumber: number; choiceMap: string | null; source: BookletSuggestionSource; confidence: number; }
+export interface BookletQuestionText { bookletCode: string; questionNumber: number; text: string; }
+export interface ApproveBookletSuggestionInput { bookletCode: string; referenceQuestionNumber: number; bookletQuestionNumber: number; choiceMap: string | null; }
 export interface BookletQuestionMapping { referenceBookletCode: string; bookletCode: string; items: BookletQuestionMappingItem[]; }
 export interface QuestionShare { questionNumber: number; sharePercent: number; }
 export interface LearningOutcomeQuestionMapping { learningOutcomeId: string; questionNumbers: number[]; shares?: QuestionShare[]; }
-export interface LearningOutcomePage { outcomes: LearningOutcome[]; bookletMappings: BookletQuestionMapping[]; questionMappings: LearningOutcomeQuestionMapping[]; questionCount: number; isMultipleChoice: boolean; isComplete: boolean; opticalQuestionCount?: number; }
+export interface LearningOutcomePage { outcomes: LearningOutcome[]; bookletMappings: BookletQuestionMapping[]; questionMappings: LearningOutcomeQuestionMapping[]; questionCount: number; isMultipleChoice: boolean; isComplete: boolean; opticalQuestionCount?: number; suggestions?: BookletMappingSuggestion[] | null; questionTexts?: BookletQuestionText[] | null; warnings?: string[] | null; suggestionNote?: string | null; }
 export interface AnalysisSummary { totalStudents: number; participatingStudents: number; average: number | null; median: number | null; standardDeviation: number | null; minimum: number | null; maximum: number | null; successRate: number | null; successThreshold: number | null; successMessage: string | null; passedCount?: number | null; averageExcludingLowScores?: number | null; outcomeSuccessThreshold?: number | null; absentStudents?: number | null; }
 export interface AnalysisGeneral { courseCode: string; courseName: string; examType: string; examFormat: string; questionCount: number; maximumScore: number; }
 export interface AnalysisStudent { studentId: string; studentNumber: string; studentName: string; status: string; score: number | null; }
@@ -224,7 +228,8 @@ export interface StudentManualQuestion { questionNumber: number; points: number 
 export interface ScoreDistribution { label: string; count: number; }
 export interface QuestionAnalysis { questionNumber: number; successRate: number; correctCount: number; participatingCount: number; maximumPoints?: number | null; averageScore?: number | null; wrongCount?: number | null; blankCount?: number | null; correctRate?: number | null; wrongRate?: number | null; blankRate?: number | null; difficulty?: number | null; difficultyLevel?: number | null; discrimination?: number | null; discriminationNote?: string | null; points?: number | null; meanPoints?: number | null; }
 export interface Choice { option: string; count: number; percentage: number; isCorrect: boolean; upperGroupCount?: number | null; lowerGroupCount?: number | null; isNonFunctional?: boolean; needsReview?: boolean; }
-export interface ChoiceDistribution { questionNumber: number; bookletCode: string; choices: Choice[]; blankCount: number; participatingCount: number; groupSize?: number | null; groupNote?: string | null; }
+export interface BookletChoiceBreakdown { bookletCode: string; bookletQuestionNumber: number; choices: Choice[]; blankCount: number; participatingCount: number; }
+export interface ChoiceDistribution { questionNumber: number; bookletCode: string; choices: Choice[]; blankCount: number; participatingCount: number; groupSize?: number | null; groupNote?: string | null; booklets?: BookletChoiceBreakdown[] | null; }
 export interface LearningOutcomeAnalysis { id: string; description: string; questionNumbers: number[]; successRate: number | null; distributedPoints: number; shares: QuestionShare[]; code?: string; status?: string; measuringQuestionCount?: number; studentCount?: number; roundedSuccessRate?: number | null; contributions?: OutcomeContribution[] | null; }
 export interface OutcomeContribution { questionNumber: number; points: number; sharePercent: number; isExcluded: boolean; successRate: number | null; contribution: number | null; }
 export interface StudentOutcome { id: string; code: string; description: string; successRate: number | null; status: string; contributions: OutcomeContribution[]; }
@@ -473,6 +478,7 @@ export interface QuestionPaper {
   parseError: string | null;
   uploadedAt: string;
   uploadedByName: string;
+  bookletCode?: string | null;
 }
 
 export type QuestionPaperParseSource = 'Rule' | 'Ai' | 'ManuallyEdited';
@@ -492,11 +498,30 @@ export interface QuestionPaperApproval {
   questions: ApprovedQuestion[];
   source: QuestionPaperParseSource;
   aiModel: string | null;
+  bookletCode?: string | null;
+  suggestion?: BookletSuggestionSummary | null;
+}
+
+export interface BookletSuggestionSummary {
+  bookletCode: string;
+  questionCount: number;
+  textMatched: number;
+  aiMatched: number;
+  unmatched: number;
+  message: string;
+}
+
+export interface BookletPaperStatus {
+  bookletCode: string;
+  isReference: boolean;
+  paperCount: number;
+  approval: QuestionPaperApproval | null;
 }
 
 export interface QuestionPaperList {
   papers: QuestionPaper[];
   approval: QuestionPaperApproval | null;
+  booklets?: BookletPaperStatus[] | null;
 }
 
 export interface QuestionPaperPreview {

@@ -14,6 +14,7 @@ using SDS.Application.Courses;
 using SDS.Application.Exams;
 using SDS.Application.Imports;
 using SDS.Application.QuestionBank;
+using SDS.Application.BookletMapping;
 using SDS.Application.QuestionPapers;
 using SDS.Application.ReportSubmissions;
 using SDS.Application.Reports;
@@ -76,6 +77,9 @@ public static class DependencyInjection
         services.AddScoped<IStudentDataImportService, StudentDataImportService>();
         services.AddScoped<IAnswerKeyService, AnswerKeyService>();
         services.AddScoped<IQuestionPaperParser, QuestionPaperParser>();
+        services.AddScoped<BookletMappingSuggestionService>();
+        services.AddScoped<IBookletMappingSuggestionService>(provider => provider.GetRequiredService<BookletMappingSuggestionService>());
+        services.AddScoped<IBookletMappingSuggestionGenerator>(provider => provider.GetRequiredService<BookletMappingSuggestionService>());
         services.AddScoped<IQuestionPaperService, QuestionPaperService>();
         services.AddScoped<IAiQuestionPaperParser, AiQuestionPaperParser>();
         services.AddScoped<IQuestionPaperAiService, QuestionPaperAiService>();

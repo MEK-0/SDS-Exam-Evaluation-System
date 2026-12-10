@@ -6,6 +6,7 @@ public sealed class QuestionPaperVersion
     public Guid Id { get; set; }
     public Guid ExamId { get; set; }
     public int VersionNo { get; set; }
+    public string? BookletCode { get; set; }
     public string FileName { get; set; } = string.Empty;
     public QuestionPaperFormat Format { get; set; }
     public int SizeBytes { get; set; }

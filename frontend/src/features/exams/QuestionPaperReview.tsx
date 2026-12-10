@@ -79,7 +79,7 @@ function ReviewEditor({ examId, paper, approvedQuestions, readOnly, onClose, res
   return (
     <section aria-label={`Sürüm ${paper.versionNo} ayrıştırma önizlemesi`} className="grid min-w-0 gap-4 border-t border-slate-200 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold text-ink">Sürüm {paper.versionNo} ayrıştırma önizlemesi</h2>
+        <h2 className="font-semibold text-ink">Sürüm {paper.versionNo} ayrıştırma önizlemesi{paper.bookletCode ? ` (${paper.bookletCode} kitapçığı)` : ''}</h2>
         <Button variant="ghost" onClick={onClose}>Önizlemeyi Kapat</Button>
       </div>
       <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
@@ -119,6 +119,7 @@ function ReviewEditor({ examId, paper, approvedQuestions, readOnly, onClose, res
       {draftError && <p role="alert" className="rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{draftError}</p>}
       {approveMutation.isError && <p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">{approveMutation.error instanceof Error ? approveMutation.error.message : 'Sorular onaylanamadı.'}</p>}
       {approveMutation.isSuccess && <p role="status" className="rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700">Sorular onaylandı. Cevap anahtarı henüz değişmedi.</p>}
+      {approveMutation.data?.suggestion && <p role="status" className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">{approveMutation.data.suggestion.message}</p>}
       <div className="flex justify-end">
         <Button onClick={() => approveMutation.mutate(toApprovedQuestions(drafts))} disabled={readOnly || draftError !== null || drafts.length === 0 || approveMutation.isPending}>
           {approveMutation.isPending ? 'Onaylanıyor...' : 'Onayla'}

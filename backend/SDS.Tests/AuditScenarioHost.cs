@@ -270,6 +270,13 @@ internal sealed class AuditScenarioHost : IAsyncDisposable
         return (one.Id, two.Id, three.Id);
     }
 
+    public async Task AddOpticalBookletRecordAsync(string bookletCode)
+    {
+        var import = await Context.ExamImports.SingleAsync(item => item.ExamId == Fixture.ExamId);
+        Context.OpticalExamRecords.Add(new OpticalExamRecord { Id = Guid.NewGuid(), ExamImportId = import.Id, StudentNumber = "88" + bookletCode, StudentName = "KİTAPÇIK", BookletType = bookletCode, Answers = "AB", IsValid = true, LineNumber = 90 + bookletCode[0] });
+        await Context.SaveChangesAsync();
+    }
+
     public Guid StrayRecordId { get; private set; }
     public Guid SimilarRecordId { get; private set; }
 

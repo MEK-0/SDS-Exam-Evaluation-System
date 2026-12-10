@@ -9,7 +9,7 @@ import { StepIndicator } from '../../components/ui/StepIndicator';
 import { useAnswerKey, useDecideCancellationSuggestion, useExam, useOpticalRecords, useUpdateAnswerKey } from '../../hooks/useExams';
 import type { AnswerKey, QuestionCancellationPolicy } from '../../types/api';
 import { AnswerKeyBookletCard } from './AnswerKeyBookletCard';
-import { useLoadQuestionPaperApproval } from '../../hooks/useQuestionPapers';
+import { useLoadQuestionPaperApproval, useQuestionPapers } from '../../hooks/useQuestionPapers';
 import { useTermLock } from '../../hooks/useTermLock';
 import { applyPaperAnswers, applyPaperPoints, describePaperFill } from './questionPaperState';
 import {
@@ -45,6 +45,7 @@ export function AnswerKeyPage() {
   const decideMutation = useDecideCancellationSuggestion(examId);
   const examQuery = useExam(examId);
   const approvalMutation = useLoadQuestionPaperApproval(examId);
+  const papersQuery = useQuestionPapers(examId);
   const [fillMessages, setFillMessages] = useState<string[]>([]);
   const wizard = useExamWizard(examId);
   const { isLocked } = useTermLock(courseId);
@@ -165,13 +166,22 @@ export function AnswerKeyPage() {
     }));
   };
 
+  const paperStatuses = papersQuery.data?.booklets ?? [];
+  const fillBlockedReason = (bookletCode: string): string | null => {
+    if (paperStatuses.length < 2) return null;
+    const status = paperStatuses.find(item => item.bookletCode === bookletCode);
+    return status && !status.approval ? `${bookletCode} kitapçığının sınav kâğıdı onaylanmamış.` : null;
+  };
+
   const fillFromPaper = async (bookletIndex: number) => {
     setFillMessages([]);
-    const approval = await approvalMutation.mutateAsync().catch(() => undefined);
     const booklet = booklets[bookletIndex];
-    if (approval === undefined || !booklet) return;
+    if (!booklet) return;
+    const approval = await approvalMutation.mutateAsync(booklet.bookletCode).catch(() => undefined);
+    if (approval === undefined) return;
     if (approval === null) {
-      setFillMessages(['Onaylanmış sınav kağıdı yok. Dosya Yükleme adımında sınav kağıdını yükleyip onaylayın.']);
+      const owner = booklets.length > 1 ? ` (Kitapçık ${booklet.bookletCode})` : '';
+      setFillMessages([`Onaylanmış sınav kağıdı yok${owner}. Dosya Yükleme adımında sınav kağıdını yükleyip onaylayın.`]);
       return;
     }
     setBooklets(current => current.map((item, index) => (index === bookletIndex ? applyPaperAnswers(item, approval.questions) : item)));
@@ -245,6 +255,7 @@ export function AnswerKeyPage() {
               manualPoints={manualPoints}
               records={opticalRecordsQuery.data ?? []}
               fillDisabled={readOnly || approvalMutation.isPending}
+              fillBlockedReason={fillBlockedReason(booklet.bookletCode)}
               onFillFromPaper={index => void fillFromPaper(index)}
               onRecordSelect={selectOpticalRecord}
               onAnswerToggle={toggleAnswer}

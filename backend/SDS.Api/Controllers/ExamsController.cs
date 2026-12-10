@@ -305,9 +305,9 @@ public sealed class ExamsController(IExamService examService, IStudentDataImport
     }
 
     [HttpGet("exams/{examId:guid}/learning-outcomes")]
-    public async Task<ActionResult<ApiResponse<LearningOutcomePageResponse>>> GetLearningOutcomePage(Guid examId, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<LearningOutcomePageResponse>>> GetLearningOutcomePage(Guid examId, [FromServices] SDS.Application.BookletMapping.IBookletMappingSuggestionService suggestionService, CancellationToken cancellationToken)
     {
-        var response = await learningOutcomeService.GetExamPageAsync(examId, cancellationToken);
+        var response = await suggestionService.GetPageAsync(examId, cancellationToken);
         return response is null ? NotFound(ApiResponse<LearningOutcomePageResponse>.Fail("Sınav bulunamadı veya erişim yetkiniz yok.")) : Ok(ApiResponse<LearningOutcomePageResponse>.Ok(response));
     }
 

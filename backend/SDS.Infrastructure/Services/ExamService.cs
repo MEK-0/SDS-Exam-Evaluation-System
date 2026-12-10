@@ -62,6 +62,9 @@ public sealed class ExamService(SdsDbContext dbContext, IAccessPolicy accessPoli
         InfrastructureServiceSupport.EnsureNotCompleted(exam, "Tamamlanmış sınav silinemez; not değişikliği için gerekçeli düzeltme kullanın.");
         var audit = auditLog ?? throw new InvalidOperationException("Denetim kaydı servisi bulunamadı.");
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.BookletMappingSuggestions
+            .Where(item => item.ExamId == examId)
+            .ExecuteDeleteAsync(cancellationToken);
         await dbContext.BookletQuestionMappings
             .Where(item => item.ExamId == examId)
             .ExecuteDeleteAsync(cancellationToken);
