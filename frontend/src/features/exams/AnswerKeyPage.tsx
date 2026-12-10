@@ -167,11 +167,13 @@ export function AnswerKeyPage() {
 
   const fillFromPaper = async (bookletIndex: number) => {
     setFillMessages([]);
-    const approval = await approvalMutation.mutateAsync().catch(() => undefined);
     const booklet = booklets[bookletIndex];
-    if (approval === undefined || !booklet) return;
+    if (!booklet) return;
+    const approval = await approvalMutation.mutateAsync(booklet.bookletCode).catch(() => undefined);
+    if (approval === undefined) return;
     if (approval === null) {
-      setFillMessages(['Onaylanmış sınav kağıdı yok. Dosya Yükleme adımında sınav kağıdını yükleyip onaylayın.']);
+      const owner = booklets.length > 1 ? ` (Kitapçık ${booklet.bookletCode})` : '';
+      setFillMessages([`Onaylanmış sınav kağıdı yok${owner}. Dosya Yükleme adımında sınav kağıdını yükleyip onaylayın.`]);
       return;
     }
     setBooklets(current => current.map((item, index) => (index === bookletIndex ? applyPaperAnswers(item, approval.questions) : item)));

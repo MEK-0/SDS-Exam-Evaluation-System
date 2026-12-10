@@ -9,11 +9,12 @@ export async function getQuestionPapers(examId: string): Promise<QuestionPaperLi
   return response.data.data;
 }
 
-export async function uploadQuestionPaper(examId: string, file: File): Promise<QuestionPaperPreview> {
+export async function uploadQuestionPaper(examId: string, file: File, bookletCode?: string): Promise<QuestionPaperPreview> {
   const formData = new FormData();
   formData.append('file', file);
   const response = await apiClient.post<ApiResponse<QuestionPaperPreview>>(`/exams/${examId}/question-papers`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    params: bookletCode ? { bookletCode } : undefined,
   });
   if (!response.data.data) throw new Error(response.data.message ?? 'Sınav kağıdı yüklenemedi.');
   return response.data.data;
