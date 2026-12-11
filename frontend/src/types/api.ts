@@ -836,3 +836,4 @@ export interface CreateSystemAccountPayload { firstName: string; lastName: strin
 export interface SystemAccountResult { user: ManagedUser; temporaryPassword: string; }
 export interface TechnicalSettings { provider: string | null; model: string; fallbackModel: string | null; keyConfigured: boolean; }
 export interface AiConnectionTest { success: boolean; model: string; elapsedMilliseconds: number; message: string; }
+export interface TourPreferences { tourDisabled: boolean; completedTours: string[]; }

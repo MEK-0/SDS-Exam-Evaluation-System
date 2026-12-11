@@ -99,7 +99,7 @@ export function CommentaryCard({ title, intro, aiNote, unavailableNote, lockedNo
   };
 
   return (
-    <Card className="p-5">
+    <Card tourId="commentary" className="p-5">
       <h2 className="text-base font-bold text-ink">{title}</h2>
       <p className="mt-1 text-sm text-slate-500">{intro}</p>
       {!state.available ? <p role="status" className="mt-3 text-sm text-slate-600">{unavailableNote}</p> : null}

@@ -6,6 +6,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { BreadcrumbItem } from '../../types/models';
 import { authStore } from '../../services/authStore';
 import { navLinksFor, roleBadge } from '../../app/permissions';
+import { TourHelpMenu } from '../../features/tour/TourHelpMenu';
 import universityLogo from '../../assets/selcuk-university-logo.svg';
 
 export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ breadcrumbs?: BreadcrumbItem[] }>) {
@@ -41,13 +42,15 @@ export function AppLayout({ children, breadcrumbs = [] }: PropsWithChildren<{ br
             </nav>
             <div className="hidden items-center gap-3 lg:flex">
               <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-500 text-sm font-bold text-slate-900">{user?.displayName.slice(0, 2).toUpperCase() ?? 'SÜ'}</div>
-              <div className="leading-tight">
+              <div className="leading-tight" data-tour="role-badge">
                 <p className="text-sm font-medium text-slate-700">{user?.displayName ?? 'Kullanıcı'}</p>
                 <p className="text-xs text-slate-500" data-testid="role-badge">{roleBadge(user)}</p>
               </div>
               <button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100" onClick={logout} aria-label="Oturumu kapat"><LogOut size={16} /></button>
             </div>
+            <TourHelpMenu />
             <button
+              data-tour="menu-toggle"
               className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
               aria-label={menuOpen ? 'Menüyü kapat' : 'Menüyü aç'}
               aria-expanded={menuOpen}
@@ -93,6 +96,7 @@ function HeaderLink({ to, label, onNavigate, block = false }: { to: string; labe
   return (
     <NavLink
       to={to}
+      data-tour={`nav${to.replace(/\//g, '-')}`}
       onClick={onNavigate}
       className={({ isActive }) => `rounded-lg px-3 py-2 text-sm font-semibold ${block ? 'block' : ''} ${isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100'}`}
     >

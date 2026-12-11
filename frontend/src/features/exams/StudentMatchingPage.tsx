@@ -12,8 +12,11 @@ import type { MatchingRecord } from '../../types/api';
 import { MatchingExtras } from './MatchingSuggestionsPanel';
 import { ColorLegend, MatchingSuccess } from './MatchingSuccess';
 import { useExamWizard } from './useExamWizard';
+import { usePageTour } from '../tour/usePageTour';
+import { PAGE_TOURS } from '../tour/tourSteps';
 
 export function StudentMatchingPage() {
+  usePageTour(PAGE_TOURS.matching);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { courseId = '', examType = '' } = useParams();

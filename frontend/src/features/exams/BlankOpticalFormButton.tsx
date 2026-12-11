@@ -14,7 +14,7 @@ export function BlankOpticalFormButton({ examId }: { examId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>Boş Optik Form İndir</Button>
+      <Button variant="secondary" data-tour="upload-blank-form" onClick={() => setOpen(true)}>Boş Optik Form İndir</Button>
       {open ? <BlankOpticalFormDialog examId={examId} onClose={() => setOpen(false)} /> : null}
     </>
   );

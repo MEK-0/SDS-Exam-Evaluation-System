@@ -10,7 +10,7 @@ const LINKS = [
 
 export function CourseReportLinks({ courseId }: { courseId: string }) {
   return (
-    <nav aria-label="Ders raporları" className="flex flex-wrap gap-2 print:hidden">
+    <nav aria-label="Ders raporları" data-tour="course-reports" className="flex flex-wrap gap-2 print:hidden">
       {LINKS.map(({ path, label, icon: Icon }) => (
         <Link
           key={path}

@@ -56,7 +56,7 @@ export function AssistantsPanel({ course }: { course: Course }) {
   };
 
   return (
-    <Card className="p-6">
+    <Card tourId="assistants" className="p-6">
       <h2 className="text-lg font-semibold text-ink">Yardımcılar</h2>
       <p className="mt-1 text-sm text-slate-500">Dersin Sorumlusu ve Yardımcıları.</p>
       {members.length === 0 ? (

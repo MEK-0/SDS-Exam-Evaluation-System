@@ -89,6 +89,7 @@ function ReviewEditor({ examId, paper, approvedQuestions, readOnly, onClose, res
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
+            data-tour="paper-ai-parse"
             variant={control.emphasized ? 'primary' : 'secondary'}
             onClick={control.onParse}
             disabled={readOnly || !control.configured || control.pending}

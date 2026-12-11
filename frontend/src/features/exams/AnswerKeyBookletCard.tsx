@@ -53,7 +53,7 @@ export function AnswerKeyBookletCard(props: BookletCardProps) {
         </label>
         <p className="mt-2 text-xs text-slate-500">Cevap anahtarı veya örnek öğrenci kaydı seçilebilir; kesinleştirme Kaydet ile yapılır.</p>
       </div>
-      <Button variant="secondary" className="mt-3 w-full sm:w-auto" disabled={props.fillDisabled || Boolean(props.fillBlockedReason)} onClick={() => props.onFillFromPaper(bookletIndex)} aria-label={`Kitapçık ${booklet.bookletCode} için sınav kağıdından doldur`}>
+      <Button variant="secondary" data-tour="fill-from-paper" className="mt-3 w-full sm:w-auto" disabled={props.fillDisabled || Boolean(props.fillBlockedReason)} onClick={() => props.onFillFromPaper(bookletIndex)} aria-label={`Kitapçık ${booklet.bookletCode} için sınav kağıdından doldur`}>
         <FileText size={16} />
         Sınav kağıdından doldur
       </Button>

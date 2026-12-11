@@ -33,8 +33,11 @@ import { readScoreResetCount } from '../../services/apiError';
 import { QuestionPointsEditor } from './QuestionPointsEditor';
 import { sumPoints } from './questionScoreState';
 import { useExamWizard } from './useExamWizard';
+import { usePageTour } from '../tour/usePageTour';
+import { PAGE_TOURS } from '../tour/tourSteps';
 
 export function AnswerKeyPage() {
+  usePageTour(PAGE_TOURS.answerKey);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { courseId = '', examType = '' } = useParams();
@@ -244,7 +247,7 @@ export function AnswerKeyPage() {
             {fillMessages.map(message => <p key={message}>{message}</p>)}
           </div>
         )}
-        <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <div data-tour="booklet-cards" className="mt-6 grid gap-6 xl:grid-cols-2">
           {booklets.map((booklet, bookletIndex) => (
             <AnswerKeyBookletCard
               key={booklet.bookletCode}
@@ -295,7 +298,7 @@ export function AnswerKeyPage() {
         {updateMutation.isSuccess && <p className="mt-5 rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700"><Check size={16} className="mr-1 inline" />Cevap anahtarı kaydedildi.</p>}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <Button variant="secondary" onClick={goBack}>Geri</Button>
-          <div className="flex flex-wrap items-center gap-3">
+          <div data-tour="answer-key-approve" className="flex flex-wrap items-center gap-3">
             <Button variant="secondary" onClick={() => void save()} disabled={!canSave}><Save size={16} />{updateMutation.isPending ? 'Kaydediliyor...' : 'Kaydet'}</Button>
             <span className="text-sm text-slate-500">Durum: {savedKey.status === 'Validated' ? 'Doğrulandı' : 'Taslak'}</span>
             <Button onClick={() => navigate(`/course/${courseId}/exam/${examType}/matching?examId=${examId}`)} disabled={!savedKey.isComplete}>İleri</Button>

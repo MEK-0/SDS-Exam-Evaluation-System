@@ -29,7 +29,7 @@ export function MatchingExtras({ summary, suggestions, records, isBusy, onAccept
     { label: 'Geçersiz optik', value: summary.invalidOpticalCount },
   ];
 
-  return <div className="mt-6 grid gap-5">
+  return <div data-tour="matching-suggestions" className="mt-6 grid gap-5">
     <div className="grid grid-cols-3 gap-3">
       {counters.map(counter => <div key={counter.label} className="rounded-xl border border-slate-200 p-3 text-center">
         <p className="text-xl font-semibold text-ink">{counter.value}</p>

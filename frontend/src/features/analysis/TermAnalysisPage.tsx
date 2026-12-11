@@ -17,8 +17,11 @@ import { TermCommentaryCard } from './TermCommentaryCard';
 import { CourseReportLinks } from '../reports/CourseReportLinks';
 import { buildGroupColumns, buildTermColumns, componentAverages, formatScore } from './termReportColumns';
 import { EXAM_TYPE_LABELS } from '../exams/examTypes';
+import { usePageTour } from '../tour/usePageTour';
+import { PAGE_TOURS } from '../tour/tourSteps';
 
 export function TermAnalysisPage() {
+  usePageTour(PAGE_TOURS.termAnalysis);
   const { courseId = '' } = useParams();
   const navigate = useNavigate();
   const query = useTermAnalysis(courseId);
@@ -91,13 +94,13 @@ export function TermAnalysisPage() {
         <Metric label="En yüksek" value={formatNumber(summary.maximum, '-')} />
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="p-6">
+        <Card tourId="term-groups" className="p-6">
           <h2 className="text-lg font-semibold text-ink">Bileşen Ortalamaları</h2>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {componentAverages(components, summary).map(item => <Metric key={item.label} label={item.label} value={formatScore(item.value)} />)}
           </div>
         </Card>
-        <Card className="p-6">
+        <Card tourId="term-letter-grades" className="p-6">
           <h2 className="text-lg font-semibold text-ink">Harf Notu Dağılımı</h2>
           <div className="mt-5 flex flex-wrap gap-3">
             {query.data.letterDistribution.map(item => (
@@ -124,7 +127,7 @@ export function TermAnalysisPage() {
           </ResponsiveContainer>
         </div>
       </Card>
-      <Card className="min-w-0 p-6">
+      <Card tourId="term-valid-exam" className="min-w-0 p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="text-lg font-semibold text-ink">Öğrenci Listesi</h2>
           <div className="flex flex-wrap gap-3">

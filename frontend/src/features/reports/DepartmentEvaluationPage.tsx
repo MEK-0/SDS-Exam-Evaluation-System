@@ -17,6 +17,8 @@ import { formatNumber, formatPercent } from '../analysis/formatNumber';
 import { downloadBlob } from '../exams/downloadBlob';
 import { ReportErrorCard, ReportHeading, ReportTable } from './ReportParts';
 import { REPORT_STATUS_LABELS, ReportStatusBadge } from './ReportStatusBadge';
+import { usePageTour } from '../tour/usePageTour';
+import { PAGE_TOURS } from '../tour/tourSteps';
 
 function manageableDepartments(faculties: FacultyNode[], deanFacultyIds: string[], headDepartmentIds: string[]) {
   return faculties.flatMap(faculty => faculty.departments
@@ -35,6 +37,7 @@ function termLabel(term: TermNode): string {
 }
 
 export function DepartmentEvaluationPage() {
+  usePageTour(PAGE_TOURS.departmentEvaluation);
   const organization = useOrganization();
   const [departmentId, setDepartmentId] = useState('');
   const [termId, setTermId] = useState('');
@@ -140,7 +143,7 @@ function EvaluationView({ department, termId, selectors }: EvaluationViewProps) 
         title="Bölüm Değerlendirmesi"
         subtitle={`${department.name} bölümündeki derslerin dönem değerlendirmesi.`}
         actions={(
-          <Button onClick={() => start()} disabled={!anyReady || download.isPending}>
+          <Button data-tour="dept-downloads" onClick={() => start()} disabled={!anyReady || download.isPending}>
             <Download size={16} className="mr-2" />Tümünü İndir (ZIP)
           </Button>
         )}
@@ -166,6 +169,7 @@ function EvaluationView({ department, termId, selectors }: EvaluationViewProps) 
           ) : visible.length === 0 ? (
             <EmptyState title="Bu durumda ders yok" description="Seçili rapor durumuna uyan ders bulunmuyor." />
           ) : (
+            <div data-tour="dept-status">
             <ReportTable
               label="Bölüm dönem değerlendirmeleri"
               columns={['Ders', 'Öğretim elemanı', 'Rapor', 'Durum', 'Ortalama', 'Başarı %', 'İşlemler']}
@@ -197,15 +201,16 @@ function EvaluationView({ department, termId, selectors }: EvaluationViewProps) 
                       PDF İndir
                     </Button>
                     {course.canReview && course.reportStatus === 'Submitted' ? (
-                      <Button variant="secondary" aria-label={`${course.courseCode} kabul et`} disabled={review.accept.isPending} onClick={() => review.accept.mutate(course.courseId)}>Kabul Et</Button>
+                      <Button variant="secondary" data-tour="dept-review" aria-label={`${course.courseCode} kabul et`} disabled={review.accept.isPending} onClick={() => review.accept.mutate(course.courseId)}>Kabul Et</Button>
                     ) : null}
                     {course.canReview && isSent(course) ? (
-                      <Button variant="secondary" aria-label={`${course.courseCode} revizyon iste`} onClick={() => { review.requestRevision.reset(); setRevisionTarget(course); }}>Revizyon İste</Button>
+                      <Button variant="secondary" data-tour="dept-review" aria-label={`${course.courseCode} revizyon iste`} onClick={() => { review.requestRevision.reset(); setRevisionTarget(course); }}>Revizyon İste</Button>
                     ) : null}
                   </div>,
                 ],
               }))}
             />
+            </div>
           )}
         </Card>
       ) : null}

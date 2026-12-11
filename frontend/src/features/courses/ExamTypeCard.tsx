@@ -12,6 +12,7 @@ interface ExamTypeCardProps {
   newDisabled?: boolean;
   canEdit?: boolean;
   groupNote?: string | null;
+  tourId?: string;
   onToggleMenu: () => void;
   onNew: () => void;
   onEdit: () => void;
@@ -20,10 +21,10 @@ interface ExamTypeCardProps {
 
 const MENU_ITEM = 'px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300';
 
-export function ExamTypeCard({ label, icon: Icon, tone, exams, isMenuOpen, newDisabled = false, canEdit = true, groupNote = null, onToggleMenu, onNew, onEdit, onAnalysis }: ExamTypeCardProps) {
+export function ExamTypeCard({ label, icon: Icon, tone, exams, isMenuOpen, newDisabled = false, canEdit = true, groupNote = null, tourId, onToggleMenu, onNew, onEdit, onAnalysis }: ExamTypeCardProps) {
   const hasCompleted = exams.some(item => item.status === 'Completed');
   return (
-    <Card className={`min-h-[185px] border-t-4 p-6 ${exams.length ? 'border-t-brand-500' : 'border-t-transparent'}`}>
+    <Card tourId={tourId} className={`min-h-[185px] border-t-4 p-6 ${exams.length ? 'border-t-brand-500' : 'border-t-transparent'}`}>
       <div className="flex h-full flex-col items-center justify-between text-center">
         <span className={`grid h-14 w-14 place-items-center rounded-xl ${tone}`}><Icon size={29} strokeWidth={1.8} /></span>
         <div>

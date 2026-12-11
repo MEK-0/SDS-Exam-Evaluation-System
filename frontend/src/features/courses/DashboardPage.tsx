@@ -56,7 +56,7 @@ export function DashboardPage() {
   return (
     <div className="grid gap-6">
       {isDepartmentHead(user) && pending.data ? (
-        <Link to="/bolum-degerlendirmesi?durum=Submitted" data-testid="pending-review" className="flex items-center justify-between rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-900 hover:border-sky-400">
+        <Link to="/bolum-degerlendirmesi?durum=Submitted" data-testid="pending-review" data-tour="pending-review" className="flex items-center justify-between rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-900 hover:border-sky-400">
           <span>İnceleme bekleyen rapor: {pending.data.count}</span>
           <span className="text-xs font-medium text-sky-700">Bölüm Değerlendirmesi sayfasına git</span>
         </Link>
@@ -76,8 +76,8 @@ export function DashboardPage() {
         <Card><EmptyState title="Bu akademik yılda ders bulunmuyor" description="Yetkiniz dahilindeki dersler burada görünecek." /></Card>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {visibleCourses.map(course => (
-            <Link key={course.id} to={`/course/${course.id}`} className="grid min-h-[150px] content-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-500">
+          {visibleCourses.map((course, index) => (
+            <Link key={course.id} to={`/course/${course.id}`} data-tour={index === 0 ? 'course-card' : undefined} className="grid min-h-[150px] content-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-500">
               <div className="flex items-center gap-3">
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500 text-slate-900"><BookOpen size={20} /></span>
                 <span className="font-semibold text-ink">{course.code}</span>
@@ -92,7 +92,7 @@ export function DashboardPage() {
       )}
       {canManage && (
         <>
-          <Button className="fixed bottom-6 right-6 min-h-14 rounded-full px-6 shadow-lg" onClick={() => setModalOpen(true)}><Plus size={18} /> Yeni Ders Ekle</Button>
+          <Button data-tour="new-course" className="fixed bottom-6 right-6 min-h-14 rounded-full px-6 shadow-lg" onClick={() => setModalOpen(true)}><Plus size={18} /> Yeni Ders Ekle</Button>
           <NewCourseModal open={modalOpen} academicYearId={selectedYearId} departments={creatableDepartments} onClose={() => setModalOpen(false)} />
         </>
       )}
