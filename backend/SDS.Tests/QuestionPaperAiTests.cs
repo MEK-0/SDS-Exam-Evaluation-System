@@ -15,6 +15,7 @@ using SDS.Domain.Entities;
 using SDS.Infrastructure.Ai;
 using SDS.Infrastructure.Importing;
 using SDS.Infrastructure.Services;
+using UglyToad.PdfPig.Writer;
 using Xunit;
 using A = DocumentFormat.OpenXml.Drawing;
 using DrawingWordprocessing = DocumentFormat.OpenXml.Drawing.Wordprocessing;
@@ -27,10 +28,14 @@ public sealed class QuestionPaperAiTests
 
     private static string Json(params object[] questions) => JsonSerializer.Serialize(new { questions });
 
-    private static object Question(int number, string? answer = "A", decimal? points = 50, string label = "A", string? text = "Soru metni", int? page = 1, object[]? unreadable = null)
+    private static object Question(int number, string? answer = "A", decimal? points = 50, string label = "A", string? text = "Soru metni", int? page = 1, object[]? unreadable = null, string? source = "marked_on_paper", string? evidence = "Cevap: A", string? pointsEvidence = "(10 puan)", int? evidencePage = 1)
     {
         return new
         {
+            answerSource = answer is null ? "none" : source,
+            answerEvidence = answer is null ? null : evidence,
+            answerEvidencePage = evidencePage,
+            pointsEvidence = points is null ? null : pointsEvidence,
             number,
             text,
             options = new object[] { new { label, text = "Birinci" }, new { label = "B", text = "İkinci" } },
@@ -95,6 +100,198 @@ public sealed class QuestionPaperAiTests
         }
 
         return buffer.ToArray();
+    }
+
+    private static async Task<ParsedPaperQuestion> ParseOneAsync(Setup setup, object question)
+    {
+        setup.Ai.Respond = _ => Json(question);
+        var response = (await setup.AiService.ParseAsync(setup.Fixture.ExamId, setup.Upload.Paper.Id, default))!;
+        return response.Result.Questions.Single();
+    }
+
+    private static byte[] ScannedPdf()
+    {
+        var builder = new PdfDocumentBuilder();
+        builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+        return builder.Build();
+    }
+
+    [Fact]
+    public async Task Y_Evidence_SourceNoneDropsAnswerEvenWhenModelGaveOne()
+    {
+        await using var setup = await CreateAsync();
+
+        var question = await ParseOneAsync(setup, Question(1, answer: "E", source: "none"));
+
+        Assert.Null(question.Answer);
+        Assert.Contains(question.Unreadable, item => item.Field == "answer" && item.Reason == "Kâğıtta işaretli doğru cevap bulunamadı.");
+    }
+
+    [Fact]
+    public async Task Y_Evidence_EmptyEvidenceDropsAnswer()
+    {
+        await using var setup = await CreateAsync();
+
+        var question = await ParseOneAsync(setup, Question(1, answer: "E", evidence: "  "));
+
+        Assert.Null(question.Answer);
+        Assert.Contains(question.Unreadable, item => item.Field == "answer" && item.Reason == "Kâğıtta işaretli doğru cevap bulunamadı.");
+    }
+
+    [Fact]
+    public async Task Y_Evidence_WithoutAnswerLetterDropsAnswer()
+    {
+        await using var setup = await CreateAsync();
+
+        var question = await ParseOneAsync(setup, Question(1, answer: "E", evidence: "Cevap: A"));
+
+        Assert.Null(question.Answer);
+        Assert.Contains(question.Unreadable, item => item.Field == "answer" && item.Reason == "Cevap kanıtı doğrulanamadı.");
+    }
+
+    [Theory]
+    [InlineData("(a)")]
+    [InlineData("a)")]
+    [InlineData("A")]
+    [InlineData("Cevap: A")]
+    [InlineData("1 | A")]
+    [InlineData("1-A")]
+    public async Task Y_Evidence_AcceptedFormsAreRecognisedOnScannedPdf(string evidence)
+    {
+        await using var setup = await CreateAsync("tarama.pdf", ScannedPdf());
+
+        var question = await ParseOneAsync(setup, Question(1, answer: "A", source: "answer_table", evidence: evidence));
+
+        Assert.Equal("A", question.Answer);
+        Assert.Equal("answer_table", question.AnswerSource);
+        Assert.Equal(evidence, question.AnswerEvidence);
+    }
+
+    [Fact]
+    public async Task Y_Evidence_LetterInsideWordIsNotEvidence()
+    {
+        await using var setup = await CreateAsync("tarama.pdf", ScannedPdf());
+
+        var question = await ParseOneAsync(setup, Question(1, answer: "E", evidence: "Cevap anahtarı"));
+
+        Assert.Null(question.Answer);
+    }
+
+    [Fact]
+    public async Task Y_Evidence_DocxEvidenceMissingFromExtractedTextDropsAnswer()
+    {
+        await using var setup = await CreateAsync("soru-kagidi.docx");
+
+        var question = await ParseOneAsync(setup, Question(1, answer: "B", evidence: "Kesin Cevap: B", page: null, evidencePage: null));
+
+        Assert.Null(question.Answer);
+        Assert.Contains(question.Unreadable, item => item.Field == "answer" && item.Reason == "Kanıt kâğıtta bulunamadı.");
+    }
+
+    [Fact]
+    public async Task Y_Evidence_DocxEvidenceFoundIgnoringWhitespaceAndCaseIsKept()
+    {
+        await using var setup = await CreateAsync("soru-kagidi.docx");
+
+        var question = await ParseOneAsync(setup, Question(1, answer: "B", evidence: "doğru   CEVAP:b", page: null, evidencePage: null));
+
+        Assert.Equal("B", question.Answer);
+        Assert.Equal("marked_on_paper", question.AnswerSource);
+    }
+
+    [Fact]
+    public async Task Y_Evidence_TextLayerPdfRequiresEvidenceInText()
+    {
+        await using var setup = await CreateAsync();
+
+        var kept = await ParseOneAsync(setup, Question(1, answer: "A", evidence: "Cevap: A"));
+        var dropped = await ParseOneAsync(setup, Question(1, answer: "E", evidence: "Doğru cevap: E"));
+
+        Assert.Equal("A", kept.Answer);
+        Assert.Equal(1, kept.AnswerEvidencePage);
+        Assert.Null(dropped.Answer);
+        Assert.Contains(dropped.Unreadable, item => item.Field == "answer" && item.Reason == "Kanıt kâğıtta bulunamadı.");
+    }
+
+    [Fact]
+    public async Task Y_Evidence_ScannedPdfSkipsTextCheckButAppliesSourceAndLetterChecks()
+    {
+        await using var setup = await CreateAsync("tarama.pdf", ScannedPdf());
+
+        var kept = await ParseOneAsync(setup, Question(1, answer: "E", evidence: "Doğru cevap: E"));
+        var noSource = await ParseOneAsync(setup, Question(1, answer: "E", source: "none"));
+        var wrongLetter = await ParseOneAsync(setup, Question(1, answer: "E", evidence: "Doğru cevap: B"));
+
+        Assert.Equal("E", kept.Answer);
+        Assert.Null(noSource.Answer);
+        Assert.Null(wrongLetter.Answer);
+    }
+
+    [Fact]
+    public async Task Y_Evidence_AnswerTableLineIsAccepted()
+    {
+        await using var setup = await CreateAsync("tarama.pdf", ScannedPdf());
+
+        var question = await ParseOneAsync(setup, Question(5, answer: "A", source: "answer_table", evidence: "5 | A"));
+
+        Assert.Equal("A", question.Answer);
+        Assert.Equal("answer_table", question.AnswerSource);
+    }
+
+    [Fact]
+    public async Task Y_Evidence_PointsWithoutEvidenceAreDropped()
+    {
+        await using var setup = await CreateAsync("tarama.pdf", ScannedPdf());
+
+        var question = await ParseOneAsync(setup, Question(1, points: 10, pointsEvidence: ""));
+
+        Assert.Null(question.Points);
+        Assert.Contains(question.Unreadable, item => item.Field == "points" && item.Reason == "Kâğıtta puan yazmıyor.");
+    }
+
+    [Fact]
+    public async Task Y_Evidence_GeneralPointsStatementCountsAsEvidenceAndMissingTextDropsPoints()
+    {
+        await using var setup = await CreateAsync("soru-kagidi.docx");
+
+        var general = await ParseOneAsync(setup, Question(1, answer: null, points: 20, pointsEvidence: "(20 puan)", page: null));
+        var invented = await ParseOneAsync(setup, Question(1, answer: null, points: 4, pointsEvidence: "Her soru 4 puandır", page: null));
+
+        Assert.Equal(20, general.Points);
+        Assert.Null(invented.Points);
+        Assert.Contains(invented.Unreadable, item => item.Field == "points" && item.Reason == "Puan kanıtı kâğıtta bulunamadı.");
+    }
+
+    [Fact]
+    public async Task Y_Evidence_AuditCountsDroppedWithoutEvidenceAndNoContent()
+    {
+        await using var setup = await CreateAsync("tarama.pdf", ScannedPdf());
+        setup.Ai.Respond = _ => Json(
+            Question(1, answer: "E", source: "none"),
+            Question(2, answer: "E", evidence: "Doğru cevap: A"),
+            Question(3, answer: "A", evidence: "3-A"),
+            Question(4, answer: "B", evidence: "GİZLİ-KANIT-B"));
+
+        await setup.AiService.ParseAsync(setup.Fixture.ExamId, setup.Upload.Paper.Id, default);
+
+        var entry = await setup.Fixture.Context.AuditEntries.SingleAsync(item => item.Action == AuditActions.AiQuestionPaperParsed);
+        Assert.Contains("KanıtsızDüşürülen=2", entry.NewValue);
+        Assert.DoesNotContain("GİZLİ-KANIT", entry.NewValue + entry.OldValue);
+    }
+
+    [Fact]
+    public async Task Y_Evidence_PromptAndSchemaRequireEvidenceAndForbidSolving()
+    {
+        await using var setup = await CreateAsync();
+
+        await setup.AiService.ParseAsync(setup.Fixture.ExamId, setup.Upload.Paper.Id, default);
+
+        var request = Assert.Single(setup.Ai.Requests);
+        Assert.Contains("ÇÖZME", request.SystemInstruction);
+        Assert.Contains("answerEvidence", request.SystemInstruction);
+        Assert.Contains("answerSource", request.JsonSchema);
+        Assert.Contains("marked_on_paper", request.JsonSchema);
+        Assert.Contains("answerEvidencePage", request.JsonSchema);
     }
 
     [Fact]

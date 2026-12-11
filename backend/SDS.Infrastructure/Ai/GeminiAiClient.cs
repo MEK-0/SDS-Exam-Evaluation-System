@@ -114,7 +114,7 @@ public sealed class GeminiAiClient(HttpClient httpClient, GeminiSettings setting
             ["contents"] = new JsonArray { new JsonObject { ["role"] = "user", ["parts"] = parts } },
             ["generationConfig"] = new JsonObject
             {
-                ["temperature"] = 0.2,
+                ["temperature"] = 0,
                 ["responseMimeType"] = "application/json",
                 ["responseJsonSchema"] = JsonNode.Parse(request.JsonSchema)
             }

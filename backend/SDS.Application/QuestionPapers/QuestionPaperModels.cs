@@ -6,8 +6,8 @@ namespace SDS.Application.QuestionPapers;
 
 public sealed record UnreadableField(string Field, string Reason);
 public sealed record ParsedPaperOption(string Label, string? Text);
-public sealed record ParsedPaperQuestion(int Number, string? Text, IReadOnlyList<ParsedPaperOption> Options, string? Answer, decimal? Points, IReadOnlyList<UnreadableField> Unreadable, IReadOnlyList<string> Notes, int? Page = null);
-public sealed record QuestionPaperParseResult(bool Parsed, string? Error, IReadOnlyList<ParsedPaperQuestion> Questions, IReadOnlyList<string> Warnings)
+public sealed record ParsedPaperQuestion(int Number, string? Text, IReadOnlyList<ParsedPaperOption> Options, string? Answer, decimal? Points, IReadOnlyList<UnreadableField> Unreadable, IReadOnlyList<string> Notes, int? Page = null, string? AnswerSource = null, string? AnswerEvidence = null, int? AnswerEvidencePage = null);
+public sealed record QuestionPaperParseResult(bool Parsed, string? Error, IReadOnlyList<ParsedPaperQuestion> Questions, IReadOnlyList<string> Warnings, int DroppedWithoutEvidence = 0)
 {
     public static QuestionPaperParseResult Failed(string error, IReadOnlyList<string>? warnings = null) => new(false, error, [], warnings ?? []);
 }

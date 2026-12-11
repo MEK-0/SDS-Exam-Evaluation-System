@@ -93,6 +93,7 @@ public sealed class GeminiAiClientTests
         var config = body.RootElement.GetProperty("generationConfig");
         Assert.Equal("application/json", config.GetProperty("responseMimeType").GetString());
         Assert.Equal("object", config.GetProperty("responseJsonSchema").GetProperty("type").GetString());
+        Assert.Equal(0, config.GetProperty("temperature").GetDouble());
         Assert.False(config.TryGetProperty("responseFormat", out _));
         Assert.DoesNotContain("responseFormat", call.Body);
         Assert.Equal("Sistem", body.RootElement.GetProperty("systemInstruction").GetProperty("parts")[0].GetProperty("text").GetString());

@@ -54,7 +54,7 @@ public sealed class QuestionPaperAiService(
             "Exam",
             examId,
             null,
-            $"Model={aiClient.ModelName};Soru={result.Questions.Count};Okunamayan={unreadable};SüreMs={timer.ElapsedMilliseconds}",
+            $"Model={aiClient.ModelName};Soru={result.Questions.Count};Okunamayan={unreadable};KanıtsızDüşürülen={result.DroppedWithoutEvidence};SüreMs={timer.ElapsedMilliseconds}",
             null,
             cancellationToken,
             new AuditContext(CourseId: exam.CourseId));
