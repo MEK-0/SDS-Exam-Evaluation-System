@@ -47,6 +47,7 @@ public sealed class ArchiveWriteCoverageTests
         ["OutcomeSuggestionsController.Accepted"] = "Yalnız kabul sayısını denetim kaydına yazar; not yazmaz",
         ["AuthController.ForgotPassword"] = "Şifre işlemi",
         ["AuthController.ChangePassword"] = "Şifre işlemi",
+        ["MeController.SaveTour"] = "Kişisel arayüz tercihi",
         ["AdminController.CreateUser"] = "Kullanıcı yönetimi",
         ["AdminController.UpdateUser"] = "Kullanıcı yönetimi",
         ["AdminController.AssignCourse"] = "Personel ataması; not yazmaz",

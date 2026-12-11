@@ -7,6 +7,7 @@ using SDS.Infrastructure.Persistence;
 using SDS.Application.Auth;
 using SDS.Application.Security;
 using SDS.Application.SystemAdministration;
+using SDS.Application.Tour;
 using SDS.Application.Bologna;
 using SDS.Application.Catalog;
 using SDS.Application.Coordinators;
@@ -60,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditQueryService, AuditQueryService>();
         services.AddScoped<IOpticalFormService, OpticalFormService>();
         services.AddScoped<IOrganizationService, OrganizationService>();
+        services.AddScoped<ITourService, TourService>();
         services.AddScoped<IIdentityProvider, LocalPasswordIdentityProvider>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICourseService, CourseService>();
