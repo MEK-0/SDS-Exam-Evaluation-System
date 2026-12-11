@@ -13,6 +13,8 @@ public sealed class User
     public Guid? DepartmentId { get; set; }
     public bool MustChangePassword { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool TourDisabled { get; set; }
+    public List<string> CompletedTours { get; set; } = new();
     public AuthSource AuthSource { get; set; } = AuthSource.Local;
     public string? ExternalSubject { get; set; }
     public DateTime CreatedAt { get; set; }

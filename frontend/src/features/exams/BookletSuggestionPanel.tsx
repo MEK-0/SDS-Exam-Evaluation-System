@@ -45,7 +45,7 @@ export function BookletSuggestionPanel({ examId, page, onApplied }: PanelProps) 
   const rejectAll = () => [...new Set(suggestions.map(item => item.bookletCode))].forEach(code => reject(code, []));
 
   return (
-    <section aria-label="Kitapçık eşleme önerileri" className="mb-6 grid gap-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+    <section aria-label="Kitapçık eşleme önerileri" data-tour="booklet-mapping-suggestions" className="mb-6 grid gap-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-base font-semibold text-ink"><Sparkles size={18} className="text-brand-600" />Kitapçık Eşleme Önerileri</h3>
         <div className="flex flex-wrap gap-2">

@@ -14,7 +14,7 @@ export function Tabs({ items, value, onChange, label, variant = 'main' }: TabsPr
             ? variant === 'main' ? 'bg-white text-ink shadow-sm' : 'border-brand-500 bg-brand-500 text-slate-900'
             : variant === 'main' ? 'text-slate-600 hover:bg-white/60' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-brand-500';
           return (
-            <button key={item.value} role="tab" aria-selected={selected} onClick={() => onChange(item.value)} className={`whitespace-nowrap text-sm font-semibold ${base} ${tone}`}>
+            <button key={item.value} role="tab" data-tour={`tab-${item.value}`} aria-selected={selected} onClick={() => onChange(item.value)} className={`whitespace-nowrap text-sm font-semibold ${base} ${tone}`}>
               {item.label}
             </button>
           );

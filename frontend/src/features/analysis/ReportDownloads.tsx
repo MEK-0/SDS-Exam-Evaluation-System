@@ -30,7 +30,7 @@ export function ReportDownloads({ target, id, params, anonymousDefault, opticalT
   };
 
   return (
-    <div className="grid gap-2 print:hidden">
+    <div data-tour="report-downloads" className="grid gap-2 print:hidden">
       {canHide && (
         <div>
           <label className="flex items-center gap-2 text-sm font-medium text-slate-700">

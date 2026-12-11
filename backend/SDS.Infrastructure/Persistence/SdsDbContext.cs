@@ -1,5 +1,7 @@
 // SDS veritabanı bağlamını ve entity ilişkilerini tanımlar.
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SDS.Domain.Entities;
 
 namespace SDS.Infrastructure.Persistence;
@@ -106,6 +108,17 @@ public sealed class SdsDbContext(DbContextOptions<SdsDbContext> options) : DbCon
             entity.Property(item => item.PasswordHash).IsRequired();
             entity.Property(item => item.AuthSource).HasConversion<string>().HasMaxLength(32).HasDefaultValue(AuthSource.Local).IsRequired();
             entity.Property(item => item.ExternalSubject).HasMaxLength(256);
+            entity.Property(item => item.TourDisabled).HasDefaultValue(false);
+            entity.Property(item => item.CompletedTours)
+                .HasConversion(
+                    tours => JsonSerializer.Serialize(tours, (JsonSerializerOptions?)null),
+                    json => JsonSerializer.Deserialize<List<string>>(json, (JsonSerializerOptions?)null) ?? new List<string>(),
+                    new ValueComparer<List<string>>(
+                        (left, right) => left!.SequenceEqual(right!),
+                        tours => tours.Aggregate(0, (hash, tour) => HashCode.Combine(hash, tour.GetHashCode())),
+                        tours => tours.ToList()))
+                .HasDefaultValueSql("'[]'")
+                .IsRequired();
             entity.HasOne(item => item.Department).WithMany().HasForeignKey(item => item.DepartmentId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(item => item.DepartmentId);
         });

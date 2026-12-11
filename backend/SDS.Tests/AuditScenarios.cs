@@ -2,6 +2,7 @@
 using System.IO;
 using Microsoft.AspNetCore.Http;
 using SDS.Application.ExamCommentary;
+using SDS.Application.Tour;
 using SDS.Application.AiSuggestions;
 using SDS.Application.QuestionPapers;
 using SDS.Application.ReportSubmissions;
@@ -57,6 +58,12 @@ internal static class AuditScenarios
             var userId = await host.AddUserWithPasswordAsync("Eski.Parola1");
             host.AsUser(userId);
             await host.ActAsync(() => host.Controller<AuthController>().ChangePassword(new ChangePasswordRequest { CurrentPassword = "Eski.Parola1", NewPassword = "Yeni.Parola2" }, default));
+        },
+        ["MeController.SaveTour"] = async host =>
+        {
+            var userId = await host.AddUserWithPasswordAsync("Eski.Parola1");
+            host.AsUser(userId);
+            await host.ActAsync(() => host.Controller<MeController>().SaveTour(new SaveTourPreferencesRequest { TourDisabled = true, CompletedTours = ["welcome-instructor"] }, default));
         },
         ["AdminController.CreateUser"] = host => host.ActAsync(() => host.Controller<AdminController>().CreateUser(new CreateManagedUserRequest { FirstName = "Yeni", LastName = "Kişi", Username = "yenikisi@sds.local", Role = UserRole.Instructor, DepartmentId = host.Fixture.OwnDepartmentId }, default)),
         ["AdminController.UpdateUser"] = host => host.ActAsync(() => host.Controller<AdminController>().UpdateUser(host.Fixture.NewcomerId, new UpdateManagedUserRequest { FirstName = "Güncel", LastName = "Kişi", Username = "yeni1@sds.local", Role = UserRole.Instructor, DepartmentId = host.Fixture.OwnDepartmentId, IsActive = true }, default)),

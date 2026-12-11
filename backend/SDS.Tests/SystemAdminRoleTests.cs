@@ -115,7 +115,7 @@ public sealed class SystemAdminRoleTests
                 .Select(method => (Type: type, Method: method)))
             .ToList();
         Assert.True(actions.Count > 50);
-        var allowedControllers = new[] { typeof(SystemController), typeof(AuthController), typeof(AuditController) };
+        var allowedControllers = new[] { typeof(SystemController), typeof(AuthController), typeof(AuditController), typeof(MeController) };
 
         foreach (var (type, method) in actions)
         {
@@ -137,8 +137,8 @@ public sealed class SystemAdminRoleTests
             .OrderBy(name => name)
             .ToList();
 
-        Assert.Equal(["AuditController", "AuthController", "SystemController"], allowed);
-        Assert.DoesNotContain(typeof(SystemController).Assembly.GetTypes().SelectMany(type => type.GetMethods()), method => method.DeclaringType != typeof(AuditController) && method.DeclaringType != typeof(AuthController) && method.DeclaringType != typeof(SystemController) && method.IsDefined(typeof(AllowSystemAdminAttribute), false));
+        Assert.Equal(["AuditController", "AuthController", "MeController", "SystemController"], allowed);
+        Assert.DoesNotContain(typeof(SystemController).Assembly.GetTypes().SelectMany(type => type.GetMethods()), method => method.DeclaringType != typeof(AuditController) && method.DeclaringType != typeof(AuthController) && method.DeclaringType != typeof(MeController) && method.DeclaringType != typeof(SystemController) && method.IsDefined(typeof(AllowSystemAdminAttribute), false));
     }
 
     [Fact]

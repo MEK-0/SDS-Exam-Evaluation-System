@@ -7,7 +7,7 @@ import { formatNumber, formatPercent } from './formatNumber';
 
 export function ChoiceDistributionCard({ items }: { items: ChoiceDistribution[] }) {
   return (
-    <Card className="p-5">
+    <Card tourId="choice-distribution" className="p-5">
       <h2 className="text-base font-bold text-ink">Şık Bazlı Seçenek Dağılımı</h2>
       <p className="mt-1 text-sm text-slate-500">İşlevsiz: yanlış şık hiç ya da çok az seçilmiş. İncelenmeli: yanlış şıkkı üst grup alt gruptan çok seçmiş.</p>
       {items.some(isMerged) && <p className="mt-1 text-sm text-slate-500">Birden fazla kitapçığı olan sorularda tüm kitapçıkların öğrencileri referans kitapçığın şık harfleriyle tek satırda sayılır; kitapçık bazlı döküm satırın altındaki bölümde açılır.</p>}

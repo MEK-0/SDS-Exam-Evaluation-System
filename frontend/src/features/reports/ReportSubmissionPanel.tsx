@@ -22,7 +22,7 @@ export function ReportSubmissionPanel({ course }: { course: Course }) {
   const sentAt = course.reportSubmittedAt ? new Date(course.reportSubmittedAt).toLocaleDateString('tr-TR') : null;
 
   return (
-    <section aria-label="Rapor durumu" className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4">
+    <section aria-label="Rapor durumu" data-tour="report-status" className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm font-semibold text-slate-600">Bölüm başkanlığı raporu:</span>
         <ReportStatusBadge status={course.reportStatus} />

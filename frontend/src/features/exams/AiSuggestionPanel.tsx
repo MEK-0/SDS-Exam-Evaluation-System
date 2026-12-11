@@ -66,7 +66,7 @@ export function AiSuggestionPanel(props: AiSuggestionPanelProps) {
   const reject = (item: OutcomeSuggestion) => onSuggestionsChange(suggestions.filter(entry => entry !== item));
 
   return (
-    <section aria-label="Yapay zekâ önerileri" className="mt-4 rounded-lg border border-amber-200 bg-amber-50/50 p-4">
+    <section aria-label="Yapay zekâ önerileri" data-tour="outcome-ai-suggest" className="mt-4 rounded-lg border border-amber-200 bg-amber-50/50 p-4">
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="secondary" onClick={click} disabled={disabled}>
           <Sparkles size={16} className="mr-2" />

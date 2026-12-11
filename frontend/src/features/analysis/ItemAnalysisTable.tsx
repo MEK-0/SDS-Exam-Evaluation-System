@@ -13,7 +13,7 @@ function countText(count: number | null | undefined, rate: number | null | undef
 
 export function ItemAnalysisTable({ questions }: { questions: QuestionAnalysis[] }) {
   return (
-    <Card className="p-5">
+    <Card tourId="item-analysis" className="p-5">
       <h2 className="text-base font-bold text-ink">Madde Güçlüğü ve Ayırt Edicilik</h2>
       <p className="mt-1 text-sm text-slate-500">Ayırt edicilik, üst ve alt %27 gruplarının farkıdır; yeterli katılım yoksa hesaplanmaz.</p>
       {questions.length === 0 ? <EmptyState title="Soru analizi yok" description="Bu sınav için soru bazında veri bulunmuyor." /> : (

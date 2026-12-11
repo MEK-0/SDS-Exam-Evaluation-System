@@ -9,7 +9,7 @@ const COLUMNS = ['#', 'Öğrenme Çıktısı', 'Eşleşen Sorular', 'Soru Sayıs
 
 export function OutcomeTable({ outcomes, threshold }: { outcomes: LearningOutcomeAnalysis[]; threshold: number | null | undefined }) {
   return (
-    <Card className="p-5">
+    <Card tourId="outcome-success" className="p-5">
       <h2 className="text-base font-bold text-ink">Öğrenme Çıktıları ve Soru Eşleşmeleri</h2>
       {threshold !== null && threshold !== undefined && <p className="mt-1 text-sm text-slate-500">Başarı eşiği: {formatPercent(threshold)}</p>}
       {outcomes.length === 0 ? <EmptyState title="Öğrenme çıktısı yok" description="Bu sınavın dersinde tanımlı öğrenme çıktısı bulunmuyor." /> : (

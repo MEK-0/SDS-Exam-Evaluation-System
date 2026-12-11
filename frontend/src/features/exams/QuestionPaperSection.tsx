@@ -47,11 +47,11 @@ export function QuestionPaperSection({ examId, bordered = true }: { examId: stri
 }
 
 function CardWrapper({ children }: { children: ReactNode }) {
-  return <Card className="p-5 sm:p-8">{children}</Card>;
+  return <Card tourId="question-paper" className="p-5 sm:p-8">{children}</Card>;
 }
 
 function PlainWrapper({ children }: { children: ReactNode }) {
-  return <section aria-label="Sınav Kağıdı" className="mt-6 border-t border-slate-200 pt-5">{children}</section>;
+  return <section aria-label="Sınav Kağıdı" data-tour="question-paper" className="mt-6 border-t border-slate-200 pt-5">{children}</section>;
 }
 
 function QuestionPaperPanel({ examId }: { examId: string }) {
@@ -227,7 +227,7 @@ interface GroupProps extends ListProps {
 function BookletGroup({ status, uploadDisabled, uploading, onUpload, ...list }: GroupProps) {
   const tone = status.approval ? 'text-green-700' : 'text-slate-600';
   return (
-    <section aria-label={`${status.bookletCode} kitapçığı sınav kağıtları`} className="grid gap-3 rounded-xl border border-slate-200 p-4">
+    <section aria-label={`${status.bookletCode} kitapçığı sınav kağıtları`} data-tour="paper-rows" className="grid gap-3 rounded-xl border border-slate-200 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-ink">
           {status.bookletCode} kitapçığı – <span className={tone}>{bookletState(status)}</span>

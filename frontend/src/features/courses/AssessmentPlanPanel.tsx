@@ -44,7 +44,7 @@ export function AssessmentPlanPanel({ courseId }: { courseId: string }) {
   }
 
   return (
-    <Card className="min-w-0 p-6">
+    <Card tourId="assessment-plan" className="min-w-0 p-6">
       <h2 className="text-lg font-semibold text-ink">Değerlendirme Planı</h2>
       <p className="mt-1 text-sm text-slate-500">
         {plan.data.isDefault

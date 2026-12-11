@@ -20,8 +20,11 @@ import { ReportDownloads } from './ReportDownloads';
 import { ReportInfoCard } from './ReportInfoCard';
 import { StudentPerformanceCard } from './StudentPerformanceCard';
 import { SummaryCards } from './SummaryCards';
+import { usePageTour } from '../tour/usePageTour';
+import { PAGE_TOURS } from '../tour/tourSteps';
 
 export function AnalysisPage() {
+  usePageTour(PAGE_TOURS.analysis);
   const { examId = '', courseId = '', examType = '' } = useParams();
   const navigate = useNavigate();
   const [studentId, setStudentId] = useState('');
@@ -48,7 +51,7 @@ export function AnalysisPage() {
         </div>
         <div className="flex flex-wrap items-start gap-2 print:hidden">
           <Button variant="secondary" onClick={() => window.print()}><Printer size={16} /> Yazdır</Button>
-          <Button variant="secondary" onClick={() => navigate(`/course/${courseId}/exam/${examType}/sample-papers/${examId}`)}>
+          <Button variant="secondary" data-tour="sample-papers" onClick={() => navigate(`/course/${courseId}/exam/${examType}/sample-papers/${examId}`)}>
             <FileStack size={16} /> Örnek Kâğıtlar
           </Button>
           <ReportDownloads target="analysis" id={examId} />
