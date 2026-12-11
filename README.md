@@ -42,7 +42,7 @@ cp .env.example .env
 | --- | --- |
 | `POSTGRES_PASSWORD` | Veritabanı parolası |
 | `Jwt__Key` | En az 32 karakterlik rastgele anahtar |
-| `Bootstrap__AdminUsername` | İlk yöneticinin e-posta biçimindeki kullanıcı adı |
+| `Bootstrap__AdminUsername` | İlk Sistem Yöneticisi'nin e-posta biçimindeki kullanıcı adı |
 | `Bootstrap__AdminPassword` | En az 12 karakterlik ilk şifre |
 
 Rastgele değer için `openssl rand -hex 32` kullanabilirsiniz. Değerlerin içinde tırnak ve `$` karakteri kullanmayın. Ardından:
@@ -53,11 +53,11 @@ docker compose up --build -d --wait
 
 Arayüz `http://127.0.0.1:8080` adresinde açılır (`SDS_WEB_BIND` ve `SDS_WEB_PORT` ile değiştirilir).
 
-- Veritabanında hiç kullanıcı yoksa `Bootstrap__*` değerleriyle Dekanlık rolünde bir yönetici oluşturulur. İlk girişte şifre değiştirmek zorunludur.
+- Veritabanında hiç kullanıcı yoksa `Bootstrap__*` değerleriyle "Sistem Yöneticisi" hesabı oluşturulur. İlk girişte şifre değiştirmek zorunludur.
 - İlk girişten sonra `Bootstrap__AdminUsername` ve `Bootstrap__AdminPassword` değerlerini `.env` dosyasından silin. Kullanıcı varken bu değerler yok sayılır. Sildikten sonra `docker compose up -d --wait` çalıştırın; aksi hâlde eski değerler çalışan API konteynerinin ortamında kalır.
 - Kurulumda demo veri yoktur; yönetim panelinden akademik yıl, dönem, kullanıcı ve ders açılır.
 - Boş, örnek ya da yer tutucu bir `Jwt__Key` ile API açılmaz.
-- **Kurulumda HTTPS yoktur.** Arayüzü ağa açmadan önce önüne TLS sonlandıran bir ters vekil koyun.
+- **Bu kurulumda HTTPS yoktur.** İnternete açmak için aşağıdaki "Canlıya Alma (AWS EC2)" bölümündeki üretim katmanını (`docker-compose.prod.yml`) kullanın.
 
 Durdurmak için `docker compose down` kullanın; veritabanı ve yedekler volume'larda kalır. `down -v` volume'ları ve içindeki tüm veriyi siler. Güncellemek için kodu çekip `docker compose up --build -d --wait` komutunu yeniden çalıştırın.
 
@@ -144,7 +144,7 @@ scripts/geri-yukle.sh <yerel-dosya-yolu>  # yerel kopyadan geri yükler
 
 Yerel dosya yolundan geri yükleme, yalnız yedek volume içinde aynı adlı dosya yoksa çalışır (örneğin yeni bir makinede). Aynı ad volume içinde varsa, kopyanın bulunmadığı bir dizinden yalnız yedek adını verin. Yarım kalan bir denemenin dosyası volume içinde kalır; sonraki denemede de yalnız adını verin.
 
-Geri yükleme önce mevcut verinin `sds-geri-yukleme-oncesi-*.dump` yedeğini alır, işlem sırasında `api` ve `web` servislerini durdurur. Yedek volume aynı makinededir; kalıcı güvence için yerel kopyayı başka bir yere de saklayın. Zamanlanmış yedek yoktur. Yedekler kişisel veri içerir, erişimi sınırlayın.
+Geri yükleme önce mevcut verinin `sds-geri-yukleme-oncesi-*.dump` yedeğini alır, işlem sırasında `api` ve `web` servislerini durdurur. Yedek volume aynı makinededir; kalıcı güvence için yerel kopyayı başka bir yere de saklayın. Zamanlanmış yedek için bkz. "Canlıya Alma" bölümü (`scripts/yedek-zamanla.sh`). Yedekler kişisel veri içerir, erişimi sınırlayın.
 
 ### Migration öncesi otomatik yedek
 
@@ -153,6 +153,61 @@ Veritabanında uygulanmış migration varken bekleyen bir migration bulunursa AP
 - Docker kurulumunda `pg_dump` API imajındadır ve yedekler yedek volume'una yazılır.
 - Yerelde PostgreSQL 16 istemci araçları kurulu olmalıdır. `Backup__Directory` (varsayılan `backups/`) ve `Backup__PgDumpPath` ile ayarlanır.
 - Parola komut satırına değil `PGPASSWORD` ortam değişkenine konur; `backups/` git'e girmez.
+
+## Canlıya Alma (AWS EC2)
+
+`docker-compose.yml` değişmeden kalır; `docker-compose.prod.yml` üzerine Caddy ekler (otomatik Let's Encrypt HTTPS) ve web portunu dışarı kapatır. Zincir: Caddy (80/443) → nginx (`web`) → API. Dışarıdan yalnız Caddy'ye erişilir.
+
+### Önkoşullar
+
+- AWS hesabı, bir alan adı ya da ücretsiz DuckDNS alt alan adı
+- Compose v2.24.4 veya üstü (kurulum betiği güncel sürümü yükler; `ports: !reset` bunu gerektirir)
+
+### Sunucu oluşturma
+
+1. EC2 örneği: **t3.medium**, **Ubuntu Server 24.04 LTS**, bölge **Frankfurt (eu-central-1)**, **30 GB** gp3 disk.
+2. **Elastic IP** ayırıp örneğe ilişkilendirin (IP yeniden başlatmada değişmesin).
+3. Güvenlik grubu gelen kurallar: **22/tcp** (yalnız kendi IP'niz), **80/tcp** ve **443/tcp+udp** (herkes). Başka port açmayın; PostgreSQL ve API zaten dışarı yayımlanmaz.
+4. SSH ile bağlanıp depoyu çekin: `git clone <depo-adresi> sds && cd sds`.
+
+### Alan adı (DuckDNS)
+
+1. duckdns.org'da bir alt alan adı oluşturun (örn. `okul-sds`) ve "current ip" alanına Elastic IP'yi yazın.
+2. Alan adınız `okul-sds.duckdns.org` olur; `.env` içindeki `SDS_DOMAIN` değeri budur. DNS yayılmadan Caddy sertifika alamaz; `nslookup okul-sds.duckdns.org` Elastic IP'yi göstermelidir.
+
+### Kurulum betiği, `.env` ve başlatma
+
+```bash
+sudo scripts/sunucu-kurulum.sh --gizli-uret   # Docker, 2 GB swap, ufw (22/80/443), .env oluşturur
+nano .env                                     # SDS_DOMAIN, ACME_EMAIL, Bootstrap__AdminUsername, Bootstrap__AdminPassword
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+- Betik tekrar çalıştırılabilir. `.env` yoksa `.env.example`'dan kopyalar ve doldurmanız için durur; `--gizli-uret` yalnız boş `POSTGRES_PASSWORD` ve `Jwt__Key` alanlarını `openssl rand` ile doldurur.
+- Gemini değişkenleri (`Ai__Provider`, `Gemini__*`) boş bırakılabilir; yapay zekâ özellikleri kapalı kalır, sistem normal açılır.
+- İlk build birkaç dakika sürer. Durum: `docker compose -f docker-compose.yml -f docker-compose.prod.yml ps`.
+- `web` portu yayımlanmaz. Compose eski sürümse `ports: !reset` hata verir; bu durumda `.env` içinde `SDS_WEB_BIND=127.0.0.1` bırakın (web yalnız sunucu içinden erişilir) ve `docker-compose.prod.yml` içindeki `ports: !reset []` satırını silin.
+
+### İlk giriş ve temiz kurulum sırası
+
+Üretimde demo kullanıcı ve ders oluşmaz. İlk açılışta yalnız `Bootstrap__*` değerleriyle **Sistem Yöneticisi** oluşur ve ilk girişte şifre değiştirmek zorunludur. Sonra:
+
+1. `https://<alan-adı>` adresinden Sistem Yöneticisi ile girin, şifreyi değiştirin; `.env` içindeki `Bootstrap__*` değerlerini silip compose komutunu yeniden çalıştırın.
+2. Sistem Yöneticisi → **Dekan** hesabını oluşturur.
+3. Dekan → **Bölüm Başkanı** hesabını oluşturur.
+4. Bölüm Başkanı → **Bologna** içe aktarma (canlı kaynak erişilemezse JSON/Excel dosyasıyla).
+5. Hocalar (öğretim elemanları) hesaplarını ve ders atamalarını tamamlar.
+
+### Yedek, güncelleme, loglar
+
+```bash
+scripts/yedek-al.sh                 # elle yedek
+scripts/yedek-zamanla.sh            # her gece 03:00 yedek; son 14 gece yedeği tutulur (günlük: yedek.log)
+git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build   # güncelleme
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f --tail=200 api      # log (api, web, caddy, postgres)
+```
+
+Yedekler sunucudaki volume'dadır; kalıcı güvence için `scripts/yedek-al.sh <dizin>` ile alınan kopyaları sunucu dışına da saklayın. Gizli değerler yalnız sunucudaki `.env` dosyasında durur; depoya ve bu belgeye yazılmaz.
 
 ## Migration
 
