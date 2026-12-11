@@ -292,6 +292,27 @@ describe('Yapay zekâ ile ayrıştırma', () => {
     expect(examApi.updateAnswerKey).not.toHaveBeenCalled();
   });
 
+  it('Y_EvidenceShowsSourceLabelWithTooltipAndHidesItWhenUserChangesAnswer', async () => {
+    const withEvidence: QuestionPaperAiParse = {
+      ...aiParse,
+      result: {
+        ...aiParse.result,
+        questions: [
+          { ...aiParse.result.questions[0], answer: 'E', answerSource: 'marked_on_paper', answerEvidence: 'Doğru cevap: E', answerEvidencePage: 3, unreadable: [] },
+          { ...aiParse.result.questions[0], number: 2, answer: 'A', answerSource: 'answer_table', answerEvidence: '2 | A', answerEvidencePage: null, unreadable: [] },
+        ],
+      },
+    };
+    vi.mocked(paperApi.aiParseQuestionPaper).mockResolvedValue(withEvidence);
+    const user = await openReview();
+    await user.click(screen.getByRole('button', { name: 'Yapay Zekâ ile Ayrıştır' }));
+    const marked = await screen.findByText('kâğıtta işaretli');
+    expect(marked).toHaveAttribute('title', 'Kanıt: "Doğru cevap: E" · Sayfa 3');
+    expect(screen.getByText('cevap tablosu')).toHaveAttribute('title', 'Kanıt: "2 | A"');
+    await user.selectOptions(screen.getByLabelText('Soru 1 cevabı'), 'B');
+    expect(screen.queryByText('kâğıtta işaretli')).not.toBeInTheDocument();
+  });
+
   it('K34_UserCorrectsAiResultAndApprovalSendsCorrectedQuestions', async () => {
     const user = await openReview();
     await user.click(screen.getByRole('button', { name: 'Yapay Zekâ ile Ayrıştır' }));

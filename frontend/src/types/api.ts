@@ -459,6 +459,9 @@ export interface ParsedPaperQuestion extends ApprovedQuestion {
   unreadable: UnreadableField[];
   notes: string[];
   page?: number | null;
+  answerSource?: 'marked_on_paper' | 'answer_table' | 'none' | null;
+  answerEvidence?: string | null;
+  answerEvidencePage?: number | null;
 }
 
 export interface QuestionPaperParseResult {

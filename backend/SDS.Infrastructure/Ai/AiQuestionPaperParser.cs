@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using SDS.Application.AiSuggestions;
 using SDS.Application.QuestionPapers;
 using SDS.Domain.Entities;
@@ -18,6 +20,7 @@ public sealed class AiQuestionPaperParser(IAiClient aiClient) : IAiQuestionPaper
     public const int MaximumTextLength = 120_000;
     private const int MaximumQuestionCount = 200;
     private const int MaximumReasonLength = 200;
+    private const int MaximumPdfPages = 200;
     private const string OptionLetters = "ABCDE";
     private static readonly string[] KnownFields = ["number", "text", "options", "answer", "points"];
     private static readonly Dictionary<string, string> ImageTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -31,31 +34,36 @@ public sealed class AiQuestionPaperParser(IAiClient aiClient) : IAiQuestionPaper
     private const string SystemInstruction =
         "Sen bir sınav kâğıdı okuyucususun. Görevin kâğıttaki çoktan seçmeli soruları olduğu gibi çıkarmaktır. "
         + "Okuyamadığın ya da kâğıtta yazmayan cevap ve puan alanını BOŞ (null) bırak ve unreadable listesine {field, reason} olarak ekle; tahmin etme. "
-        + "Doğru cevabı yalnızca kâğıtta açıkça işaretlenmişse yaz (ör. cevap anahtarı satırı, işaretli şık). Soruyu kendin çözüp cevap yazma; kâğıtta işaretli cevap yoksa answer null olmalıdır. "
-        + "Puanı yalnızca kâğıtta yazıyorsa ver; uydurma. Denklem, tablo ve görsel içeren soruları metne dökerek yaz; okuyamadığın kısmı unreadable'a ekle. "
+        + "Cevabı yalnız kâğıtta yazılı veya işaretli ise doldur ve answerEvidence'a kâğıttaki ifadeyi aynen kopyala (ör. \"Doğru cevap: E\", cevap tablosundaki \"1 | E\" satırı, işaretli şık). "
+        + "answerSource: kâğıtta işaretli ise marked_on_paper, cevap tablosundan ise answer_table, yoksa none. answerEvidencePage: kanıtın bulunduğu PDF sayfası. "
+        + "Soruyu kendin ÇÖZME. Kâğıtta cevap yoksa answer=null, answerSource=none, answerEvidence boş olmalıdır. "
+        + "Puanı yalnızca kâğıtta yazıyorsa ver ve pointsEvidence'a kâğıttaki ifadeyi aynen kopyala (ör. \"(10 puan)\", \"Her soru 4 puandır\"); yazmıyorsa points=null, pointsEvidence boş; uydurma. Denklem, tablo ve görsel içeren soruları metne dökerek yaz; okuyamadığın kısmı unreadable'a ekle. "
         + "field değeri yalnızca number, text, options, answer ya da points olabilir. Şık etiketleri A-E harfleridir. Yanıtı Türkçe tut ve yalnızca JSON şemasına uy.";
 
     private const string Schema =
         """
-        {"type":"object","properties":{"questions":{"type":"array","items":{"type":"object","properties":{"number":{"type":"integer"},"text":{"type":["string","null"]},"options":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"text":{"type":["string","null"]}},"required":["label","text"]}},"answer":{"type":["string","null"]},"points":{"type":["number","null"]},"page":{"type":["integer","null"]},"unreadable":{"type":"array","items":{"type":"object","properties":{"field":{"type":"string"},"reason":{"type":"string"}},"required":["field","reason"]}}},"required":["number","text","options","answer","points","unreadable"]}}},"required":["questions"]}
+        {"type":"object","properties":{"questions":{"type":"array","items":{"type":"object","properties":{"number":{"type":"integer"},"text":{"type":["string","null"]},"options":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"text":{"type":["string","null"]}},"required":["label","text"]}},"answer":{"type":["string","null"]},"points":{"type":["number","null"]},"answerSource":{"type":"string","enum":["marked_on_paper","answer_table","none"]},"answerEvidence":{"type":["string","null"]},"answerEvidencePage":{"type":["integer","null"]},"pointsEvidence":{"type":["string","null"]},"page":{"type":["integer","null"]},"unreadable":{"type":"array","items":{"type":"object","properties":{"field":{"type":"string"},"reason":{"type":"string"}},"required":["field","reason"]}}},"required":["number","text","options","answer","points","answerSource","answerEvidence","pointsEvidence","unreadable"]}}},"required":["questions"]}
         """;
 
     public async Task<QuestionPaperParseResult> ParseAsync(byte[] content, QuestionPaperFormat format, CancellationToken cancellationToken)
     {
         var warnings = new List<string>();
-        var request = format == QuestionPaperFormat.Pdf ? BuildPdfRequest(content) : BuildDocxRequest(content, warnings);
+        var isPdf = format == QuestionPaperFormat.Pdf;
+        string? docxText = null;
+        var request = isPdf ? BuildPdfRequest(content) : BuildDocxRequest(content, warnings, out docxText);
+        var layer = isPdf ? ReadPdfTextLayer(content, cancellationToken) : TextLayer.FromDocument(docxText!);
         var json = await aiClient.GenerateJsonAsync(request, cancellationToken);
-        return Normalize(json, format == QuestionPaperFormat.Pdf, warnings);
+        return Normalize(json, isPdf, warnings, layer);
     }
 
     private static AiJsonRequest BuildPdfRequest(byte[] content)
     {
         var prompt = "Ekli PDF bir sınav kâğıdıdır. Her soruyu numarası, metni, şıkları, kâğıtta işaretliyse doğru cevabı ve puanıyla çıkar; "
-            + "soruların bulunduğu sayfa numarasını page alanına yaz. Kâğıtta yazmayan alanı boş bırakıp unreadable'a ekle.";
+            + "soruların bulunduğu sayfa numarasını page alanına yaz. Kâğıtta yazmayan alanı boş bırakıp unreadable'a ekle. Cevapları ve puanları yalnız kâğıttaki ifadeye dayandır; kanıtı answerEvidence ve pointsEvidence alanlarına aynen kopyala.";
         return new AiJsonRequest(SystemInstruction, prompt, Schema, new AiAttachment(content, "application/pdf"));
     }
 
-    private static AiJsonRequest BuildDocxRequest(byte[] content, List<string> warnings)
+    private static AiJsonRequest BuildDocxRequest(byte[] content, List<string> warnings, out string documentText)
     {
         var problem = QuestionPaperFileInspector.FindArchiveProblem(content);
         if (problem is not null) throw new InvalidOperationException(problem);
@@ -107,6 +115,7 @@ public sealed class AiQuestionPaperParser(IAiClient aiClient) : IAiQuestionPaper
             throw new InvalidOperationException("Word dosyası bozuk ya da desteklenmeyen yapıda olduğu için ayrıştırılamadı.");
         }
 
+        documentText = text.ToString();
         if (text.Length == 0 && images.Count == 0) throw new InvalidOperationException("Word dosyasından metin ya da görsel okunamadı.");
         if (skipped > 0)
         {
@@ -114,12 +123,59 @@ public sealed class AiQuestionPaperParser(IAiClient aiClient) : IAiQuestionPaper
         }
 
         var prompt = "Aşağıdaki metin bir sınav kâğıdının Word belgesinden alınmıştır. [GÖRSEL n] işaretleri metindeki yerlerini gösterir; "
-            + "görseller bu mesajın ekinde metindeki sırayla (1, 2, 3...) verilmiştir. Her soruyu çıkar. page alanını null bırak.\n\n" + text;
+            + "görseller bu mesajın ekinde metindeki sırayla (1, 2, 3...) verilmiştir. Her soruyu çıkar. page alanını null bırak. Cevap ve puan kanıtlarını bu metinden aynen kopyala.\n\n" + text;
         return new AiJsonRequest(SystemInstruction, prompt, Schema, null, images.Count > 0 ? images : null);
     }
 
-    internal static QuestionPaperParseResult Normalize(string json, bool paged, IReadOnlyList<string> inheritedWarnings)
+    private static TextLayer ReadPdfTextLayer(byte[] content, CancellationToken cancellationToken)
     {
+        var pages = new Dictionary<int, string>();
+        var scanned = false;
+        try
+        {
+            using var document = PdfDocument.Open(content, new ParsingOptions { FilterProvider = new BoundedPdfFilterProvider() });
+            if (document.NumberOfPages > MaximumPdfPages) return TextLayer.None;
+            for (var number = 1; number <= document.NumberOfPages; number++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var text = ContentOrderTextExtractor.GetText(document.GetPage(number));
+                if (TextLayer.Normalize(text).Length == 0) scanned = true;
+                else pages[number] = TextLayer.Normalize(text);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return TextLayer.None;
+        }
+
+        return new TextLayer(pages, scanned || pages.Count == 0);
+    }
+
+    internal sealed class TextLayer(IReadOnlyDictionary<int, string> pages, bool hasScannedPages)
+    {
+        public static readonly TextLayer None = new(new Dictionary<int, string>(), true);
+
+        public static TextLayer FromDocument(string text) => new(new Dictionary<int, string> { [1] = Normalize(text) }, false);
+
+        public static string Normalize(string? value)
+        {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
+            var kept = value.Where(character => !char.IsWhiteSpace(character));
+            return string.Concat(kept).ToLowerInvariant();
+        }
+
+        public bool Contains(string evidence, int? page)
+        {
+            var needle = Normalize(evidence);
+            if (page is { } number && !pages.ContainsKey(number)) return true;
+            if (page is null && hasScannedPages) return true;
+            return pages.Values.Any(text => text.Contains(needle, StringComparison.Ordinal));
+        }
+    }
+
+    internal static QuestionPaperParseResult Normalize(string json, bool paged, IReadOnlyList<string> inheritedWarnings, TextLayer? layer = null)
+    {
+        var dropped = 0;
         var warnings = inheritedWarnings.ToList();
         var questions = new List<ParsedPaperQuestion>();
         try
@@ -129,7 +185,7 @@ public sealed class AiQuestionPaperParser(IAiClient aiClient) : IAiQuestionPaper
             if (items.Count > MaximumQuestionCount) throw new AiClientException(AiFailure.InvalidResponse, AiMessages.InvalidResponse);
             foreach (var item in items)
             {
-                var question = ReadQuestion(item, paged, warnings);
+                var question = ReadQuestion(item, paged, warnings, layer, ref dropped);
                 if (question is not null) questions.Add(question);
             }
         }
@@ -140,10 +196,10 @@ public sealed class AiQuestionPaperParser(IAiClient aiClient) : IAiQuestionPaper
 
         if (questions.Count == 0) return QuestionPaperParseResult.Failed("Yapay zekâ kâğıtta soru bulamadı.", warnings);
         AddPaperWarnings(questions, warnings);
-        return new QuestionPaperParseResult(true, null, questions.OrderBy(item => item.Number).ToList(), warnings);
+        return new QuestionPaperParseResult(true, null, questions.OrderBy(item => item.Number).ToList(), warnings, dropped);
     }
 
-    private static ParsedPaperQuestion? ReadQuestion(JsonElement item, bool paged, List<string> warnings)
+    private static ParsedPaperQuestion? ReadQuestion(JsonElement item, bool paged, List<string> warnings, TextLayer? layer, ref int dropped)
     {
         var number = item.GetProperty("number").GetInt32();
         if (number < 1 || number > MaximumQuestionCount)
@@ -193,6 +249,32 @@ public sealed class AiQuestionPaperParser(IAiClient aiClient) : IAiQuestionPaper
             answer = null;
         }
 
+        var source = Blank(Text(item, "answerSource"))?.ToLowerInvariant();
+        var evidence = Blank(Text(item, "answerEvidence"));
+        int? evidencePage = item.TryGetProperty("answerEvidencePage", out var rawEvidencePage) && rawEvidencePage.ValueKind == JsonValueKind.Number && rawEvidencePage.TryGetInt32(out var evidenceValue) && evidenceValue > 0 ? evidenceValue : null;
+        if (answer is not null)
+        {
+            var rejection = RejectAnswer(answer, source, evidence, evidencePage, layer);
+            if (rejection is not null)
+            {
+                unreadable.RemoveAll(entry => entry.Field == "answer");
+                unreadable.Add(new UnreadableField("answer", rejection));
+                answer = null;
+                dropped++;
+            }
+        }
+
+        if (answer is null)
+        {
+            source = null;
+            evidence = null;
+            evidencePage = null;
+        }
+        else if (!paged)
+        {
+            evidencePage = null;
+        }
+
         if (answer is null && !unreadable.Any(entry => entry.Field == "answer")) unreadable.Add(new UnreadableField("answer", "Kâğıtta işaretli doğru cevap bulunamadı."));
         decimal? points = item.TryGetProperty("points", out var rawPoints) && rawPoints.ValueKind == JsonValueKind.Number ? rawPoints.GetDecimal() : null;
         if (points is < 0 or > 1000)
@@ -201,11 +283,35 @@ public sealed class AiQuestionPaperParser(IAiClient aiClient) : IAiQuestionPaper
             points = null;
         }
 
+        if (points is not null)
+        {
+            var pointsEvidence = Blank(Text(item, "pointsEvidence"));
+            var pointsRejection = pointsEvidence is null
+                ? "Kâğıtta puan yazmıyor."
+                : layer is not null && !layer.Contains(pointsEvidence, null) ? "Puan kanıtı kâğıtta bulunamadı." : null;
+            if (pointsRejection is not null)
+            {
+                unreadable.RemoveAll(entry => entry.Field == "points");
+                unreadable.Add(new UnreadableField("points", pointsRejection));
+                points = null;
+                dropped++;
+            }
+        }
+
         if (points is null && !unreadable.Any(entry => entry.Field == "points")) unreadable.Add(new UnreadableField("points", "Kâğıtta puan yazmıyor."));
         var text = Blank(Text(item, "text"));
         if (text is null && !unreadable.Any(entry => entry.Field == "text")) unreadable.Add(new UnreadableField("text", "Soru metni okunamadı."));
         int? page = paged && item.TryGetProperty("page", out var rawPage) && rawPage.ValueKind == JsonValueKind.Number && rawPage.TryGetInt32(out var value) && value > 0 ? value : null;
-        return new ParsedPaperQuestion(number, text, options, answer, points, unreadable, [], page);
+        return new ParsedPaperQuestion(number, text, options, answer, points, unreadable, [], page, source, evidence, evidencePage);
+    }
+
+    private static string? RejectAnswer(string answer, string? source, string? evidence, int? evidencePage, TextLayer? layer)
+    {
+        if (source is not ("marked_on_paper" or "answer_table") || evidence is null) return "Kâğıtta işaretli doğru cevap bulunamadı.";
+        var pattern = $@"(?<![\p{{L}}\p{{N}}]){answer}(?![\p{{L}}\p{{N}}])";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(evidence, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1))) return "Cevap kanıtı doğrulanamadı.";
+        if (layer is not null && !layer.Contains(evidence, evidencePage)) return "Kanıt kâğıtta bulunamadı.";
+        return null;
     }
 
     private static void AddPaperWarnings(IReadOnlyList<ParsedPaperQuestion> questions, List<string> warnings)

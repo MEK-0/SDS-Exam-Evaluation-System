@@ -134,6 +134,15 @@ function Unreadable({ reason }: { reason?: string }) {
   return <span className="block rounded border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">okunamadı: {reason}</span>;
 }
 
+const sourceLabels: Record<string, string> = { marked_on_paper: 'kâğıtta işaretli', answer_table: 'cevap tablosu' };
+
+function AnswerSource({ parsed, currentAnswer }: { parsed?: ParsedPaperQuestion; currentAnswer: string }) {
+  const label = parsed?.answerSource ? sourceLabels[parsed.answerSource] : undefined;
+  if (!parsed || !label || !parsed.answer || parsed.answer !== currentAnswer) return null;
+  const tooltip = [parsed.answerEvidence ? `Kanıt: "${parsed.answerEvidence}"` : null, parsed.answerEvidencePage ? `Sayfa ${parsed.answerEvidencePage}` : null].filter(Boolean).join(' · ');
+  return <span title={tooltip || undefined} className="w-fit cursor-help rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">{label}</span>;
+}
+
 const inputClass = 'w-full min-w-0 rounded-lg border bg-white px-3 py-2 text-sm text-ink disabled:bg-slate-50';
 const borderFor = (reason?: string) => (reason ? 'border-red-300' : 'border-slate-200');
 
@@ -187,6 +196,7 @@ function QuestionEditor({ draft, parsed, readOnly, onChange }: { draft: PaperQue
               {answerOptions.map(answer => <option key={answer} value={answer}>{answer}</option>)}
             </select>
           </label>
+          <AnswerSource parsed={parsed} currentAnswer={draft.answer} />
           <Unreadable reason={reasonOf('answer')} />
         </div>
         <div className="grid content-start gap-1">
