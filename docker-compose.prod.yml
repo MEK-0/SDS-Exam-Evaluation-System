@@ -1,0 +1,27 @@
+# Üretim katmanı: docker-compose.yml üzerine Caddy ile HTTPS ekler ve web portunu dışarı kapatır.
+# Kullanım: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  web:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      SDS_DOMAIN: ${SDS_DOMAIN:?SDS_DOMAIN ortam dosyasında ayarlanmalıdır}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL ortam dosyasında ayarlanmalıdır}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

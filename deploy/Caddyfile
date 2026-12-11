@@ -1,0 +1,13 @@
+# Üretimde HTTPS'i sonlandırır (otomatik Let's Encrypt sertifikası) ve istekleri web konteynerine iletir.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SDS_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 32MB
+	}
+	reverse_proxy web:80
+	header Strict-Transport-Security "max-age=31536000"
+}

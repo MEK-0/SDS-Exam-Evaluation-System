@@ -2,6 +2,8 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using SDS.Api.Middleware;
@@ -15,6 +17,9 @@ using SDS.Infrastructure.Seeding;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers(options => options.Filters.Add<SystemAdminBoundaryFilter>()).AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.Configure<ApiBehaviorOptions>(options => options.InvalidModelStateResponseFactory = context => new BadRequestObjectResult(ApiResponse<object>.Fail("İstek doğrulanamadı.", context.ModelState.Values.SelectMany(item => item.Errors).Select(item => item.ErrorMessage).Where(item => !string.IsNullOrWhiteSpace(item)).ToArray())));
+builder.Services.Configure<ForwardedHeadersOptions>(ProxyConfiguration.ConfigureForwardedHeaders);
+builder.Services.Configure<FormOptions>(ProxyConfiguration.ConfigureForm);
+builder.WebHost.ConfigureKestrel(ProxyConfiguration.ConfigureKestrel);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHttpContextAccessor();
@@ -59,6 +64,7 @@ else
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(default);
 }
+app.UseForwardedHeaders();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseCors(FrontendCorsPolicy.Name);
 app.UseAuthentication();
