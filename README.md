@@ -1,5 +1,16 @@
 # SDS — Sınav Değerlendirme Sistemi
 
+**Canlı sistem:** https://sds-selcuk.duckdns.org
+
+**Kullanıcı kılavuzları (PDF):**
+[Sistem Yöneticisi](docs/kullanici-kilavuzlari/pdf/sistem-yoneticisi-kilavuzu.pdf) ·
+[Dekanlık](docs/kullanici-kilavuzlari/pdf/dekanlik-kilavuzu.pdf) ·
+[Bölüm Başkanlığı](docs/kullanici-kilavuzlari/pdf/bolum-baskanligi-kilavuzu.pdf) ·
+[Öğretim Elemanı](docs/kullanici-kilavuzlari/pdf/ogretim-elemani-kilavuzu.pdf) ·
+[Yardımcı Öğretim Elemanı](docs/kullanici-kilavuzlari/pdf/yardimci-ogretim-elemani-kilavuzu.pdf)
+
+**Tanıtım videosu:** _bağlantı eklenecek_
+
 SDS, Selçuk Üniversitesi bağlamında öğretim üyelerinin sınav değerlendirme süreçlerini yönetmesini kolaylaştırmak amacıyla geliştirilen web tabanlı bir yazılımdır.
 
 ## Temel özellikler
@@ -103,8 +114,9 @@ Demo verisi **yalnız Development ortamında** oluşturulur. Şifreler depoda tu
 
 | Kullanıcı adı | Rol | Şifrenin alındığı değişken |
 | --- | --- | --- |
+| `sysadmin@sds.local` | Sistem Yöneticisi | `Seed__SystemAdminPassword` (boşsa `Seed__AdminPassword`) |
 | `admin@sds.local` | Dekanlık | `Seed__AdminPassword` |
-| `admin.instructor@sds.local` | Dekanlık ve ders sorumlusu | `Seed__AdminInstructorPassword` |
+| `admin.instructor@sds.local` | Öğretim elemanı (ders sorumlusu; dekanlık yetkisi yok) | `Seed__AdminInstructorPassword` |
 | `department.head@sds.local` | Bölüm Başkanı | `Seed__AdminPassword` |
 | `instructor@sds.local` | Ders sorumlusu | `Seed__InstructorPassword` |
 | `assistant@sds.local` | Ders yardımcısı | `Seed__InstructorPassword` |
@@ -115,7 +127,9 @@ Demo verisi **yalnız Development ortamında** oluşturulur. Şifreler depoda tu
 
 `scripts/demo-baslat.sh`, normal kurulumdan ayrı bir `sds-demo` yığını kurar (`http://127.0.0.1:8088`) ve herkese açık API üzerinden anonim demo verisi yükler: Bologna kataloğu, arşivlenmiş bir önceki dönem ve güncel dönemde tamamlanmış sınavlar. Parolalar ilk çalıştırmada üretilip git dışındaki `.demo/vars` dosyasına yazılır. `--sifirla` yalnız demo yığınının verisini silip yeniden kurar.
 
-Betik, depoda bulunmayan `test-data/` altındaki yerel dosyaları ister: `bologna/bologna-bilgisayar-muhendisligi.json` ve `synthetic-exam-25/`.
+Betik, depoda bulunmayan `test-data/` altındaki yerel dosyaları ister: `bologna/bologna-bilgisayar-muhendisligi.json` ve `synthetic-exam-25/`. Betik önce `scripts/demo/anonimlestir.mjs` ile gerçek öğretim elemanı adlarını kurgusal adlarla değiştirip `test-data/bologna/bologna-demo-anonim.json` dosyasını üretir; demo verisi yalnız bu kopyadan yüklenir.
+
+Demo yığınında Sistem Yöneticisi (`demo.yonetici@sds.local`), Dekan (`dekan@sds.local`) ve Bölüm Başkanı (`bolum.baskani@sds.local`) hesapları ile koordinatör öğretim elemanı hesapları (biri ilk derse yardımcı olarak atanmış) hazırdır; bir ders raporu "Gönderildi", diğerleri "Taslak" durumundadır. Şifreler `.demo/vars` içindedir.
 
 ```bash
 scripts/demo-baslat.sh
@@ -125,6 +139,19 @@ npm run sunum-ekranlari           # video için: npm run sunum-ekranlari -- --vi
 ```
 
 Ekran görüntüleri ve indirilen raporlar git dışındaki `docs/sunum-ekranlari/` klasörüne yazılır.
+
+### Kullanıcı kılavuzları
+
+`docs/kullanici-kilavuzlari/` altında beş rol için (Sistem Yöneticisi, Dekanlık, Bölüm Başkanlığı, Öğretim Elemanı, Yardımcı Öğretim Elemanı) adım adım, ekran görüntülü Türkçe kılavuzlar bulunur: kaynak `*.md`, görseller `gorseller/`, PDF çıktıları `pdf/`. Görüntüler yalnız anonim demo verisinden alınır.
+
+```bash
+scripts/demo-baslat.sh --sifirla   # temiz demo verisi (ekran turu sınav oluşturduğu için her çalıştırmadan önce)
+cd frontend
+npm run kilavuz-ekranlari          # 1440x900 vurgulu ekran görüntüleri; tek rol için: -- --rol=hoca
+npm run kilavuz-pdf                # A4, sayfa numaralı PDF'ler
+```
+
+Ekran turu, gerçek hoca adlarının hiçbirinin görüntüde bulunmadığını otomatik denetler (`test-data/bologna/bologna-bilgisayar-muhendisligi.json` varsa).
 
 Sunum için yavaş ve görünür imleçli video: `npm run sunum-video` (`tur-yavas.webm`; `ffmpeg` kuruluysa ayrıca MP4). `npm run sunum-ekranlari` bu klasörü baştan oluşturduğu için videoyu ekran turundan sonra kaydedin.
 
