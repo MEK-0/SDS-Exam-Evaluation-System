@@ -10,6 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "sunum-ekranlari": "node scripts/sunum-ekranlari.mjs",
+    "kilavuz-ekranlari": "node scripts/kilavuz-ekranlari.mjs",
+    "kilavuz-pdf": "node scripts/kilavuz-pdf.mjs",
     "sunum-video": "node scripts/sunum-video.mjs"
   },
   "dependencies": {
