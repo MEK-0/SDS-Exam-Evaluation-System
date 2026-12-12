@@ -11,7 +11,12 @@ const PASSWORD = required('SDS_DEMO_PASSWORD');
 const PRIMARY = '3301752';
 const SECOND = '3301551';
 const THIRD = '3301774';
+const ASSISTANT_COURSE = '3301454';
 const DEPARTMENT = 'Bilgisayar Mühendisliği';
+const EXAM_COMMENTARY = 'Sınav genelinde orta düzeyde başarı gözlendi. Düşük başarılı sorular ilgili öğrenme çıktılarıyla ilişkilendirildi; bu konularda uygulama saatleri ve ek alıştırma setleri planlanmıştır. Seçenek dağılımları dikkatle incelenmiş, kök hatası bulunmamıştır.';
+const TERM_COMMENTARY = 'Vize ve final sonuçları birlikte değerlendirildiğinde sınıfın başarı düzeyi dönem hedefleriyle uyumludur. Zayıf kalan öğrenme çıktıları için ders içi tekrar ve ek kaynak önerilmiştir.';
+const DEAN_USERNAME = 'dekan@sds.local';
+const HEAD_USERNAME = 'bolum.baskani@sds.local';
 const QUESTION_COUNT = 25;
 const KEY = Array.from({ length: QUESTION_COUNT }, (_, index) => 'ABCDE'[(index * 3 + 1) % 5]);
 
@@ -207,34 +212,57 @@ async function buildExam(token, course, examType, context, seed, skill) {
     learningOutcomeMappings: { mappings },
   });
   console.log(`  ${course.code} ${examType} tamamlandı`);
+  return exam.id;
+}
+
+async function createAccount(token, account) {
+  const created = await call(token, 'POST', '/system/users', account);
+  const username = created.user.username;
+  return { id: created.user.id, token: await signIn(username, created.temporaryPassword), username };
 }
 
 async function main() {
-  const admin = await signIn(ADMIN, BOOTSTRAP_PASSWORD);
-  let organization = await call(admin, 'GET', '/organization');
-  const faculty = organization.faculties[0];
-  if (faculty.academicYears.some(year => year.name === '2025-2026')) {
+  const system = await signIn(ADMIN, BOOTSTRAP_PASSWORD);
+  const systemOrganization = await call(system, 'GET', '/system/organization');
+  const faculty = systemOrganization.faculties[0];
+  if (faculty.departments.some(item => item.name === DEPARTMENT)) {
     console.log('Demo verisi zaten var; atlandı.');
     return;
   }
 
-  const catalogFile = await readFile(`${DATA}/bologna/bologna-bilgisayar-muhendisligi.json`);
+  const dean = await createAccount(system, {
+    firstName: 'Nuri',
+    lastName: 'Karaaslan',
+    username: DEAN_USERNAME,
+    personnelNumber: '900001',
+    role: 'Dean',
+    facultyId: faculty.id,
+  });
+  const admin = dean.token;
+  const department = await call(admin, 'POST', `/organization/faculties/${faculty.id}/departments`, { name: DEPARTMENT });
+  const head = await createAccount(system, {
+    firstName: 'Sevgi',
+    lastName: 'Altınbaş',
+    username: HEAD_USERNAME,
+    personnelNumber: '900002',
+    role: 'DepartmentHead',
+    departmentId: department.id,
+  });
+
+  const catalogFile = await readFile(`${DATA}/bologna/bologna-demo-anonim.json`);
   const catalog = JSON.parse(catalogFile.toString('utf8'));
   const coordinatorOf = code => catalog.courses.find(course => course.code === code).coordinatorUsername;
 
-  const department = faculty.departments.find(item => item.name === DEPARTMENT)
-    ?? await call(admin, 'POST', `/organization/faculties/${faculty.id}/departments`, { name: DEPARTMENT });
-
-  const preview = await call(admin, 'POST', `/bologna/departments/${department.id}/preview/file`,
+  const preview = await call(head.token, 'POST', `/bologna/departments/${department.id}/preview/file`,
     fileForm('file', 'bologna.json', catalogFile));
-  await call(admin, 'POST', `/bologna/departments/${department.id}/apply`, {
+  await call(head.token, 'POST', `/bologna/departments/${department.id}/apply`, {
     previewId: preview.previewId,
     courseCodes: preview.courses.map(course => course.code),
   });
   console.log(`Bologna: ${preview.courses.length} ders aktarıldı`);
 
-  const usernames = [...new Set([PRIMARY, SECOND, THIRD].map(coordinatorOf))];
-  const accounts = await call(admin, 'POST', `/catalog/departments/${department.id}/coordinators/accounts`, { usernames });
+  const usernames = [...new Set([PRIMARY, SECOND, THIRD, ASSISTANT_COURSE].map(coordinatorOf))];
+  const accounts = await call(head.token, 'POST', `/catalog/departments/${department.id}/coordinators/accounts`, { usernames });
   const tokens = {};
   const userIds = {};
   for (const account of accounts.created) {
@@ -276,10 +304,10 @@ async function main() {
     }))),
   };
 
-  const catalogCourses = await call(admin, 'GET', `/catalog/departments/${department.id}/courses`);
+  const catalogCourses = await call(head.token, 'GET', `/catalog/departments/${department.id}/courses`);
   async function openCourse(code, termName) {
     const entry = catalogCourses.find(item => item.code === code);
-    const course = await call(admin, 'POST', '/courses', {
+    const course = await call(head.token, 'POST', '/courses', {
       catalogCourseId: entry.id,
       termId: terms[termName].id,
       responsibleUserId: userIds[coordinatorOf(code)],
@@ -289,13 +317,22 @@ async function main() {
 
   async function fillCourse(code, termName, examTypes, seed, skill) {
     const { course, token } = await openCourse(code, termName);
+    const examIds = [];
     for (const [index, examType] of examTypes.entries()) {
-      await buildExam(token, course, examType, context, seed + index * 101, skill + index * 0.05);
+      examIds.push(await buildExam(token, course, examType, context, seed + index * 101, skill + index * 0.05));
     }
     await call(token, 'PUT', `/courses/${course.id}/evaluation`, {
       evaluation: `${termName} güz döneminde sınavlar tamamlandı; öğrenme çıktısı başarıları raporlardan izlendi.`,
       measures: 'Başarısı düşük çıktılar için uygulama saatleri ve ek alıştırmalar planlandı.',
     });
+    return { course, token, examIds };
+  }
+
+  async function approveCommentary({ course, token, examIds }, termName) {
+    for (const examId of examIds) {
+      await call(token, 'PUT', `/exams/${examId}/commentary`, { text: EXAM_COMMENTARY });
+    }
+    await call(token, 'PUT', `/courses/${course.id}/term-commentary`, { text: `${termName} dönemi: ${TERM_COMMENTARY}` });
   }
 
   await fillCourse(PRIMARY, '2025-2026', ['Midterm', 'Final'], 1103, 0.5);
@@ -303,9 +340,15 @@ async function main() {
   await call(admin, 'PUT', `/organization/terms/${terms['2025-2026'].id}/status`, { status: 'Archived', confirmIncomplete: true });
   console.log('2025-2026 güz arşivlendi');
 
-  await fillCourse(PRIMARY, '2026-2027', ['Midterm', 'Final'], 2207, 0.62);
-  await fillCourse(SECOND, '2026-2027', ['Midterm', 'Final'], 3301, 0.57);
+  const primary = await fillCourse(PRIMARY, '2026-2027', ['Midterm', 'Final'], 2207, 0.62);
+  const second = await fillCourse(SECOND, '2026-2027', ['Midterm', 'Final'], 3301, 0.57);
   await fillCourse(THIRD, '2026-2027', ['Midterm'], 4409, 0.6);
+
+  await approveCommentary(primary, '2026-2027');
+  await approveCommentary(second, '2026-2027');
+  await call(primary.token, 'POST', `/courses/${primary.course.id}/assistants`, { userId: userIds[coordinatorOf(ASSISTANT_COURSE)] });
+  await call(primary.token, 'POST', `/courses/${primary.course.id}/report-submission/submit`);
+  console.log('Rapor durumları: ilk ders Gönderildi, diğerleri Taslak');
   console.log('Demo verisi hazır.');
 }
 
