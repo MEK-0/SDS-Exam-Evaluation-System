@@ -21,7 +21,7 @@ const BASE = process.env.SDS_DEMO_URL ?? `http://127.0.0.1:${vars.SDS_WEB_PORT}`
 const PASSWORD = vars.SDS_DEMO_PASSWORD;
 const ADMIN = vars.Bootstrap__AdminUsername;
 
-const catalogPath = `${ROOT}test-data/bologna/bologna-bilgisayar-muhendisligi.json`;
+const catalogPath = `${ROOT}test-data/bologna/bologna-demo-anonim.json`;
 const catalog = JSON.parse(await readFile(catalogPath, 'utf8'));
 const PERSONA = catalog.courses.find(course => course.code === PRIMARY).coordinatorUsername;
 

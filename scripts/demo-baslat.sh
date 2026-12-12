@@ -19,6 +19,7 @@ if [ ! -f "$vars" ]; then
   )
 fi
 
+node scripts/demo/anonimlestir.mjs
 compose=(docker compose -p sds-demo --env-file "$vars" -f docker-compose.yml -f docker-compose.demo.yml --profile demo)
 
 if [ "${1:-}" = "--sifirla" ]; then
